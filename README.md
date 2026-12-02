@@ -36,7 +36,8 @@
   `delpol.txt`, `lidar_ratios.txt`, `sphere_fraction.txt`, сводные графики.
 - **Графики через gnuplot** (`--plotting gnuplot`, форматы `pdf|png|svg`,
   `--out`, `--no-plot`, `--plot-format`, `--plot-dpi`, `--plot-font-size`,
-  `--plot-best-limit`).
+  `--plot-best-limit`). Временные файлы графиков пишутся в `tmp/` рядом с
+  исполняемым файлом; `--keep-plot-tmp` сохраняет их после построения.
 - **Отчёты `.docx/.odt`** (`--report`): консольный лог, применённые опции,
   таблицы и графики SVG. При `--report` формат графиков принудительно
   переключается на `svg`; в DOCX SVG встраивается через `asvg:svgBlip`

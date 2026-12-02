@@ -895,6 +895,7 @@ void emitProfile(const Args& a, const std::string& outDir, double h,
     po.dpi = a.plotDpi;
     po.fontSize = a.plotFontSize;
     po.bestLimit = a.plotBestLimit;
+    po.keepFiles = a.keepPlotTmp;
     po.con = &c;
     if (plotProfile(po, profilePath, prof.rGrid, prof.nAvg, prof.nLow,
                     prof.nHigh, prof.vCum, prof.nBest, prof.nBestCount,
@@ -1198,6 +1199,7 @@ void runBatch(const Args& a, Console& c) {
     po.dpi = a.plotDpi;
     po.fontSize = a.plotFontSize;
     po.bestLimit = a.plotBestLimit;
+    po.keepFiles = a.keepPlotTmp;
     po.con = &c;
     const std::string ext = plotFormatExt(a.plotFormat);
 

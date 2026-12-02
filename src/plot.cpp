@@ -4,11 +4,27 @@
 
 #include <algorithm>
 #include <atomic>
+#include <chrono>
 #include <cmath>
+#include <cstdint>
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
 #include <sstream>
+
+#if defined(_WIN32)
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#ifndef WIN32_LEAN_AND_MEAN
+#define WIN32_LEAN_AND_MEAN
+#endif
+#include <windows.h>
+#elif defined(__APPLE__)
+#include <mach-o/dyld.h>
+#elif defined(__linux__)
+#include <unistd.h>
+#endif
 
 #include "common.hpp"
 
@@ -20,17 +36,73 @@ namespace {
 
 std::atomic<int> gPlotSeq{0};
 
+// Directory of the running executable. argv[0] is not used because it may be
+// a bare name resolved through PATH, so the platform APIs are queried instead.
+fs::path executableDir() {
+#if defined(_WIN32)
+  std::wstring buf(MAX_PATH, L'\0');
+  for (;;) {
+    const DWORD n =
+        GetModuleFileNameW(nullptr, buf.data(), static_cast<DWORD>(buf.size()));
+    if (n == 0) return {};
+    if (n < buf.size()) {
+      buf.resize(n);
+      return fs::path(buf).parent_path();
+    }
+    buf.resize(buf.size() * 2);
+  }
+#elif defined(__APPLE__)
+  uint32_t size = 0;
+  _NSGetExecutablePath(nullptr, &size);
+  std::string buf(size, '\0');
+  if (_NSGetExecutablePath(buf.data(), &size) != 0) return {};
+  buf.resize(size);
+  std::error_code ec;
+  const fs::path resolved = fs::canonical(fs::path(buf), ec);
+  return (ec ? fs::path(buf) : resolved).parent_path();
+#elif defined(__linux__)
+  std::error_code ec;
+  const fs::path exe = fs::read_symlink("/proc/self/exe", ec);
+  return ec ? fs::path{} : exe.parent_path();
+#else
+  return {};
+#endif
+}
+
+// Base directory for temporary plot files: <exe_dir>/tmp when it can be
+// created, otherwise the system temp directory (e.g. when the binary lives in
+// a read-only location).
+fs::path plotScratchBaseDir() {
+  fs::path base = executableDir();
+  if (!base.empty()) {
+    base /= "tmp";
+    std::error_code ec;
+    fs::create_directories(base, ec);
+    if (!ec && fs::is_directory(base, ec)) return base;
+  }
+  std::error_code ec;
+  const fs::path sys = fs::temp_directory_path(ec);
+  return ec ? fs::path(".") : sys;
+}
+
 struct PlotRun {
   fs::path dir;
   std::vector<std::string> files;
+  bool keepFiles = false;
 
-  PlotRun() {
-    dir = fs::temp_directory_path() /
-          ("csolve_plot_" + std::to_string(gPlotSeq.fetch_add(1)));
+  explicit PlotRun(bool keep) : keepFiles(keep) {
+    // The stamp keeps runs from reusing a directory left behind by an earlier
+    // --keep-plot-tmp invocation of the same binary.
+    const auto stamp =
+        std::chrono::steady_clock::now().time_since_epoch().count();
+    dir = plotScratchBaseDir() /
+          ("csolve_plot_" + std::to_string(stamp) + "_" +
+           std::to_string(gPlotSeq.fetch_add(1)));
     std::error_code ec;
     fs::create_directories(dir, ec);
   }
   ~PlotRun() {
+    if (keepFiles) return;
     std::error_code ec;
     fs::remove_all(dir, ec);
   }
@@ -154,6 +226,8 @@ bool runGnuplot(PlotRun& pr, const std::string& script, const PlotOptions& po,
     return false;
   }
   if (po.con) po.con->printf("plot saved: %s\n", outPath.c_str());
+  if (po.keepFiles && po.con)
+    po.con->printf("plot files kept: %s\n", pr.dir.string().c_str());
   return true;
 }
 
@@ -271,7 +345,7 @@ bool plotResults(const PlotOptions& po, const std::string& outPath,
                  int nBestCount, const std::vector<Channel>& ch,
                  const std::vector<double>& g1,
                  const std::vector<double>& gFit, double mRe, double mIm) {
-  PlotRun pr;
+  PlotRun pr(po.keepFiles);
   (void)nTrue;
   (void)nAvgRaw;
   std::ostringstream dist, best, vol, chan;
@@ -389,7 +463,7 @@ bool plotSpectraPanels(const PlotOptions& po, const std::string& outPath,
                        const Spectra& sp, double h) {
   const auto panels = spectrumPanels(sp);
   if (panels.empty()) return false;
-  PlotRun pr;
+  PlotRun pr(po.keepFiles);
   std::ostringstream sc;
   sc << "set encoding utf8\n";
   sc << "set datafile commentschars '#!'\n";
@@ -420,7 +494,7 @@ bool plotSpectrumPanel(const PlotOptions& po, const std::string& outPath,
                        const std::vector<double>& wlNm,
                        const SpectrumPanelRef& p, double h) {
   if (p.set == nullptr) return false;
-  PlotRun pr;
+  PlotRun pr(po.keepFiles);
   const SpectrumFiles f = writeSpectrumFiles(pr, "spec", wlNm, *p.set);
 
   std::ostringstream sc;
@@ -449,7 +523,7 @@ bool plotRefractiveProfile(const PlotOptions& po, const std::string& outPath,
                            const std::vector<double>& alt,
                            const std::vector<double>& mRe,
                            const std::vector<double>& mIm) {
-  PlotRun pr;
+  PlotRun pr(po.keepFiles);
   std::ostringstream dat;
   for (std::size_t i = 0; i < alt.size(); ++i) {
     const double re = i < mRe.size() ? mRe[i] : std::nan("");
@@ -483,7 +557,7 @@ bool plotProfilesStyled(const PlotOptions& po, const std::string& outPath,
                         const std::vector<std::string>& names,
                         const std::vector<bool>& dashed, bool logAuto) {
   if (nSeries <= 0) return false;
-  PlotRun pr;
+  PlotRun pr(po.keepFiles);
   std::ostringstream dat;
   for (std::size_t i = 0; i < alt.size(); ++i) {
     dat << num(alt[i]);

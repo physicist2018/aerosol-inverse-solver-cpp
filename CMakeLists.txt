@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(csolve VERSION 1.0.1 LANGUAGES CXX)
+project(csolve VERSION 1.0.2 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -10,8 +10,14 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
-set(CSOLVE_VERSION_STRING "${PROJECT_VERSION}" CACHE STRING
-    "Version string reported by csolve --version")
+# Version reported by `csolve --version`. Bump PROJECT_VERSION above; CI may
+# override it with -DCSOLVE_VERSION_OVERRIDE=<version> (e.g. from the git tag).
+set(CSOLVE_VERSION_OVERRIDE "" CACHE STRING
+    "Override version string reported by csolve --version")
+set(CSOLVE_VERSION_STRING "${PROJECT_VERSION}")
+if(CSOLVE_VERSION_OVERRIDE)
+  set(CSOLVE_VERSION_STRING "${CSOLVE_VERSION_OVERRIDE}")
+endif()
 
 option(CSOLVE_BUILD_TESTS "Build csolve tests" ON)
 option(CSOLVE_FETCH_EIGEN "Download Eigen if it is not installed" ON)

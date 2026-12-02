@@ -72,6 +72,7 @@ struct Args {
   double plotFontSize = 12.0;
   int plotBestLimit = 0;
   bool noPlot = false;
+  bool keepPlotTmp = false;
 
   // Spectra alpha(lambda), beta(lambda), S(lambda), delta_l(lambda).
   bool spectra = true;

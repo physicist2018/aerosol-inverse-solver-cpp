@@ -92,6 +92,7 @@ Output:
   --plot-font-size V           plot font size (default 12)
   --plot-best-limit N          max best-solution curves (0 = all)
   --no-plot                    disable plots
+  --keep-plot-tmp              keep temporary plot files (<exe dir>/tmp)
   --report FILE                write a .docx/.odt report (plots become svg)
   --nr-out N                   output radius points (default 25)
   --smooth-lam V               smoothing spline lambda (default 1e-4)
@@ -373,6 +374,9 @@ Args parseArgs(const std::vector<std::string>& argv) {
     } else if (name == "no-plot") {
       once();
       a.noPlot = takeBool();
+    } else if (name == "keep-plot-tmp") {
+      once();
+      a.keepPlotTmp = takeBool();
     } else if (name == "plot-format") {
       once();
       const std::string v = takeValue();

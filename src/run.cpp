@@ -348,6 +348,7 @@ void run(const Args& a, Console& c, double tAll) {
     po.dpi = a.plotDpi;
     po.fontSize = a.plotFontSize;
     po.bestLimit = a.plotBestLimit;
+    po.keepFiles = a.keepPlotTmp;
     po.con = &c;
     std::vector<double> nTrue;
     if (in.demo) {

@@ -86,7 +86,7 @@ jobs:
         run: |
           cmake -S . -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
-            -DCSOLVE_VERSION_STRING="${{ needs.prepare.outputs.version }}"
+            -DCSOLVE_VERSION_OVERRIDE="${{ needs.prepare.outputs.version }}"
 
       - name: Setup MSYS2/MinGW-w64 (Windows)
         if: runner.os == 'Windows'
@@ -106,7 +106,7 @@ jobs:
         run: |
           cmake -S . -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
-            -DCSOLVE_VERSION_STRING="${{ needs.prepare.outputs.version }}" \
+            -DCSOLVE_VERSION_OVERRIDE="${{ needs.prepare.outputs.version }}" \
             -DCMAKE_EXE_LINKER_FLAGS="-static"
 
       - name: Build (Linux/macOS)

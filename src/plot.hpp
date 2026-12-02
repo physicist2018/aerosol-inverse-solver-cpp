@@ -16,6 +16,7 @@ struct PlotOptions {
   double dpi = 150.0;
   double fontSize = 12.0;
   int bestLimit = 0;
+  bool keepFiles = false;
   Console* con = nullptr;
 };
 
