@@ -1,0 +1,62 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Шмирко Константин Александрович <kshmirko@dvo.ru>
+#pragma once
+
+#include <memory>
+#include <optional>
+#include <string>
+#include <vector>
+
+#include "args.hpp"
+#include "console.hpp"
+#include "depol.hpp"
+#include "kernels.hpp"
+#include "tables.hpp"
+
+namespace csolve {
+
+// "sphere+X" mixture: K_mix = sfrac*K_sphere + (1-sfrac)*K_nonsphere.
+struct MixtureData {
+  std::shared_ptr<TableSource> sphereSrc, nonSrc;
+  std::string nonType;
+  double cbackSph = 1.0 / (4.0 * kPi);
+  double cbackNon = 1.0;
+
+  std::vector<double> aRe, aIm;  // anchor grid (nonsphere m)
+  std::vector<double> sRe, sIm;  // nearest sphere m
+  std::vector<const Table*> aSphTab, aNonTab;
+  std::vector<KTable> ktsSph, ktsNon;
+
+  int nSf = 1;
+  std::vector<double> sfracGrid;
+  bool fixed = false;
+  double r1MaxEff = 0.0;
+
+  // Expanded (anchor x sfrac) arrays.
+  std::vector<double> mRe, mIm, sfrac;
+  std::vector<int> anchor;
+  std::vector<KTable> kts;
+  std::vector<const Table*> sphTab, nonTab;
+
+  [[nodiscard]] int nM() const { return static_cast<int>(kts.size()); }
+  const KTable* demoKernel(double re, double im, double sf) const;
+};
+
+bool splitMixType(const std::string& type, std::string& nonType);
+bool isMixedType(const std::string& type);
+double nonCbackScale(const std::string& nonType);
+int nearestAnchorIdx(const MixtureData& md, double re, double im);
+
+std::shared_ptr<MixtureData> buildMixtureKernels(
+    const Args& a, Console& c, const std::vector<Channel>& baseCh);
+
+DepolSet depolSetBuildMixed(const MixtureData& md,
+                            const std::vector<double>& wl, double refWl,
+                            double rMin, double rMax, double dxMax,
+                            Console& c);
+void depolSetReportMixed(const DepolSet& ds, const MixtureData& md, Console& c);
+
+double meanSfracOf(const Solutions& sols, int g);
+double sfracRange(const Solutions& sols, int g, bool lo);
+
+}  // namespace csolve

@@ -1,0 +1,170 @@
+# csolve (C++ / Eigen)
+
+Переписывание [`csolve-go`](../Go/csolve-go) на C++23 с Eigen и CMake.
+Сохранены численные алгоритмы, форматы входных/выходных данных и структура
+отчётов; интерфейсы GUI/TUI и генерация `.docx/.odt` не переносились.
+
+## Что реализовано
+
+- **Таблицы сечений** mkbase (`data.txt`, выбор столбцов по именам): `Cext`,
+  `Cback`, `S11`, `S22`; внешние каталоги `--tables` и встроенные наборы
+  `--type sphere|spheroid|agglomerate|agglomerate-cs` (данные в `bases/`,
+  переопределяются `CSOLVE_BASES`).
+- **Измерения JSON**: `m`, `backscatter`, `extinction`, `depolarization`.
+- **Метод монотонных функций** (`--method monotone`, по умолчанию): NNLS с
+  неотрицательными приращениями и регуляризацией гладкости.
+- **B-сплайновый метод** (`--method spline`).
+- **Порядок ядра** `--kernel-order 1..4` с пересчётом в `dV/dln r`.
+- **Выбор γ**: `fixed`, `cv` (LOO-кросс-валидация), `err`.
+- **Ансамбль** лучших решений, огибающие, сглаживающий сплайн, кумулятивный
+  объём `V(r)`, моменты и логнормальные моды.
+- **Линейная деполяризация** `δ_l = (S11−S22)/(S11+S22)·100 %` по столбцам
+  таблиц, на всех длинах волн входных данных; ограничение по измеренной `δ_l`
+  (`--depol-ratio-cons`, режимы `func`/`rank`, вес `--depol-ratio-w`).
+- **Спектры** `α(λ)`, `β(λ)`, `S(λ)=α/β`, `δ_l(λ)` по ансамблю: среднее,
+  огибающие, измеренные и «полые» расчётные точки (`--spectra`,
+  `--spectrum-points`, `--spectrum-wl-min/max`).
+- **Смесь «сферы + несферы»** (`--type sphere+spheroid|sphere+agglomerate|
+  sphere+agglomerate-cs`): `K_mix = sfrac·K_sphere + (1−sfrac)·K_non`,
+  сканирование или фиксация доли сфер (`--sphere-frac`, `--sfrac-min/max`,
+  `--n-sfrac`), смешанные δ_l и спектры, вывод доли сфер по концентрации и
+  объёму.
+- **Пакетный режим** `--batch`: разбор TXT-профиля, `--batch-thin`, ограничение
+  гладкости `S=α/β` по высоте (`--lidar-ratio-cons`), файлы `dist_<H>.txt`,
+  `spectrum_<H>.txt`, `moments.txt`, `refractive.txt`, `errors.txt`,
+  `delpol.txt`, `lidar_ratios.txt`, `sphere_fraction.txt`, сводные графики.
+- **Графики через gnuplot** (`--plotting gnuplot`, форматы `pdf|png|svg`,
+  `--out`, `--no-plot`, `--plot-format`, `--plot-dpi`, `--plot-font-size`,
+  `--plot-best-limit`).
+- Консольный отчёт и JSON-результат с ключами, совпадающими с Go-версией.
+
+## Не портировано
+
+- `--gui`, `--tui`;
+- встроенный рендерер PDF/PNG (используется gnuplot; `--plotting internal`
+  принимается с предупреждением и перенаправляется на gnuplot);
+- отчёты `.docx/.odt` (`--report` принимается, но игнорируется);
+- чтение сжатых таблиц `.gz` (нужен несжатый `data.txt`);
+- параллельная сборка матриц (`--jobs` принимается, но расчёт последовательный).
+
+## Сборка
+
+Требования: CMake ≥ 3.20, компилятор с C++23, Eigen 3.3+, gnuplot (только для
+графиков).
+
+Eigen ищется через `find_package(Eigen3)`; иначе CMake скачивает Eigen 3.4.0
+(`-DCSOLVE_FETCH_EIGEN=OFF` отключает автоскачивание).
+
+Linux/macOS:
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+ctest --test-dir build --output-on-failure
+```
+
+Windows (MinGW-w64):
+
+```bat
+cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+ctest --test-dir build --output-on-failure
+```
+
+Бинарник: `build/csolve` (`build\csolve.exe`).
+
+## Запуск
+
+Из корня репозитория (чтобы нашлись `bases/`):
+
+```bash
+./build/csolve                                   # демо, agglomerate
+./build/csolve --data measurements.json --json out.json
+./build/csolve --data measurements.json --type sphere --table-cback 4pi
+./build/csolve --type sphere+agglomerate --sphere-frac 0.5
+./build/csolve --batch profile.txt --batch-out-dir results --lidar-ratio-cons
+./build/csolve --data measurements.json --out result.png --plot-format png
+```
+
+Входной JSON:
+
+```json
+{
+  "m": { "real": 1.45, "imag": -0.005 },
+  "backscatter": { "wavelengths_nm": [355, 532, 1064],
+                   "coefficients": [1.44e-4, 1.05e-4, 5.93e-5] },
+  "extinction":  { "wavelengths_nm": [355, 532],
+                   "coefficients": [5.05e-4, 3.02e-4] },
+  "depolarization": { "wavelengths_nm": [532], "coefficients": [18.3] }
+}
+```
+
+Пакетный TXT (первая строка — заголовок, далее высота и значения):
+
+```
+Altitude b355 b532 b1064 a355 a532 dep532
+500 7.8e-6 5.5e-6 2.7e-6 4.9e-4 3.0e-4 17.0
+700 7.0e-6 5.0e-6 2.4e-6 4.5e-4 2.8e-4 nan
+```
+
+Столбцы: `b<nm>` — β, `a<nm>` — α, `dep<nm>` — измеренная δ_l (%). Полный
+список опций: `./build/csolve --help`.
+
+Единицы: `β` — `1/(m·sr)`, `α` — `1/m`, радиусы — мкм, `dV/dln r` и `V` — в
+`µm³/cm³`.
+
+## Тесты
+
+```bash
+ctest --test-dir build --output-on-failure
+```
+
+32 теста: сплайн, квадратура, B-сплайны, NNLS, разбор таблиц, геометрия бинов,
+кумулятивный объём, порядки ядра, SVD-обусловленность, сглаживание, CLI,
+аналитическая проверка δ_l, сетка спектров, сквозные прогоны monotone/spline,
+пакетный режим, смесь и именование графиков.
+
+## Структура
+
+```
+src/common.*      константы, сетки, интерполяция
+src/spline.*      кубический сплайн not-a-knot
+src/linalg.*      SVD-МНК, NNLS, ленточный Холецкий
+src/basis.*       Гаусс–Лежандр, B-сплайны, геометрия окон/бинов
+src/tables.*      разбор data.txt, каталоги mre_*_mim_*, кэш
+src/kernels.*     K(r), порядок ядра
+src/design.*      матрицы A для всех (m, окно)
+src/inverse.*     γ, CV/Err, перебор (m, r0, r1)
+src/ensemble.*    усреднение по лучшим решениям
+src/smoothing.*   сглаживающий сплайн
+src/stats.*       моменты и логнормальные моды
+src/depol.*       S11/S22, δ_l, ограничение δ_l, ранжирование
+src/spectra.*     α(λ), β(λ), S(λ), δ_l(λ), средние распределения
+src/mixture.*     смесь sphere+X, смешанные ядра и δ_l
+src/prepare.*     таблицы/покрытие/ядра для прогона
+src/profile.*     итоговый профиль (δ_l, спектры, моменты)
+src/plot.*        gnuplot-бэкенд
+src/batch.*       пакетный режим, ограничение S(alt), файлы и графики
+src/json.*        минимальный JSON-парсер/писатель
+src/args.*        командная строка
+src/report.*      консольный отчёт
+src/run.*         конвейер и main
+tests/            unit + сквозные тесты
+bases/            встроенные таблицы (data.txt)
+```
+
+## Матрицы на стеке
+
+Рабочие матрицы решателя ограничены по размеру (`nch ≤ 32`, неизвестных
+`≤ 64`, строк `≤ 96`) и имеют тип
+
+```cpp
+Eigen::Matrix<double, Dynamic, Dynamic, ColMajor, 96, 64>
+```
+
+— память внутри объекта (стек), размеры динамические в пределах максимума.
+Предвычисленные матрицы `A` для всех окон хранятся одним массивом.
+
+## Лицензия
+
+GPL-3.0-or-later. См. `LICENSE`.

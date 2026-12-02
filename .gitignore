@@ -1,0 +1,10 @@
+build/
+build-*/
+cmake-build-*/
+*.o
+*.obj
+*.exe
+csolve
+csolve_tests
+.DS_Store
+_go_ref/

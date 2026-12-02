@@ -1,0 +1,35 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Шмирко Константин Александрович <kshmirko@dvo.ru>
+#pragma once
+
+#include <memory>
+#include <vector>
+
+#include "args.hpp"
+#include "console.hpp"
+#include "depol.hpp"
+#include "kernels.hpp"
+#include "mixture.hpp"
+#include "tables.hpp"
+
+namespace csolve {
+
+// Tables, coverage, kernels and depolarization kernels for a run (single or
+// batch); built once and reused for all altitudes.
+struct RunSetup {
+  std::shared_ptr<TableSource> src;
+  std::vector<double> mRe, mIm;
+  std::vector<KTable> kts;
+  DepolSet ds;
+  double r1MaxEff = 0.0;
+  std::shared_ptr<MixtureData> mix;
+  std::vector<double> sfrac;
+  double trueRe = 1.45, trueIm = -0.005;
+  double trueSfrac = 0.5;
+};
+
+RunSetup prepareRun(const Args& a, Console& c, const std::vector<Channel>& baseCh,
+                    bool demo, double trueRe, double trueIm,
+                    const std::vector<double>& depWl);
+
+}  // namespace csolve
