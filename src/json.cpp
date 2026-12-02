@@ -288,9 +288,11 @@ void writeMode(std::ostringstream& o, const CsMode& m) {
 std::string jnum(double v) {
   if (!isFinite(v)) return "null";
 #if defined(__cpp_lib_to_chars) && __cpp_lib_to_chars >= 201611L
-  char buf[64];
-  const auto res = std::to_chars(buf, buf + sizeof(buf), v);
-  if (res.ec == std::errc()) return std::string(buf, res.ptr);
+  {
+    char buf[64];
+    const auto res = std::to_chars(buf, buf + sizeof(buf), v);
+    if (res.ec == std::errc()) return std::string(buf, res.ptr);
+  }
 #endif
   char buf[64];
   std::snprintf(buf, sizeof(buf), "%.17g", v);

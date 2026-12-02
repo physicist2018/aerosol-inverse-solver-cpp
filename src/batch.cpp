@@ -396,14 +396,14 @@ std::string batchOutDir(const Args& a) {
 void writeBatchHeaders(const std::string& outDir, const BatchInput& b,
                        const DepolSet& ds, const std::vector<CommonWl>& common,
                        bool writeLidar, const MixtureData* mix) {
-  writeText(fs::path(outDir) / "moments.txt",
+  writeText((fs::path(outDir) / "moments.txt").string(),
             "# H  Vf  Vc  V  rmf  rmc  rm  reff  N  sigma_f  sigma_c  sigma\n"
             "# V - um3/cm3; rm/reff - um; N - cm^-3; sigma - dimensionless.\n");
-  writeText(fs::path(outDir) / "refractive.txt", "# H  Re(m)  Im(m)\n");
+  writeText((fs::path(outDir) / "refractive.txt").string(), "# H  Re(m)  Im(m)\n");
   {
     std::vector<std::string> names;
     for (const auto& ch : b.ch) names.push_back(ch.name);
-    writeText(fs::path(outDir) / "errors.txt",
+    writeText((fs::path(outDir) / "errors.txt").string(),
               "# H  " + join(names, "  ") +
                   "  Err\n# relative errors |g_fit-g1|/g1 (Err = mean)\n");
   }
@@ -415,7 +415,7 @@ void writeBatchHeaders(const std::string& outDir, const BatchInput& b,
          "(S11-S22)/(S11+S22)*100)\n";
     if (!depolSetAvailable(&ds))
       h += "# nan: tables have no valid S11/S22 columns\n";
-    writeText(fs::path(outDir) / "delpol.txt", h);
+    writeText((fs::path(outDir) / "delpol.txt").string(), h);
   }
   if (writeLidar) {
     std::string h = "# H  ";
@@ -424,10 +424,10 @@ void writeBatchHeaders(const std::string& outDir, const BatchInput& b,
       h += "S_" + formatG6(common[k].wl * 1e3);
     }
     h += "\n# retrieved lidar ratio S = alpha/beta at common wavelengths\n";
-    writeText(fs::path(outDir) / "lidar_ratios.txt", h);
+    writeText((fs::path(outDir) / "lidar_ratios.txt").string(), h);
   }
   if (mix != nullptr) {
-    writeText(fs::path(outDir) / "sphere_fraction.txt",
+    writeText((fs::path(outDir) / "sphere_fraction.txt").string(),
               "# H  sf_num_mean  sf_num_low  sf_num_high  sf_vol_mean  "
               "sf_vol_low  sf_vol_high\n# sphere fraction in the mixture "
               "sphere+" +
