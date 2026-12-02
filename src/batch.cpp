@@ -24,6 +24,7 @@
 #include "prepare.hpp"
 #include "profile.hpp"
 #include "report.hpp"
+#include "report_doc.hpp"
 #include "smoothing.hpp"
 #include "stats.hpp"
 
@@ -803,7 +804,8 @@ void emitProfile(const Args& a, const std::string& outDir, double h,
                  const std::vector<Geom>& geom, double r1Max,
                  const std::vector<CommonWl>& common, int nl, bool writeLidar,
                  Metrics& met, int hi, const DepolSet& ds, TableSource& src,
-                 const MixtureData* mix, Console& c) {
+                 const MixtureData* mix,
+                 std::vector<ReportFigure>* reportFigures, Console& c) {
   (void)mre;
   (void)mim;
   std::vector<double> measVals;
@@ -894,10 +896,22 @@ void emitProfile(const Args& a, const std::string& outDir, double h,
     po.fontSize = a.plotFontSize;
     po.bestLimit = a.plotBestLimit;
     po.con = &c;
-    plotProfile(po, profilePath, prof.rGrid, prof.nAvg, prof.nLow, prof.nHigh,
-                prof.vCum, prof.nBest, prof.nBestCount, solveCh, g1, prof.gFit,
-                h);
-    if (prof.spectra) plotSpectraPanels(po, spectrumPath, *prof.spectra, h);
+    if (plotProfile(po, profilePath, prof.rGrid, prof.nAvg, prof.nLow,
+                    prof.nHigh, prof.vCum, prof.nBest, prof.nBestCount,
+                    solveCh, g1, prof.gFit, h) &&
+        reportFigures != nullptr) {
+      reportFigures->push_back(
+          {profilePath, "H = " + formatG6(h) +
+                            " м — распределение dV/dln r, V(r) и "
+                            "коэффициенты"});
+    }
+    if (prof.spectra &&
+        plotSpectraPanels(po, spectrumPath, *prof.spectra, h) &&
+        reportFigures != nullptr) {
+      reportFigures->push_back(
+          {spectrumPath, "H = " + formatG6(h) +
+                             " м — спектры α(λ), β(λ), S(λ), δ_l(λ)"});
+    }
   }
 
   if (prof.spectra) writeSpectrumFile(outDir, h, *prof.spectra);
@@ -939,6 +953,79 @@ bool anyFinite(const std::vector<std::vector<double>>& vals) {
     for (double v : s)
       if (isFinite(v)) return true;
   return false;
+}
+
+double reportAt(const std::vector<double>& v, int i) {
+  return i >= 0 && i < static_cast<int>(v.size())
+             ? v[static_cast<std::size_t>(i)]
+             : std::numeric_limits<double>::quiet_NaN();
+}
+
+// Tables of the batch report: microphysics/optics, log-normal modes and
+// linear depolarization (the latter only when finite values exist).
+std::vector<ReportTable> batchReportTables(const BatchInput& b,
+                                           const Metrics& met) {
+  std::vector<ReportTable> tables;
+  ReportTable micro;
+  micro.title =
+      "Микрофизика и оптика по высотам (V — µm³/cm³; r — µm; N — cm⁻³; "
+      "Err — %)";
+  micro.headers = {"H, м", "V", "Vc", "Vf", "N", "reff", "Re(m)",
+                   "Im(m)", "Err"};
+  const bool withSfrac =
+      static_cast<int>(met.sfVolMean.size()) == b.nAlt && b.nAlt > 0;
+  if (withSfrac) micro.headers.push_back("sfrac (объём)");
+
+  ReportTable modes;
+  modes.title = "Параметры логнормальных мод";
+  modes.headers = {"H, м", "rmf", "rmc", "rm", "σf", "σc", "σ"};
+
+  for (int i = 0; i < b.nAlt; ++i) {
+    std::vector<std::string> row = {
+        formatG6(b.alt[static_cast<std::size_t>(i)]),
+        reportNum(reportAt(met.V, i)),
+        reportNum(reportAt(met.Vc, i)),
+        reportNum(reportAt(met.Vf, i)),
+        reportNum(reportAt(met.Nc, i)),
+        reportNum(reportAt(met.reff, i)),
+        reportNum(reportAt(met.mRe, i)),
+        reportNum(reportAt(met.mIm, i)),
+        reportNum(reportAt(met.err, i) * 100.0),
+    };
+    if (withSfrac) row.push_back(reportNum(reportAt(met.sfVolMean, i)));
+    micro.rows.push_back(row);
+    modes.rows.push_back({
+        formatG6(b.alt[static_cast<std::size_t>(i)]),
+        reportNum(reportAt(met.rmf, i)),
+        reportNum(reportAt(met.rmc, i)),
+        reportNum(reportAt(met.rmo, i)),
+        reportNum(reportAt(met.sgf, i)),
+        reportNum(reportAt(met.sgc, i)),
+        reportNum(reportAt(met.sgo, i)),
+    });
+  }
+  tables.push_back(micro);
+  tables.push_back(modes);
+
+  if (!anyFinite(met.dpol) && !anyFinite(met.dpolMeas)) return tables;
+
+  ReportTable dep;
+  dep.title = "Линейная деполяризация δ_l, %";
+  dep.headers.push_back("H, м");
+  for (double wl : met.dpolWl)
+    dep.headers.push_back("δ_l(" + formatG6(wl * 1e3) + ")");
+  for (double wl : met.dpolMeasWl)
+    dep.headers.push_back("δ_l^meas(" + formatG6(wl * 1e3) + ")");
+  for (int i = 0; i < b.nAlt; ++i) {
+    std::vector<std::string> row;
+    row.push_back(formatG6(b.alt[static_cast<std::size_t>(i)]));
+    for (const auto& v : met.dpol) row.push_back(reportNum(reportAt(v, i)));
+    for (const auto& v : met.dpolMeas)
+      row.push_back(reportNum(reportAt(v, i)));
+    dep.rows.push_back(row);
+  }
+  tables.push_back(dep);
+  return tables;
 }
 
 }  // namespace
@@ -1006,6 +1093,10 @@ void runBatch(const Args& a, Console& c) {
   writeBatchHeaders(outDir, b, st.ds, common, writeLidar,
                     st.mix.get());
   Metrics met = newMetrics(b, st.ds, nl, st.mix.get());
+  std::vector<ReportFigure> summaryFigures;
+  std::vector<ReportFigure> altitudeFigures;
+  std::vector<ReportFigure>* altitudeOut =
+      a.report.empty() ? nullptr : &altitudeFigures;
 
   BatchDepol bd;
   bd.b = &b;
@@ -1076,7 +1167,7 @@ void runBatch(const Args& a, Console& c) {
       emitProfile(a, outDir, b.alt[static_cast<std::size_t>(h)], b, solveCh, g1,
                   per[static_cast<std::size_t>(h)], st.kts, st.mRe, st.mIm,
                   design.geom, st.r1MaxEff, common, nl, writeLidar, met, h,
-                  st.ds, *st.src, st.mix.get(), c);
+                  st.ds, *st.src, st.mix.get(), altitudeOut, c);
     }
   } else {
     if (a.lidarRatioCons && b.nAlt < 2)
@@ -1097,7 +1188,7 @@ void runBatch(const Args& a, Console& c) {
       emitProfile(a, outDir, b.alt[static_cast<std::size_t>(h)], b, solveCh, g1,
                   sols, st.kts, st.mRe, st.mIm, design.geom, st.r1MaxEff,
                   common, nl, writeLidar, met, h, st.ds, *st.src,
-                  st.mix.get(), c);
+                  st.mix.get(), altitudeOut, c);
     }
   }
 
@@ -1109,32 +1200,46 @@ void runBatch(const Args& a, Console& c) {
     po.bestLimit = a.plotBestLimit;
     po.con = &c;
     const std::string ext = plotFormatExt(a.plotFormat);
-    plotRefractiveProfile(po, (fs::path(outDir) / ("refractive." + ext)).string(),
-                          b.alt, met.mRe, met.mIm);
+
+    const std::string refractivePath =
+        (fs::path(outDir) / ("refractive." + ext)).string();
+    if (plotRefractiveProfile(po, refractivePath, b.alt, met.mRe, met.mIm) &&
+        !a.report.empty())
+      summaryFigures.push_back(
+          {refractivePath, "Показатель преломления по высотам"});
+
     auto seriesPlot = [&](const std::string& name, const std::string& title,
                           const std::string& xlabel,
                           const std::vector<std::vector<double>>& vals,
                           const std::vector<std::string>& names,
-                          const std::vector<bool>& dashed, bool logAuto) {
+                          const std::vector<bool>& dashed, bool logAuto,
+                          const std::string& caption) {
       if (!anyFinite(vals)) return;
-      plotProfilesStyled(po, (fs::path(outDir) / (name + "." + ext)).string(),
-                         title, xlabel, static_cast<int>(vals.size()), b.alt,
-                         vals, names, dashed, logAuto);
+      const std::string path =
+          (fs::path(outDir) / (name + "." + ext)).string();
+      if (plotProfilesStyled(po, path, title, xlabel,
+                             static_cast<int>(vals.size()), b.alt, vals, names,
+                             dashed, logAuto) &&
+          !a.report.empty())
+        summaryFigures.push_back({path, caption});
     };
     std::vector<double> errPct(static_cast<std::size_t>(b.nAlt));
     for (int i = 0; i < b.nAlt; ++i)
       errPct[static_cast<std::size_t>(i)] = met.err[static_cast<std::size_t>(i)] * 100.0;
     seriesPlot("error", "Mean relative retrieval error, %", "Err, %", {errPct},
-               {"Err"}, {}, true);
+               {"Err"}, {}, true,
+               "Средняя относительная ошибка восстановления");
     seriesPlot("volumes", "Volume concentration of modes", "V, um^{3}/cm^{3}",
-               {met.V, met.Vc, met.Vf}, {"V", "V_{c}", "V_{f}"}, {}, true);
+               {met.V, met.Vc, met.Vf}, {"V", "V_{c}", "V_{f}"}, {}, true,
+               "Объёмная концентрация мод");
     seriesPlot("radii", "Mode radii", "r, um", {met.rmf, met.rmc, met.reff},
-               {"r_{mf}", "r_{mc}", "r_{eff}"}, {}, true);
+               {"r_{mf}", "r_{mc}", "r_{eff}"}, {}, true, "Радиусы мод");
     seriesPlot("concentration", "Number concentration", "N, cm^{-3}", {met.Nc},
-               {"N"}, {}, true);
+               {"N"}, {}, true, "Счётная концентрация");
     seriesPlot("sigma", "Lognormal mode widths", "sigma",
                {met.sgf, met.sgc, met.sgo},
-               {"sigma_{f}", "sigma_{c}", "sigma"}, {}, true);
+               {"sigma_{f}", "sigma_{c}", "sigma"}, {}, true,
+               "Ширины логнормальных мод");
     if (nl > 0) {
       std::vector<std::vector<double>> sv;
       std::vector<std::string> sn;
@@ -1145,7 +1250,7 @@ void runBatch(const Args& a, Console& c) {
                      "}");
       }
       seriesPlot("lidar_ratios", "Lidar ratio S = α/β", "S = α/β, sr",
-                 sv, sn, {}, true);
+                 sv, sn, {}, true, "Лидарное отношение S = α/β");
     }
     if (!met.dpol.empty() || !met.dpolMeas.empty()) {
       std::vector<std::vector<double>> dv = met.dpol;
@@ -1161,16 +1266,42 @@ void runBatch(const Args& a, Console& c) {
         dashed.push_back(false);
       }
       seriesPlot("delpol", "Linear depolarization ratio δ_{l}", "δ_{l}, %", dv,
-                 dn, dashed, false);
+                 dn, dashed, false, "Линейная деполяризация δ_l");
     }
     if (!met.sfVolMean.empty())
       seriesPlot("sphere_fraction", "Sphere fraction (by volume)",
                  "sfrac (volume), 0..1",
                  {met.sfVolMean, met.sfVolLow, met.sfVolHigh},
-                 {"sfrac_{vol}", "lower", "upper"}, {}, false);
+                 {"sfrac_{vol}", "lower", "upper"}, {}, false,
+                 "Доля сфер по объёму (смесь)");
   }
 
   c.printf("batch processing finished; results: %s\n", outDir.c_str());
+
+  if (!a.report.empty()) {
+    ReportDoc doc;
+    doc.title = "csolve: пакетный отчёт по высотам";
+    const std::string srcLabel =
+        st.src ? st.src->label() : std::string("встроенные таблицы");
+    doc.meta = "Дата: " + reportTimestamp() +
+               "; входные данные: " + a.batch +
+               "; высот: " + std::to_string(b.nAlt) +
+               "; таблицы: " + srcLabel;
+    if (b.thinWindow > 0)
+      doc.meta += "; усреднение по высоте: окно " + formatG6(b.thinWindow) +
+                  " м";
+    doc.meta += "; метод: ";
+    doc.meta += (a.method == Method::Monotone) ? "monotone" : "spline";
+    doc.options = appliedOptionLines(a);
+    doc.text = c.capturedOut();
+    doc.warnings = c.capturedWarnings();
+    doc.tables = batchReportTables(b, met);
+    if (!summaryFigures.empty())
+      doc.sections.push_back({"Сводные графики по высотам", summaryFigures});
+    if (!altitudeFigures.empty())
+      doc.sections.push_back({"Графики по высотам", altitudeFigures});
+    writeReportDoc(outDir, a.report, doc, c);
+  }
 }
 
 }  // namespace csolve

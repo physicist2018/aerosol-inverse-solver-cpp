@@ -92,7 +92,7 @@ Output:
   --plot-font-size V           plot font size (default 12)
   --plot-best-limit N          max best-solution curves (0 = all)
   --no-plot                    disable plots
-  --report FILE                .docx/.odt reports are not ported (ignored)
+  --report FILE                write a .docx/.odt report (plots become svg)
   --nr-out N                   output radius points (default 25)
   --smooth-lam V               smoothing spline lambda (default 1e-4)
   --no-smooth                  disable smoothing

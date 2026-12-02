@@ -2,12 +2,14 @@
 // Copyright (C) 2026 Шмирко Константин Александрович <kshmirko@dvo.ru>
 #include "run.hpp"
 
+#include <cctype>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <filesystem>
 #include <iostream>
 #include <memory>
+#include <sstream>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -28,6 +30,7 @@
 #include "prepare.hpp"
 #include "profile.hpp"
 #include "report.hpp"
+#include "report_doc.hpp"
 #include "spectra.hpp"
 #include "stats.hpp"
 #include "tables.hpp"
@@ -113,10 +116,46 @@ void ensureParentDir(const std::string& path) {
   }
 }
 
-void run(const Args& a, Console& c, double tAll) {
-  if (!a.report.empty())
-    c.warnf("[warning] --report (.docx/.odt) is not ported; ignored\n");
+std::string lowercase(std::string s) {
+  for (char& ch : s)
+    ch = static_cast<char>(
+        std::tolower(static_cast<unsigned char>(ch)));
+  return s;
+}
 
+ReportDoc singleReportDoc(const Args& a, const Console& c,
+                          const Profile& prof,
+                          const std::vector<ReportFigure>& figures) {
+  ReportDoc doc;
+  doc.title = "csolve: результат восстановления";
+  doc.meta = "Дата: " + reportTimestamp() +
+             "; входные данные: " +
+             (a.data.empty() ? "демо-данные" : a.data);
+  doc.options = appliedOptionLines(a);
+  doc.text = c.capturedOut();
+  doc.warnings = c.capturedWarnings();
+
+  if (prof.sfracMix) {
+    std::string nonType;
+    splitMixType(a.type, nonType);
+    ReportTable t;
+    t.title = "Доля сфер (смесь sphere + " + nonType + ")";
+    t.headers = {"величина", "значение"};
+    t.rows = {
+        {"доля сфер по концентрации (среднее)", reportNum(prof.sfracNum)},
+        {"доля сфер по концентрации (диапазон)",
+         reportNum(prof.sfracNumLow) + " … " + reportNum(prof.sfracNumHigh)},
+        {"доля сфер по объёму (среднее)", reportNum(prof.sfracVol)},
+        {"доля сфер по объёму (диапазон)",
+         reportNum(prof.sfracVolLow) + " … " + reportNum(prof.sfracVolHigh)},
+    };
+    doc.tables.push_back(t);
+  }
+  if (!figures.empty()) doc.sections.push_back({"", figures});
+  return doc;
+}
+
+void run(const Args& a, Console& c, double tAll) {
   RunInput in;
   if (a.data.empty()) {
     in.demo = true;
@@ -285,6 +324,8 @@ void run(const Args& a, Console& c, double tAll) {
   reportDepolarization(prof, c);
   reportModes(prof.modes, a.rSplit, a.modes, c);
 
+  std::vector<ReportFigure> reportFigures;
+
   std::string nonType;
   if (isMixedType(a.type)) splitMixType(a.type, nonType);
 
@@ -315,26 +356,40 @@ void run(const Args& a, Console& c, double tAll) {
         nTrue[static_cast<std::size_t>(i)] =
             demoTrueDistribution(prof.rGrid[static_cast<std::size_t>(i)]);
     }
-    plotResults(po, plotPath, prof.rGrid, nTrue, prof.nAvg, prof.nAvgRaw,
-                prof.nLow, prof.nHigh, prof.vCum, prof.nBest, prof.nBestCount,
-                in.channels, in.g1, prof.gFit, prof.mRe, prof.mIm);
+    if (plotResults(po, plotPath, prof.rGrid, nTrue, prof.nAvg, prof.nAvgRaw,
+                    prof.nLow, prof.nHigh, prof.vCum, prof.nBest,
+                    prof.nBestCount, in.channels, in.g1, prof.gFit, prof.mRe,
+                    prof.mIm) &&
+        !a.report.empty()) {
+      reportFigures.push_back(
+          {plotPath,
+           "Результат восстановления: dV/dln r, V(r) и сравнение "
+           "коэффициентов"});
+    }
     if (prof.spectra) {
       for (const auto& panel : spectrumPanels(*prof.spectra)) {
         const std::string sp = spectrumPlotPath(plotPath, panel.suffix, ext);
-        plotSpectrumPanel(po, sp, prof.spectra->wlNm, panel,
-                          std::numeric_limits<double>::quiet_NaN());
+        if (plotSpectrumPanel(po, sp, prof.spectra->wlNm, panel,
+                              std::numeric_limits<double>::quiet_NaN()) &&
+            !a.report.empty()) {
+          reportFigures.push_back({sp, panel.title});
+        }
       }
     }
   }
 
   c.phase("total", tAll);
+  if (!a.report.empty()) {
+    const ReportDoc doc = singleReportDoc(a, c, prof, reportFigures);
+    writeReportDoc(a.outDir, a.report, doc, c);
+  }
 }
 
 }  // namespace
 
 int runMain(const std::vector<std::string>& argv) {
   try {
-    const Args a = parseArgs(argv);
+    Args a = parseArgs(argv);
     if (a.version) {
       std::cout << "csolve " << CSOLVE_VERSION << "\n";
       return 0;
@@ -344,10 +399,29 @@ int runMain(const std::vector<std::string>& argv) {
       return 0;
     }
     const bool timing = std::getenv("CSOLVE_TIME") != nullptr;
-    Console c(std::cout, std::cerr, timing);
+    std::ostringstream capOut, capErr;
+    const bool capture = !a.report.empty();
+    Console c(std::cout, std::cerr, timing, capture ? &capOut : nullptr,
+              capture ? &capErr : nullptr);
     if (a.plotting == "internal")
       c.warnf(
           "[warning] --plotting=internal is not ported; using gnuplot\n");
+    if (!a.report.empty() && !a.noPlot) {
+      if (a.plotFormat != "svg") {
+        c.warnf("[warning] --report: plot format switched from %s to svg\n",
+                a.plotFormat.c_str());
+        a.plotFormat = "svg";
+      }
+      if (!a.out.empty()) {
+        std::filesystem::path outPath(a.out);
+        if (lowercase(outPath.extension().string()) != ".svg") {
+          outPath.replace_extension(".svg");
+          c.warnf("[warning] --report: plot output renamed to %s\n",
+                  outPath.string().c_str());
+          a.out = outPath.string();
+        }
+      }
+    }
     const double tAll = nowSec();
     if (!a.batch.empty()) {
       runBatch(a, c);

@@ -88,6 +88,7 @@ add_library(csolve_core
   src/args.cpp
   src/console.cpp
   src/report.cpp
+  src/report_doc.cpp
   src/run.cpp
   src/embedded.cpp
   ${CSOLVE_EMBED_SRC}
@@ -101,7 +102,7 @@ if(NOT CSOLVE_EMBED_BASES)
 endif()
 
 if(MSVC)
-  target_compile_options(csolve_core PRIVATE /W4 /permissive-)
+  target_compile_options(csolve_core PRIVATE /W4 /permissive- /utf-8)
 else()
   target_compile_options(csolve_core PRIVATE -Wall -Wextra -Wpedantic)
 endif()
@@ -117,10 +118,14 @@ if(CSOLVE_BUILD_TESTS)
     tests/test_main.cpp
     tests/test_numeric.cpp
     tests/test_pipeline.cpp
+    tests/test_report.cpp
   )
   target_link_libraries(csolve_tests PRIVATE csolve_core)
   target_include_directories(csolve_tests PRIVATE tests)
   target_compile_definitions(csolve_tests PRIVATE
     CSOLVE_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+  if(MSVC)
+    target_compile_options(csolve_tests PRIVATE /utf-8)
+  endif()
   add_test(NAME csolve_tests COMMAND csolve_tests)
 endif()

@@ -2,7 +2,7 @@
 
 Переписывание [`csolve-go`](../Go/csolve-go) на C++23 с Eigen и CMake.
 Сохранены численные алгоритмы, форматы входных/выходных данных и структура
-отчётов; интерфейсы GUI/TUI и генерация `.docx/.odt` не переносились.
+отчётов; интерфейсы GUI/TUI не переносились.
 
 ## Что реализовано
 
@@ -37,6 +37,11 @@
 - **Графики через gnuplot** (`--plotting gnuplot`, форматы `pdf|png|svg`,
   `--out`, `--no-plot`, `--plot-format`, `--plot-dpi`, `--plot-font-size`,
   `--plot-best-limit`).
+- **Отчёты `.docx/.odt`** (`--report`): консольный лог, применённые опции,
+  таблицы и графики SVG. При `--report` формат графиков принудительно
+  переключается на `svg`; в DOCX SVG встраивается через `asvg:svgBlip`
+  (Word 2016+/LibreOffice), в ODT — как `draw:image`. При `--no-plot`
+  документ содержит только текст и таблицы.
 - Консольный отчёт и JSON-результат с ключами, совпадающими с Go-версией.
 
 ## Не портировано
@@ -44,7 +49,6 @@
 - `--gui`, `--tui`;
 - встроенный рендерер PDF/PNG (используется gnuplot; `--plotting internal`
   принимается с предупреждением и перенаправляется на gnuplot);
-- отчёты `.docx/.odt` (`--report` принимается, но игнорируется);
 - чтение сжатых таблиц `.gz` (поддерживается только несжатый `data.txt`);
 - параллельная сборка матриц (`--jobs` принимается, но расчёт последовательный).
 
@@ -89,7 +93,12 @@ ctest --test-dir build --output-on-failure
 ./build/csolve --type sphere+agglomerate --sphere-frac 0.5
 ./build/csolve --batch profile.txt --batch-out-dir results --lidar-ratio-cons
 ./build/csolve --data measurements.json --out result.png --plot-format png
+./build/csolve --data measurements.json --report report.docx
+./build/csolve --batch profile.txt --batch-out-dir results --report report.odt
 ```
+
+При `--report` формат графиков всегда `svg` (это требуется для встраивания в
+документ); при явном `--out result.png` расширение меняется на `.svg`.
 
 Входной JSON:
 
@@ -124,11 +133,11 @@ Altitude b355 b532 b1064 a355 a532 dep532
 ctest --test-dir build --output-on-failure
 ```
 
-36 тестов: сплайн, квадратура, B-сплайны, NNLS, разбор таблиц, геометрия бинов,
+42 теста: сплайн, квадратура, B-сплайны, NNLS, разбор таблиц, геометрия бинов,
 кумулятивный объём, порядки ядра, SVD-обусловленность, сглаживание, CLI,
 аналитическая проверка δ_l, сетка спектров, встроенные таблицы, нормировка
-смеси, сквозные прогоны monotone/spline/embedded, пакетный режим, смесь и
-именование графиков.
+смеси, сквозные прогоны monotone/spline/embedded, пакетный режим, смесь,
+именование графиков, отчёты `.docx/.odt` (ZIP, XML, SVG).
 
 ## Структура
 
@@ -155,6 +164,7 @@ src/batch.*       пакетный режим, ограничение S(alt), ф
 src/json.*        минимальный JSON-парсер/писатель
 src/args.*        командная строка
 src/report.*      консольный отчёт
+src/report_doc.*  отчёты .docx/.odt: ZIP, DOCX/ODT XML, встраивание SVG
 src/run.*         конвейер и main
 tests/            unit + сквозные тесты
 tools/            генератор встроенных таблиц (embed_tables.cpp)

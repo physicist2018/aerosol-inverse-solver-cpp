@@ -38,22 +38,27 @@ std::string vformat(const char* fmt, va_list ap) {
 void Console::printf(const char* fmt, ...) const {
   va_list ap;
   va_start(ap, fmt);
-  out_ << vformat(fmt, ap);
+  const std::string s = vformat(fmt, ap);
   va_end(ap);
+  out_ << s;
   out_.flush();
+  if (captureOut_ != nullptr) captureOut_->write(s.data(), s.size());
 }
 
 void Console::print(const std::string& s) const {
   out_ << s;
   out_.flush();
+  if (captureOut_ != nullptr) captureOut_->write(s.data(), s.size());
 }
 
 void Console::warnf(const char* fmt, ...) const {
   va_list ap;
   va_start(ap, fmt);
-  err_ << vformat(fmt, ap);
+  const std::string s = vformat(fmt, ap);
   va_end(ap);
+  err_ << s;
   err_.flush();
+  if (captureErr_ != nullptr) captureErr_->write(s.data(), s.size());
 }
 
 void Console::phase(const std::string& name, double t0) const {

@@ -244,6 +244,29 @@ TEST(CliJsonIntegration) {
   CHECK(text.find("\"moments\"") != std::string::npos);
 }
 
+TEST(CliReportNoPlot) {
+  const fs::path dir = makeTempDir();
+  writeSyntheticTables(dir);
+  const fs::path json = writeInputJson(dir);
+  const fs::path report = dir / "report.docx";
+
+  const int rc = runMain({"--tables", dir.string(), "--data", json.string(),
+                          "--report", report.string(), "--v-bins", "6",
+                          "--r0-min", "0.05", "--r0-max", "0.05", "--nr0",
+                          "1", "--r1-min", "3", "--r1-max", "3", "--nr1",
+                          "1", "--gamma-rel", "0", "--no-plot"});
+  CHECK(rc == 0);
+
+  std::ifstream in(report, std::ios::binary);
+  CHECK(in.good());
+  std::ostringstream ss;
+  ss << in.rdbuf();
+  const std::string data = ss.str();
+  CHECK(data.compare(0, 4, "PK\x03\x04") == 0);
+  CHECK(data.find("Solution ensemble") != std::string::npos);
+  CHECK(data.find("word/document.xml") != std::string::npos);
+}
+
 TEST(SplineEndToEnd) {
   const fs::path dir = makeTempDir();
   writeSyntheticTables(dir);
