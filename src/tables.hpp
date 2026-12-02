@@ -59,22 +59,34 @@ class TableSource {
  public:
   TableSource(std::string dir, std::string label, bool builtin);
 
-  // Maps a built-in --type value to bases/<dir> (honours CSOLVE_BASES).
+  // Maps a built-in --type value to bases/<dir> (honours CSOLVE_BASES),
+  // falling back to the tables embedded in the binary.
   static TableSource builtinType(const std::string& type);
+
+  // Embedded source for a built-in type, ignoring CSOLVE_BASES.
+  static TableSource embeddedType(const std::string& type);
 
   [[nodiscard]] const std::string& label() const { return label_; }
   [[nodiscard]] bool isBuiltin() const { return builtin_; }
+  [[nodiscard]] bool isEmbedded() const { return backing_ == Backing::Embedded; }
   [[nodiscard]] std::string describe() const;
 
   std::vector<std::pair<double, double>> collectAvailable() const;
   const Table& get(double re, double im, bool extrapolate);
 
  private:
-  std::string resolveName(double re, double im) const;  // empty if absent
+  enum class Backing { Files, Embedded };
+
+  TableSource(std::string label, bool builtin, Backing backing,
+              std::string embedPrefix);
+
+  std::optional<std::string> locate(double re, double im) const;
   std::string dir_;
   std::string label_;
   bool builtin_ = false;
   bool warnedDx_ = false;
+  Backing backing_ = Backing::Files;
+  std::string embedPrefix_;
   std::map<std::tuple<double, double, bool>, Table> cache_;
 };
 

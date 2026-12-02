@@ -12,6 +12,7 @@ endif()
 
 option(CSOLVE_BUILD_TESTS "Build csolve tests" ON)
 option(CSOLVE_FETCH_EIGEN "Download Eigen if it is not installed" ON)
+option(CSOLVE_EMBED_BASES "Embed built-in tables into the binary" ON)
 
 # --- Eigen ---------------------------------------------------------------
 find_package(Eigen3 3.3 QUIET NO_MODULE)
@@ -32,6 +33,34 @@ if(NOT Eigen3_FOUND)
   add_library(Eigen3::Eigen INTERFACE IMPORTED)
   set_target_properties(Eigen3::Eigen PROPERTIES
     INTERFACE_INCLUDE_DIRECTORIES "${eigen_SOURCE_DIR}")
+endif()
+
+# --- embedded tables -----------------------------------------------------
+set(CSOLVE_EMBED_SRC)
+if(CSOLVE_EMBED_BASES)
+  add_executable(csolve_embed_gen tools/embed_tables.cpp)
+
+  file(GLOB _csolve_base_sets LIST_DIRECTORIES true CONFIGURE_DEPENDS
+       "${CMAKE_CURRENT_SOURCE_DIR}/bases/*")
+  set(CSOLVE_BASE_TABLES)
+  foreach(_set IN LISTS _csolve_base_sets)
+    if(IS_DIRECTORY "${_set}/average")
+      file(GLOB _tables CONFIGURE_DEPENDS "${_set}/average/*/data.txt")
+      list(APPEND CSOLVE_BASE_TABLES ${_tables})
+    endif()
+  endforeach()
+
+  set(CSOLVE_GEN_DIR "${CMAKE_CURRENT_BINARY_DIR}/generated")
+  set(CSOLVE_EMBED_CPP "${CSOLVE_GEN_DIR}/embedded_bases.cpp")
+  file(MAKE_DIRECTORY "${CSOLVE_GEN_DIR}")
+  add_custom_command(
+    OUTPUT "${CSOLVE_EMBED_CPP}"
+    COMMAND csolve_embed_gen --root "${CMAKE_CURRENT_SOURCE_DIR}/bases"
+                             --out "${CSOLVE_EMBED_CPP}"
+    DEPENDS csolve_embed_gen ${CSOLVE_BASE_TABLES}
+    COMMENT "Embedding built-in cross-section tables"
+    VERBATIM)
+  set(CSOLVE_EMBED_SRC "${CSOLVE_EMBED_CPP}")
 endif()
 
 # --- core library --------------------------------------------------------
@@ -60,11 +89,16 @@ add_library(csolve_core
   src/console.cpp
   src/report.cpp
   src/run.cpp
+  src/embedded.cpp
+  ${CSOLVE_EMBED_SRC}
 )
 target_include_directories(csolve_core PUBLIC src)
 target_link_libraries(csolve_core PUBLIC Eigen3::Eigen)
 target_compile_features(csolve_core PUBLIC cxx_std_23)
 target_compile_definitions(csolve_core PRIVATE CSOLVE_VERSION="${PROJECT_VERSION}")
+if(NOT CSOLVE_EMBED_BASES)
+  target_compile_definitions(csolve_core PRIVATE CSOLVE_NO_EMBEDDED_TABLES)
+endif()
 
 if(MSVC)
   target_compile_options(csolve_core PRIVATE /W4 /permissive-)
@@ -86,7 +120,7 @@ if(CSOLVE_BUILD_TESTS)
   )
   target_link_libraries(csolve_tests PRIVATE csolve_core)
   target_include_directories(csolve_tests PRIVATE tests)
+  target_compile_definitions(csolve_tests PRIVATE
+    CSOLVE_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   add_test(NAME csolve_tests COMMAND csolve_tests)
-  set_tests_properties(csolve_tests PROPERTIES
-    ENVIRONMENT "CSOLVE_BASES=${CMAKE_SOURCE_DIR}/bases")
 endif()

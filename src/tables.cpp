@@ -12,8 +12,10 @@
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
+#include <string_view>
 
 #include "common.hpp"
+#include "embedded.hpp"
 
 namespace csolve {
 
@@ -138,6 +140,16 @@ TableColumns scanTableHeader(const std::string& data, const std::string& disp) {
   return tc;
 }
 
+const std::map<std::string, std::string>& builtinDirs() {
+  static const std::map<std::string, std::string> dirs = {
+      {"sphere", "base_sph_25/average"},
+      {"spheroid", "base_sphrd_25/average"},
+      {"agglomerate", "large_aggl_100/average"},
+      {"agglomerate-cs", "large_aggl_100_cs/average"},
+  };
+  return dirs;
+}
+
 }  // namespace
 
 std::string mTableDirname(double re, double im) {
@@ -257,59 +269,118 @@ double tableCrossSection(const Table& t, bool useCback, double x) {
 TableSource::TableSource(std::string dir, std::string label, bool builtin)
     : dir_(std::move(dir)), label_(std::move(label)), builtin_(builtin) {}
 
+TableSource::TableSource(std::string label, bool builtin, Backing backing,
+                         std::string embedPrefix)
+    : label_(std::move(label)),
+      builtin_(builtin),
+      backing_(backing),
+      embedPrefix_(std::move(embedPrefix)) {}
+
 TableSource TableSource::builtinType(const std::string& type) {
-  static const std::map<std::string, std::string> dirs = {
-      {"sphere", "base_sph_25/average"},
-      {"spheroid", "base_sphrd_25/average"},
-      {"agglomerate", "large_aggl_100/average"},
-      {"agglomerate-cs", "large_aggl_100_cs/average"},
-  };
+  const auto& dirs = builtinDirs();
   const auto it = dirs.find(type);
   if (it == dirs.end())
     throw std::runtime_error(
         "unknown built-in table set '" + type +
         "' (expected sphere, spheroid, agglomerate or agglomerate-cs; "
         "mixtures are not ported)");
+  const std::string& rel = it->second;
+
   const char* env = std::getenv("CSOLVE_BASES");
-  const fs::path root = env && *env ? fs::path(env) : fs::path("bases");
-  const fs::path dir = root / it->second;
-  if (!fs::is_directory(dir))
+  if (env && *env) {
+    const fs::path dir = fs::path(env) / rel;
+    std::error_code ec;
+    if (!fs::is_directory(dir, ec))
+      throw std::runtime_error(
+          "built-in table set '" + type + "' is not available at " +
+          dir.string() +
+          " - copy the tables there, unset CSOLVE_BASES, or use --tables DIR");
+    return TableSource(dir.string(), "builtin:" + type, true);
+  }
+
+  if (embedded::hasPrefix(rel)) return embeddedType(type);
+
+  // Embedding is disabled: keep the historical ./bases lookup.
+  const fs::path dir = fs::path("bases") / rel;
+  std::error_code ec;
+  if (!fs::is_directory(dir, ec))
     throw std::runtime_error(
-        "built-in table set '" + type + "' is not available at " + dir.string() +
-        " - copy the tables there or set CSOLVE_BASES, or use --tables DIR");
+        "built-in table set '" + type +
+        "' is not embedded in this build and is not available at " +
+        dir.string() +
+        " - rebuild with CSOLVE_EMBED_BASES=ON, copy the tables there, set "
+        "CSOLVE_BASES, or use --tables DIR");
   return TableSource(dir.string(), "builtin:" + type, true);
 }
 
+TableSource TableSource::embeddedType(const std::string& type) {
+  const auto& dirs = builtinDirs();
+  const auto it = dirs.find(type);
+  if (it == dirs.end())
+    throw std::runtime_error("unknown built-in table set '" + type + "'");
+  if (!embedded::hasPrefix(it->second))
+    throw std::runtime_error("built-in table set '" + type +
+                             "' is not embedded in this build");
+  return TableSource("builtin:" + type, true, Backing::Embedded, it->second);
+}
+
 std::string TableSource::describe() const {
+  if (backing_ == Backing::Embedded)
+    return "builtin " + label_.substr(std::string("builtin:").size()) +
+           " (embedded in binary)";
   if (builtin_)
     return "builtin " + label_.substr(std::string("builtin:").size()) + " (" +
            dir_ + ")";
   return "external directory " + dir_;
 }
 
-std::string TableSource::resolveName(double re, double im) const {
+std::optional<std::string> TableSource::locate(double re, double im) const {
+  if (backing_ == Backing::Embedded) {
+    const std::string name =
+        embedPrefix_ + "/" + mTableDirname(re, im) + "/data.txt";
+    if (embedded::find(name)) return name;
+    return std::nullopt;
+  }
   const fs::path p = fs::path(dir_) / mTableDirname(re, im) / "data.txt";
   std::error_code ec;
   if (fs::is_regular_file(p, ec)) return p.string();
-  return {};
+  return std::nullopt;
 }
 
 std::vector<std::pair<double, double>> TableSource::collectAvailable() const {
   std::vector<std::pair<double, double>> vals;
-  std::error_code ec;
-  if (!fs::is_directory(dir_, ec))
-    throw std::runtime_error("table directory not found: " + label_);
-  for (const auto& entry : fs::directory_iterator(dir_, ec)) {
-    if (!entry.is_directory()) continue;
-    double re = 0, im = 0;
-    if (!parseMDirname(entry.path().filename().string(), re, im)) continue;
-    if (resolveName(re, im).empty()) continue;
-    bool dup = false;
+  auto add = [&](double re, double im) {
     for (const auto& v : vals)
-      if (v.first == re && v.second == im) dup = true;
-    if (dup) continue;
+      if (v.first == re && v.second == im) return;
     vals.emplace_back(re, im);
+  };
+
+  if (backing_ == Backing::Embedded) {
+    const std::string prefix = embedPrefix_ + "/";
+    for (const embedded::Entry& e : embedded::tables()) {
+      if (e.name.size() <= prefix.size()) continue;
+      if (e.name.compare(0, prefix.size(), prefix) != 0) continue;
+      const std::string_view rest = e.name.substr(prefix.size());
+      const std::size_t slash = rest.find('/');
+      if (slash == std::string_view::npos) continue;
+      if (rest.substr(slash + 1) != std::string_view("data.txt")) continue;
+      double re = 0, im = 0;
+      if (!parseMDirname(std::string(rest.substr(0, slash)), re, im)) continue;
+      add(re, im);
+    }
+  } else {
+    std::error_code ec;
+    if (!fs::is_directory(dir_, ec))
+      throw std::runtime_error("table directory not found: " + label_);
+    for (const auto& entry : fs::directory_iterator(dir_, ec)) {
+      if (!entry.is_directory()) continue;
+      double re = 0, im = 0;
+      if (!parseMDirname(entry.path().filename().string(), re, im)) continue;
+      if (!locate(re, im)) continue;
+      add(re, im);
+    }
   }
+
   std::sort(vals.begin(), vals.end(), [](const auto& a, const auto& b) {
     const int c = compareFloats(a.first, b.first);
     if (c != 0) return c < 0;
@@ -322,18 +393,36 @@ const Table& TableSource::get(double re, double im, bool extrapolate) {
   const auto key = std::make_tuple(re, im, extrapolate);
   if (const auto it = cache_.find(key); it != cache_.end()) return it->second;
 
-  const std::string name = resolveName(re, im);
-  if (name.empty())
+  const auto where = locate(re, im);
+  if (!where) {
+    if (backing_ == Backing::Embedded)
+      throw std::runtime_error("embedded table not found: " + embedPrefix_ +
+                               "/" + mTableDirname(re, im) + "/data.txt");
     throw std::runtime_error(
-        "table directory not found: " + (fs::path(dir_) / mTableDirname(re, im)).string() +
-        "/data.txt ([.gz] is not supported by the C++ port)");
+        "table directory not found: " +
+        (fs::path(dir_) / mTableDirname(re, im)).string() +
+        "/data.txt (compressed .gz tables are not supported)");
+  }
 
-  std::ifstream in(name, std::ios::binary);
-  if (!in)
-    throw std::runtime_error("cross-section table file not found: " + name);
-  std::ostringstream ss;
-  ss << in.rdbuf();
-  ParsedTable pt = parseTable(ss.str(), name, extrapolate);
+  std::string text;
+  std::string disp;
+  if (backing_ == Backing::Embedded) {
+    const auto entry = embedded::find(*where);
+    if (!entry)
+      throw std::runtime_error("embedded table not found: " + *where);
+    text.assign(entry->text);
+    disp = "embedded:" + *where;
+  } else {
+    std::ifstream in(*where, std::ios::binary);
+    if (!in)
+      throw std::runtime_error("cross-section table file not found: " + *where);
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    text = ss.str();
+    disp = *where;
+  }
+
+  ParsedTable pt = parseTable(text, disp, extrapolate);
   if (pt.dxMax > 1.0 && !warnedDx_) {
     warnedDx_ = true;
     std::fprintf(stderr,

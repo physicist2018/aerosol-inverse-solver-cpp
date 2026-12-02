@@ -33,7 +33,7 @@ Input:
   --tables DIR                 external tables: DIR/mre_*_mim_*/data.txt
   --type NAME                  builtin set: sphere|spheroid|agglomerate|
                                agglomerate-cs|sphere+spheroid|
-                               sphere+agglomerate|sphere+agglomerate-cs
+                               sphere+agglomerate
   --table-ref-lambda-um V      table reference wavelength (default 2*pi)
   --table-cback dsigma|4pi     Cback convention (default dsigma)
   --table-extrapolate          allow x outside the table range
@@ -495,7 +495,10 @@ Args parseArgs(const std::vector<std::string>& argv) {
 
   static const std::set<std::string> types = {
       "sphere", "spheroid", "agglomerate", "agglomerate-cs",
-      "sphere+spheroid", "sphere+agglomerate", "sphere+agglomerate-cs"};
+      "sphere+spheroid", "sphere+agglomerate"};
+  if (a.type.rfind("sphere+", 0) == 0 && !isMixedType(a.type))
+    bad("unsupported mixture --type '" + a.type +
+        "' (allowed: sphere+spheroid, sphere+agglomerate)");
   if (!seen.count("tables") && !types.count(a.type))
     bad("unknown built-in table set '" + a.type + "'");
 

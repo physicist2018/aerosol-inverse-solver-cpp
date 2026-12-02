@@ -90,8 +90,8 @@ bool splitMixType(const std::string& type, std::string& nonType) {
   const std::string p = "sphere+";
   if (type.rfind(p, 0) != 0) return false;
   nonType = type.substr(p.size());
-  return nonType == "spheroid" || nonType == "agglomerate" ||
-         nonType == "agglomerate-cs";
+  // agglomerate-cs is intentionally not a valid mixture component.
+  return nonType == "spheroid" || nonType == "agglomerate";
 }
 
 bool isMixedType(const std::string& type) {
@@ -99,6 +99,8 @@ bool isMixedType(const std::string& type) {
   return splitMixType(type, non);
 }
 
+// Cback convention per table family: sphere/spheroid store 4*pi*dsigma,
+// agglomerate/agglomerate-cs store dsigma/dOmega.
 double nonCbackScale(const std::string& nonType) {
   return nonType == "spheroid" ? 1.0 / (4.0 * kPi) : 1.0;
 }

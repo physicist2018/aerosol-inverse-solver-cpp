@@ -1,6 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Шмирко Константин Александрович <kshmirko@dvo.ru>
 #include <cmath>
+#include <filesystem>
+#include <fstream>
 #include <limits>
 #include <sstream>
 #include <string>
@@ -11,6 +13,7 @@
 #include "common.hpp"
 #include "depol.hpp"
 #include "design.hpp"
+#include "embedded.hpp"
 #include "inverse.hpp"
 #include "kernels.hpp"
 #include "linalg.hpp"
@@ -464,11 +467,30 @@ TEST(MixtureHelpers) {
   CHECK(splitMixType("sphere+spheroid", non) && non == "spheroid");
   CHECK(!splitMixType("sphere", non));
   CHECK(!splitMixType("agglomerate", non));
+  CHECK(!splitMixType("sphere+agglomerate-cs", non));
   CHECK_CLOSE("spheroid cback", nonCbackScale("spheroid"), 1.0 / (4.0 * kPi),
               1e-15);
   CHECK_CLOSE("agglomerate cback", nonCbackScale("agglomerate"), 1.0, 1e-15);
+  CHECK_CLOSE("agglomerate-cs cback", nonCbackScale("agglomerate-cs"), 1.0,
+              1e-15);
+  MixtureData md;
+  CHECK_CLOSE("sphere cback", md.cbackSph, 1.0 / (4.0 * kPi), 1e-15);
+  CHECK_CLOSE("default non cback", md.cbackNon, 1.0, 1e-15);
   CHECK_CLOSE("volume fraction", volumeFraction(0.25), 0.25, 1e-15);
   CHECK(std::isnan(volumeFraction(std::numeric_limits<double>::quiet_NaN())));
+}
+
+TEST(ArgsRejectUnsupportedMixture) {
+  bool rejected = false;
+  try {
+    (void)parseArgs({"--type", "sphere+agglomerate-cs"});
+  } catch (const std::exception&) {
+    rejected = true;
+  }
+  CHECK(rejected);
+
+  const Args ok = parseArgs({"--type", "sphere+agglomerate"});
+  CHECK(ok.type == "sphere+agglomerate");
 }
 
 TEST(SpectrumGrid) {
@@ -535,4 +557,53 @@ TEST(DepolAnalytic) {
     CHECK_CLOSE("delta_l analytic", delta[iw], want, 1e-9);
   }
   CHECK(delta[0] > delta[1]);
+}
+
+TEST(EmbeddedTablesAvailable) {
+  if (embedded::tables().empty()) {
+    std::printf("SKIP EmbeddedTablesAvailable: no embedded data\n");
+    return;
+  }
+  TableSource src = TableSource::embeddedType("sphere");
+  CHECK(src.isBuiltin());
+  CHECK(src.isEmbedded());
+
+  const auto avail = src.collectAvailable();
+  CHECK(!avail.empty());
+  bool found = false;
+  for (const auto& v : avail)
+    if (std::abs(v.first - 1.45) < 1e-9 && std::abs(v.second - 0.00589) < 1e-9)
+      found = true;
+  CHECK(found);
+
+  const Table& t = src.get(1.45, 0.00589, false);
+  CHECK(t.hasCext && t.hasCback && t.hasS11 && t.hasS22);
+  CHECK(t.x.size() >= 3);
+}
+
+TEST(EmbeddedMatchesFile) {
+  const auto entry =
+      embedded::find("base_sph_25/average/mre_1.45_mim_0.00589/data.txt");
+  if (!entry) {
+    std::printf("SKIP EmbeddedMatchesFile: table is not embedded\n");
+    return;
+  }
+#ifdef CSOLVE_SOURCE_DIR
+  const std::filesystem::path p =
+      std::filesystem::path(CSOLVE_SOURCE_DIR) /
+      "bases/base_sph_25/average/mre_1.45_mim_0.00589/data.txt";
+  if (!std::filesystem::is_regular_file(p)) {
+    std::printf("SKIP EmbeddedMatchesFile: %s not found\n",
+                p.string().c_str());
+    return;
+  }
+  std::ifstream in(p, std::ios::binary);
+  std::ostringstream ss;
+  ss << in.rdbuf();
+  const std::string fileText = ss.str();
+  CHECK(entry->text.size() == fileText.size());
+  CHECK(entry->text == std::string_view(fileText));
+#else
+  std::printf("SKIP EmbeddedMatchesFile: CSOLVE_SOURCE_DIR is not defined\n");
+#endif
 }

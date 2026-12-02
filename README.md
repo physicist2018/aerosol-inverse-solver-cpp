@@ -8,8 +8,9 @@
 
 - **Таблицы сечений** mkbase (`data.txt`, выбор столбцов по именам): `Cext`,
   `Cback`, `S11`, `S22`; внешние каталоги `--tables` и встроенные наборы
-  `--type sphere|spheroid|agglomerate|agglomerate-cs` (данные в `bases/`,
-  переопределяются `CSOLVE_BASES`).
+  `--type sphere|spheroid|agglomerate|agglomerate-cs`. Встроенные таблицы
+  компилируются в бинарник (из `bases/`), поэтому запуск не требует каталога
+  с данными; `--tables` и `CSOLVE_BASES` по-прежнему переопределяют источник.
 - **Измерения JSON**: `m`, `backscatter`, `extinction`, `depolarization`.
 - **Метод монотонных функций** (`--method monotone`, по умолчанию): NNLS с
   неотрицательными приращениями и регуляризацией гладкости.
@@ -24,11 +25,11 @@
 - **Спектры** `α(λ)`, `β(λ)`, `S(λ)=α/β`, `δ_l(λ)` по ансамблю: среднее,
   огибающие, измеренные и «полые» расчётные точки (`--spectra`,
   `--spectrum-points`, `--spectrum-wl-min/max`).
-- **Смесь «сферы + несферы»** (`--type sphere+spheroid|sphere+agglomerate|
-  sphere+agglomerate-cs`): `K_mix = sfrac·K_sphere + (1−sfrac)·K_non`,
+- **Смесь «сферы + несферы»** (`--type sphere+spheroid|sphere+agglomerate`):
+  `K_mix = sfrac·K_sphere + (1−sfrac)·K_non`,
   сканирование или фиксация доли сфер (`--sphere-frac`, `--sfrac-min/max`,
   `--n-sfrac`), смешанные δ_l и спектры, вывод доли сфер по концентрации и
-  объёму.
+  объёму. Нормировка `Cback`: sphere/spheroid — 4π, agglomerate — dσ.
 - **Пакетный режим** `--batch`: разбор TXT-профиля, `--batch-thin`, ограничение
   гладкости `S=α/β` по высоте (`--lidar-ratio-cons`), файлы `dist_<H>.txt`,
   `spectrum_<H>.txt`, `moments.txt`, `refractive.txt`, `errors.txt`,
@@ -44,7 +45,7 @@
 - встроенный рендерер PDF/PNG (используется gnuplot; `--plotting internal`
   принимается с предупреждением и перенаправляется на gnuplot);
 - отчёты `.docx/.odt` (`--report` принимается, но игнорируется);
-- чтение сжатых таблиц `.gz` (нужен несжатый `data.txt`);
+- чтение сжатых таблиц `.gz` (поддерживается только несжатый `data.txt`);
 - параллельная сборка матриц (`--jobs` принимается, но расчёт последовательный).
 
 ## Сборка
@@ -53,7 +54,10 @@
 графиков).
 
 Eigen ищется через `find_package(Eigen3)`; иначе CMake скачивает Eigen 3.4.0
-(`-DCSOLVE_FETCH_EIGEN=OFF` отключает автоскачивание).
+(`-DCSOLVE_FETCH_EIGEN=OFF` отключает автоскачивание). Встроенные таблицы
+упаковываются в бинарник на этапе сборки; после изменения `bases/**/data.txt`
+достаточно пересобрать проект — `embedded_bases.cpp` перегенерируется
+автоматически (или соберите с `-DCSOLVE_EMBED_BASES=OFF`).
 
 Linux/macOS:
 
@@ -75,7 +79,8 @@ ctest --test-dir build --output-on-failure
 
 ## Запуск
 
-Из корня репозитория (чтобы нашлись `bases/`):
+Бинарник самодостаточен: встроенные таблицы скомпилированы в него, поэтому
+`bases/` нужен только для `CSOLVE_BASES` и `--tables`.
 
 ```bash
 ./build/csolve                                   # демо, agglomerate
@@ -119,10 +124,11 @@ Altitude b355 b532 b1064 a355 a532 dep532
 ctest --test-dir build --output-on-failure
 ```
 
-32 теста: сплайн, квадратура, B-сплайны, NNLS, разбор таблиц, геометрия бинов,
+36 тестов: сплайн, квадратура, B-сплайны, NNLS, разбор таблиц, геометрия бинов,
 кумулятивный объём, порядки ядра, SVD-обусловленность, сглаживание, CLI,
-аналитическая проверка δ_l, сетка спектров, сквозные прогоны monotone/spline,
-пакетный режим, смесь и именование графиков.
+аналитическая проверка δ_l, сетка спектров, встроенные таблицы, нормировка
+смеси, сквозные прогоны monotone/spline/embedded, пакетный режим, смесь и
+именование графиков.
 
 ## Структура
 
@@ -132,6 +138,7 @@ src/spline.*      кубический сплайн not-a-knot
 src/linalg.*      SVD-МНК, NNLS, ленточный Холецкий
 src/basis.*       Гаусс–Лежандр, B-сплайны, геометрия окон/бинов
 src/tables.*      разбор data.txt, каталоги mre_*_mim_*, кэш
+src/embedded.*    встроенные таблицы, скомпилированные в бинарник
 src/kernels.*     K(r), порядок ядра
 src/design.*      матрицы A для всех (m, окно)
 src/inverse.*     γ, CV/Err, перебор (m, r0, r1)
@@ -150,7 +157,8 @@ src/args.*        командная строка
 src/report.*      консольный отчёт
 src/run.*         конвейер и main
 tests/            unit + сквозные тесты
-bases/            встроенные таблицы (data.txt)
+tools/            генератор встроенных таблиц (embed_tables.cpp)
+bases/            исходные таблицы (data.txt), встраиваются при сборке
 ```
 
 ## Матрицы на стеке
@@ -168,3 +176,5 @@ Eigen::Matrix<double, Dynamic, Dynamic, ColMajor, 96, 64>
 ## Лицензия
 
 GPL-3.0-or-later. См. `LICENSE`.
+
+

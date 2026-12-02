@@ -13,6 +13,7 @@
 #include "batch.hpp"
 #include "common.hpp"
 #include "design.hpp"
+#include "embedded.hpp"
 #include "inverse.hpp"
 #include "json.hpp"
 #include "kernels.hpp"
@@ -319,10 +320,8 @@ TEST(BatchEndToEnd) {
 }
 
 TEST(MixtureKernels) {
-  const char* env = std::getenv("CSOLVE_BASES");
-  const fs::path root = env && *env ? fs::path(env) : fs::path("bases");
-  if (!fs::is_directory(root)) {
-    std::printf("SKIP MixtureKernels: bases not found\n");
+  if (embedded::tables().empty()) {
+    std::printf("SKIP MixtureKernels: no embedded data\n");
     return;
   }
   Args a;
@@ -345,4 +344,23 @@ TEST(MixtureKernels) {
   for (double s : md->sfrac) CHECK_CLOSE("mixture sfrac", s, 0.5, 1e-12);
   CHECK(ktableKernel(md->kts[0], 0, 0.5) > 0);
   CHECK(ktableKernel(md->ktsSph[0], 0, 0.5) > 0);
+}
+
+TEST(EndToEndEmbedded) {
+  if (embedded::tables().empty()) {
+    std::printf("SKIP EndToEndEmbedded: no embedded data\n");
+    return;
+  }
+  const fs::path dir = makeTempDir();
+  const fs::path json = writeInputJson(dir);
+  const fs::path out = dir / "embedded.json";
+
+  const int rc = runMain({"--type", "agglomerate", "--data", json.string(),
+                          "--json", out.string(), "--v-bins", "6",
+                          "--r0-min", "0.05", "--r0-max", "0.05", "--nr0",
+                          "1", "--r1-min", "2", "--r1-max", "2", "--nr1",
+                          "1", "--nr-out", "200", "--gamma-rel", "0",
+                          "--no-smooth", "--no-plot"});
+  CHECK(rc == 0);
+  CHECK(fs::exists(out));
 }
