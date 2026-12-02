@@ -110,11 +110,15 @@ struct PlotRun {
   std::string path(const std::string& name) const {
     return (dir / name).generic_string();
   }
+  // Writes the file into the scratch directory but returns the bare file
+  // name. Generated scripts `cd` into that directory before plotting, which
+  // keeps `plot` lines short on Windows where gnuplot has a small input line
+  // buffer.
   std::string write(const std::string& name, const std::string& content) {
     const std::string p = path(name);
     std::ofstream out(p, std::ios::binary);
     out << content;
-    return p;
+    return name;
   }
 };
 
@@ -207,9 +211,18 @@ void applyStyle(std::ostringstream& sc, const PlotOptions& po) {
      << "' spacing 1.05 samplen 2.2\n";
 }
 
+std::string quote(const std::string& s);
+
 bool runGnuplot(PlotRun& pr, const std::string& script, const PlotOptions& po,
                 const std::string& outPath) {
-  const std::string scriptPath = pr.write("plot.gp", script);
+  // gnuplot's input-line buffer is small (about 2 KB on Windows), so overly
+  // long `plot` lines are split even inside quoted file names. The script
+  // therefore changes into the scratch directory and references data files by
+  // bare name.
+  const std::string fullScript =
+      "cd " + quote(pr.dir.generic_string()) + "\n" + script;
+  pr.write("plot.gp", fullScript);
+  const std::string scriptPath = pr.path("plot.gp");
   const std::string cmd = "gnuplot \"" + scriptPath + "\"";
   const int rc = std::system(cmd.c_str());
   if (rc != 0) {
@@ -231,7 +244,27 @@ bool runGnuplot(PlotRun& pr, const std::string& script, const PlotOptions& po,
   return true;
 }
 
-std::string quote(const std::string& s) { return "\"" + s + "\""; }
+// Gnuplot treats backslashes inside quoted strings as escape characters, so
+// Windows paths are converted to forward slashes (gnuplot accepts them on all
+// platforms). POSIX file names may legitimately contain backslashes and are
+// left untouched.
+std::string quote(const std::string& s) {
+#if defined(_WIN32)
+  std::string p = s;
+  std::replace(p.begin(), p.end(), '\\', '/');
+  return "\"" + p + "\"";
+#else
+  return "\"" + s + "\"";
+#endif
+}
+
+// Output paths are made absolute because the generated script changes into
+// the scratch directory before plotting (see runGnuplot).
+std::string quoteOutput(const std::string& path) {
+  std::error_code ec;
+  const fs::path abs = fs::absolute(path, ec);
+  return quote(ec ? path : abs.generic_string());
+}
 
 // Data files backing one spectrum panel.
 struct SpectrumFiles {
@@ -278,14 +311,17 @@ SpectrumFiles writeSpectrumFiles(PlotRun& pr, const std::string& prefix,
 void appendSpectrumParts(std::vector<std::string>& parts,
                          const SpectrumFiles& f, const SpectrumSet& set) {
   const std::string sol = grayAlpha(bestLineAlpha(f.ncurves));
-  for (int t = 0; t < f.ncurves; ++t)
-    parts.push_back(quote(f.curves) + " u 1:" + std::to_string(t + 2) +
-                    " w l lw 0.9 lc rgb '" + sol + "' notitle");
+  // One `for` clause instead of one per curve keeps the generated `plot`
+  // command short (see the note in plotResults about Windows line limits).
+  if (f.ncurves > 0)
+    parts.push_back("for [i=2:" + std::to_string(f.ncurves + 1) + "] " +
+                    quote(f.curves) +
+                    " u 1:i w l lw 0.9 lc rgb '" + sol + "' notitle");
   parts.push_back(quote(f.spec) + " u 1:2 w l lw 2.4 lc rgb '" + kColData +
                   "' t 'mean'");
-  parts.push_back(quote(f.spec) + " u 1:3 w l dt 2 lw 1.3 lc rgb '" + kColBand +
+  parts.push_back(std::string("'' u 1:3 w l dt 2 lw 1.3 lc rgb '") + kColBand +
                   "' t 'low'");
-  parts.push_back(quote(f.spec) + " u 1:4 w l dt 2 lw 1.3 lc rgb '" + kColBand +
+  parts.push_back(std::string("'' u 1:4 w l dt 2 lw 1.3 lc rgb '") + kColBand +
                   "' t 'high'");
   if (!set.meas.empty())
     parts.push_back(quote(f.meas) + " u 1:2 w p pt 7 ps 1.25 lc rgb '" + kColMeas +
@@ -390,7 +426,7 @@ bool plotResults(const PlotOptions& po, const std::string& outPath,
   sc << "set encoding utf8\n";
   sc << "set datafile commentschars '#!'\n";
   sc << terminal(po) << '\n';
-  sc << "set output " << quote(outPath) << '\n';
+  sc << "set output " << quoteOutput(outPath) << '\n';
   applyStyle(sc, po);
   sc << "set multiplot layout 1,3 title '";
   if (isFinite(mRe) || isFinite(mIm))
@@ -406,20 +442,22 @@ bool plotResults(const PlotOptions& po, const std::string& outPath,
   const std::string bestColor = grayAlpha(bestLineAlpha(nbest));
   sc << "plot ";
   // Individual solutions first (semi-transparent), so the mean and the
-  // envelopes are drawn on top of them.
+  // envelopes are drawn on top of them. A single `for` clause replaces one
+  // clause per solution: on Windows gnuplot rejects overly long input lines,
+  // and repeating the full data path for every solution exceeds that limit.
   bool wrote = false;
-  for (int t = 0; t < nbest; ++t) {
-    if (wrote) sc << ", ";
+  if (nbest > 0) {
     wrote = true;
-    sc << quote(fBest) << " u 1:" << (t + 2) << " w l lw 1 lc rgb '"
-       << bestColor << "' notitle";
+    sc << "for [i=2:" << (nbest + 1) << "] " << quote(fBest)
+       << " u 1:i w l lw 1 lc rgb '" << bestColor << "' notitle";
   }
   if (wrote) sc << ", ";
   sc << quote(fDist) << " u 1:2 w lp lw 2.4 pt 7 ps 0.9 lc rgb '" << kColData
      << "' t 'mean', ";
-  sc << quote(fDist) << " u 1:3 w lp dt 2 lw 1.3 pt 6 ps 0.6 lc rgb '" << kColBand
+  // '' reuses the previous data file, keeping the command line short.
+  sc << "'' u 1:3 w lp dt 2 lw 1.3 pt 6 ps 0.6 lc rgb '" << kColBand
      << "' t 'lower', ";
-  sc << quote(fDist) << " u 1:4 w lp dt 2 lw 1.3 pt 4 ps 0.6 lc rgb '" << kColBand
+  sc << "'' u 1:4 w lp dt 2 lw 1.3 pt 4 ps 0.6 lc rgb '" << kColBand
      << "' t 'upper'";
   sc << '\n';
   sc << "unset logscale x\nset xlabel 'r, um'\n";
@@ -468,7 +506,7 @@ bool plotSpectraPanels(const PlotOptions& po, const std::string& outPath,
   sc << "set encoding utf8\n";
   sc << "set datafile commentschars '#!'\n";
   sc << terminal(po) << '\n';
-  sc << "set output " << quote(outPath) << '\n';
+  sc << "set output " << quoteOutput(outPath) << '\n';
   applyStyle(sc, po);
   sc << "set multiplot layout 2,2 title 'spectra, H = " << num(h) << " m'\n";
   for (const auto& p : panels) {
@@ -501,7 +539,7 @@ bool plotSpectrumPanel(const PlotOptions& po, const std::string& outPath,
   sc << "set encoding utf8\n";
   sc << "set datafile commentschars '#!'\n";
   sc << terminal(po) << '\n';
-  sc << "set output " << quote(outPath) << '\n';
+  sc << "set output " << quoteOutput(outPath) << '\n';
   applyStyle(sc, po);
   sc << "set title '" << p.title;
   if (isFinite(h)) sc << ", H = " << num(h) << " m";
@@ -535,7 +573,7 @@ bool plotRefractiveProfile(const PlotOptions& po, const std::string& outPath,
   sc << "set encoding utf8\n";
   sc << "set datafile commentschars '#!'\n";
   sc << terminal(po) << '\n';
-  sc << "set output " << quote(outPath) << '\n';
+  sc << "set output " << quoteOutput(outPath) << '\n';
   applyStyle(sc, po);
   sc << "set multiplot layout 1,2 title 'refractive index vs altitude'\n";
   // Altitude is the vertical axis in both panels so this figure reads like the
@@ -573,7 +611,7 @@ bool plotProfilesStyled(const PlotOptions& po, const std::string& outPath,
   sc << "set encoding utf8\n";
   sc << "set datafile commentschars '#!'\n";
   sc << terminal(po) << '\n';
-  sc << "set output " << quote(outPath) << '\n';
+  sc << "set output " << quoteOutput(outPath) << '\n';
   applyStyle(sc, po);
   sc << "set title '" << title << "'\n";
   sc << "set ylabel 'H, m'\nset xlabel '" << xlabel << "'\n";
@@ -581,19 +619,20 @@ bool plotProfilesStyled(const PlotOptions& po, const std::string& outPath,
     sc << "set logscale x\n";
   else
     sc << "unset logscale x\n";
-  sc << "plot ";
+  // One plot/replot command per series: a single combined line with many
+  // series would exceed gnuplot's input buffer on Windows.
   for (int s = 0; s < nSeries; ++s) {
-    if (s) sc << ", ";
-    sc << quote(f) << " u " << (s + 2) << ":1 w lp lw 2.2 pt " << seriesPoint(s)
+    sc << (s == 0 ? "plot " : "replot ");
+    sc << quote(f) << " u " << (s + 2)
+       << ":1 w lp lw 2.2 pt " << seriesPoint(s)
        << " ps 1.0 lc rgb '" << seriesColor(s) << "'";
     if (s < static_cast<int>(dashed.size()) && dashed[static_cast<std::size_t>(s)])
       sc << " dt 2";
     const std::string nm =
         s < static_cast<int>(names.size()) ? names[static_cast<std::size_t>(s)]
                                            : "s" + std::to_string(s);
-    sc << " t '" << nm << "'";
+    sc << " t '" << nm << "'\n";
   }
-  sc << '\n';
   return runGnuplot(pr, sc.str(), po, outPath);
 }
 
