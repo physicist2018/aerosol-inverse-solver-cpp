@@ -10,6 +10,9 @@ if(NOT CMAKE_BUILD_TYPE AND NOT CMAKE_CONFIGURATION_TYPES)
   set(CMAKE_BUILD_TYPE Release CACHE STRING "Build type" FORCE)
 endif()
 
+set(CSOLVE_VERSION_STRING "${PROJECT_VERSION}" CACHE STRING
+    "Version string reported by csolve --version")
+
 option(CSOLVE_BUILD_TESTS "Build csolve tests" ON)
 option(CSOLVE_FETCH_EIGEN "Download Eigen if it is not installed" ON)
 option(CSOLVE_EMBED_BASES "Embed built-in tables into the binary" ON)
@@ -96,7 +99,7 @@ add_library(csolve_core
 target_include_directories(csolve_core PUBLIC src)
 target_link_libraries(csolve_core PUBLIC Eigen3::Eigen)
 target_compile_features(csolve_core PUBLIC cxx_std_23)
-target_compile_definitions(csolve_core PRIVATE CSOLVE_VERSION="${PROJECT_VERSION}")
+target_compile_definitions(csolve_core PRIVATE CSOLVE_VERSION="${CSOLVE_VERSION_STRING}")
 if(NOT CSOLVE_EMBED_BASES)
   target_compile_definitions(csolve_core PRIVATE CSOLVE_NO_EMBEDDED_TABLES)
 endif()

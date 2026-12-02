@@ -1,0 +1,185 @@
+name: Release
+
+# Создаёт GitHub-релиз при пуше тега вида v1.2.3
+# (macOS arm64, Linux x86_64, Windows x86_64 / MinGW-w64).
+on:
+  push:
+    tags:
+      - 'v*.*.*'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  prepare:
+    name: Validate tag
+    runs-on: ubuntu-latest
+    outputs:
+      valid: ${{ steps.meta.outputs.valid }}
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - name: Check tag format
+        id: meta
+        shell: bash
+        run: |
+          tag="${GITHUB_REF_NAME}"
+          if [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo "valid=true" >> "$GITHUB_OUTPUT"
+            echo "version=${tag#v}" >> "$GITHUB_OUTPUT"
+            echo "Release version: ${tag#v}"
+          else
+            echo "valid=false" >> "$GITHUB_OUTPUT"
+            echo "::notice::Tag '$tag' does not match vMAJOR.MINOR.PATCH; release skipped."
+          fi
+
+  build:
+    name: Build ${{ matrix.name }}
+    needs: prepare
+    if: needs.prepare.outputs.valid == 'true'
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: linux-x86_64
+            os: ubuntu-24.04
+            archive: csolve-linux-x86_64.tar.gz
+          - name: macos-arm64
+            os: macos-15
+            archive: csolve-macos-arm64.tar.gz
+          - name: windows-x86_64
+            os: windows-latest
+            archive: csolve-windows-x86_64.zip
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Verify runner architecture
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          case "${{ matrix.name }}" in
+            linux-x86_64) expected=x86_64 ;;
+            macos-arm64)  expected=arm64 ;;
+            *)            expected="" ;;
+          esac
+          actual="$(uname -m)"
+          echo "Runner architecture: $actual (expected: $expected)"
+          if [ -n "$expected" ] && [ "$actual" != "$expected" ]; then
+            echo "::error::Expected $expected runner, got $actual"
+            exit 1
+          fi
+
+      - name: Install build dependencies (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ninja-build libeigen3-dev
+
+      - name: Configure (Linux/macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCSOLVE_VERSION_STRING="${{ needs.prepare.outputs.version }}"
+
+      - name: Setup MSYS2/MinGW-w64 (Windows)
+        if: runner.os == 'Windows'
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: false
+          install: >-
+            mingw-w64-x86_64-gcc
+            mingw-w64-x86_64-cmake
+            mingw-w64-x86_64-ninja
+            mingw-w64-x86_64-eigen3
+
+      - name: Configure (Windows, MinGW-w64)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          cmake -S . -B build -G Ninja \
+            -DCMAKE_BUILD_TYPE=Release \
+            -DCSOLVE_VERSION_STRING="${{ needs.prepare.outputs.version }}" \
+            -DCMAKE_EXE_LINKER_FLAGS="-static"
+
+      - name: Build (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: cmake --build build --parallel
+
+      - name: Build (Windows)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: cmake --build build --parallel
+
+      - name: Test (Linux/macOS)
+        if: runner.os != 'Windows'
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Test (Windows)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: ctest --test-dir build --output-on-failure
+
+      - name: Package (Linux/macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          mkdir -p dist/csolve
+          cp build/csolve dist/csolve/
+          cp README.md LICENSE dist/csolve/
+          tar -C dist -czf "${{ matrix.archive }}" csolve
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path dist/csolve | Out-Null
+          Copy-Item build/csolve.exe dist/csolve/
+          Copy-Item README.md, LICENSE dist/csolve/
+          Compress-Archive -Path dist/csolve -DestinationPath "${{ matrix.archive }}" -Force
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.name }}
+          path: ${{ matrix.archive }}
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    needs: [prepare, build]
+    if: needs.prepare.outputs.valid == 'true'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - name: Download artifacts
+        uses: actions/download-artifact@v4
+        with:
+          path: dist
+          merge-multiple: true
+
+      - name: Show artifacts
+        run: ls -lh dist
+
+      - name: Create or update GitHub release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+          else
+            gh release create "$TAG" dist/* \
+              --repo "$GITHUB_REPOSITORY" \
+              --title "$TAG" \
+              --generate-notes \
+              --verify-tag
+          fi
