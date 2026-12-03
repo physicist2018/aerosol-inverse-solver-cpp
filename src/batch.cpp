@@ -20,6 +20,7 @@
 #include "json.hpp"
 #include "kernels.hpp"
 #include "mixture.hpp"
+#include "parallel.hpp"
 #include "plot.hpp"
 #include "prepare.hpp"
 #include "profile.hpp"
@@ -1084,6 +1085,7 @@ void runBatch(const Args& a, Console& c, BatchResult* out,
               const CancelToken* cancel, const ProgressFn& progress) {
   throwIfCancelled(cancel);
   reportProgress(progress, Stage::Prepare, 0.0);
+  const int jobs = resolveJobs(a.jobs);
   BatchInput b = parseBatchTxt(a.batch);
   c.printf("batch processing: %s\n", a.batch.c_str());
   if (a.batchThin > 0) b = thinBatchAltitudes(b, a.batchThin, c);
@@ -1136,7 +1138,8 @@ void runBatch(const Args& a, Console& c, BatchResult* out,
   spec.sfrac = st.sfrac;
   const Design design = designBuild(
       b.nch, st.kts, st.mRe, st.mIm, r0Grid, r1Grid, a.minRatio, spec, cancel,
-      [&](double f) { reportProgress(progress, Stage::Design, 0.55 * f); });
+      [&](double f) { reportProgress(progress, Stage::Design, 0.55 * f); },
+      jobs);
   throwIfCancelled(cancel);
   reportProgress(progress, Stage::Design, 0.55);
   c.printf("  matrices A precomputed: %d windows x %d m\n", design.nW,
@@ -1201,7 +1204,7 @@ void runBatch(const Args& a, Console& c, BatchResult* out,
       per[static_cast<std::size_t>(h)] =
           scanVariants(design, g1, a.gammaSelect, a.gammaRel, a.gammaMin,
                        a.gammaMax, a.ngamma, a.nonneg, !a.absolute, c,
-                       cons ? &*cons : nullptr, cancel);
+                       cons ? &*cons : nullptr, cancel, {}, jobs);
       if (per[static_cast<std::size_t>(h)].n == 0)
         throw std::runtime_error("no valid [r0, r1] window");
       if (bd.proj && bd.mode == DepolMode::Rank) {
@@ -1259,7 +1262,7 @@ void runBatch(const Args& a, Console& c, BatchResult* out,
       Solutions sols =
           scanVariants(design, g1, a.gammaSelect, a.gammaRel, a.gammaMin,
                        a.gammaMax, a.ngamma, a.nonneg, !a.absolute, c,
-                       cons ? &*cons : nullptr, cancel);
+                       cons ? &*cons : nullptr, cancel, {}, jobs);
       if (sols.n == 0) throw std::runtime_error("no valid [r0, r1] window");
       if (bd.proj && bd.mode == DepolMode::Rank)
         rankByDepol(sols, *bd.proj, bd.targets(h), bd.w);

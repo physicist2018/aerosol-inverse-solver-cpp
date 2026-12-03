@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(csolve VERSION 1.0.6 LANGUAGES CXX)
+project(csolve VERSION 1.1.0 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -45,6 +45,9 @@ if(NOT Eigen3_FOUND)
   set_target_properties(Eigen3::Eigen PROPERTIES
     INTERFACE_INCLUDE_DIRECTORIES "${eigen_SOURCE_DIR}")
 endif()
+
+# --- threads -------------------------------------------------------------
+find_package(Threads REQUIRED)
 
 # --- embedded tables -----------------------------------------------------
 set(CSOLVE_EMBED_SRC)
@@ -120,7 +123,7 @@ if(CSOLVE_PLOT_INTERNAL)
     "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
   target_compile_definitions(csolve_core PRIVATE CSOLVE_PLOT_INTERNAL)
 endif()
-target_link_libraries(csolve_core PUBLIC Eigen3::Eigen)
+target_link_libraries(csolve_core PUBLIC Eigen3::Eigen Threads::Threads)
 target_compile_features(csolve_core PUBLIC cxx_std_23)
 target_compile_definitions(csolve_core PRIVATE CSOLVE_VERSION="${CSOLVE_VERSION_STRING}")
 if(NOT CSOLVE_EMBED_BASES)

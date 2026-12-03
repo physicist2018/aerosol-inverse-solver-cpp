@@ -16,6 +16,7 @@
 #include "depol.hpp"
 #include "kernels.hpp"
 #include "mixture.hpp"
+#include "parallel.hpp"
 #include "plot.hpp"
 #include "prepare.hpp"
 #include "report.hpp"
@@ -134,6 +135,7 @@ RunResult computeRun(const RunRequest& req, Console& c,
                      const ProgressFn& progress) {
   const Args& a = req.args;
   throwIfCancelled(cancel);
+  const int jobs = resolveJobs(a.jobs);
   RunResult r;
   r.demo = req.demo;
   MeasurementInput in = req.input;
@@ -245,7 +247,7 @@ RunResult computeRun(const RunRequest& req, Console& c,
       static_cast<int>(in.channels.size()), st.kts, st.mRe, st.mIm, r0Grid,
       r1Grid, a.minRatio, spec, cancel, [&](double f) {
         reportProgress(progress, Stage::Design, 0.15 + 0.45 * f);
-      });
+      }, jobs);
   r.tDesign = nowSec() - tDesign;
   c.phase("design", tDesign);
   throwIfCancelled(cancel);
@@ -296,7 +298,8 @@ RunResult computeRun(const RunRequest& req, Console& c,
   Solutions sols = scanVariants(
       design, in.g1, a.gammaSelect, a.gammaRel, a.gammaMin, a.gammaMax,
       a.ngamma, a.nonneg, !a.absolute, c, dc ? &*dc : nullptr, cancel,
-      [&](double f) { reportProgress(progress, Stage::Scan, 0.60 + 0.35 * f); });
+      [&](double f) { reportProgress(progress, Stage::Scan, 0.60 + 0.35 * f); },
+      jobs);
   r.tScan = nowSec() - tScan;
   c.phase("scan", tScan);
   throwIfCancelled(cancel);

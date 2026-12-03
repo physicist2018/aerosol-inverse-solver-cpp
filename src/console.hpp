@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Шмирко Константин Александрович <kshmirko@dvo.ru>
 #pragma once
 
+#include <mutex>
 #include <ostream>
 #include <sstream>
 #include <string>
@@ -31,9 +32,11 @@ class Console {
   void phase(const std::string& name, double t0) const;
 
   [[nodiscard]] std::string capturedOut() const {
+    std::lock_guard<std::mutex> lk(mu_);
     return captureOut_ != nullptr ? captureOut_->str() : std::string();
   }
   [[nodiscard]] std::string capturedWarnings() const {
+    std::lock_guard<std::mutex> lk(mu_);
     return captureErr_ != nullptr ? captureErr_->str() : std::string();
   }
 
@@ -43,6 +46,8 @@ class Console {
   bool timing_;
   std::ostringstream* captureOut_ = nullptr;
   std::ostringstream* captureErr_ = nullptr;
+  // Serializes writes so the console can be used from solver worker threads.
+  mutable std::mutex mu_;
 };
 
 }  // namespace csolve

@@ -59,6 +59,6 @@ Solutions scanVariants(const Design& d, const std::vector<double>& g1,
                        double gammaMax, int nGamma, bool nonneg, bool relative,
                        Console& con, const DepolCons* dc = nullptr,
                        const CancelToken* cancel = nullptr,
-                       const FractionFn& progress = {});
+                       const FractionFn& progress = {}, int jobs = 1);
 
 }  // namespace csolve

@@ -53,6 +53,6 @@ Design designBuild(int nch, const std::vector<KTable>& kts,
                    const std::vector<double>& r1Grid, double minRatio,
                    const DesignSpec& spec,
                    const CancelToken* cancel = nullptr,
-                   const FractionFn& progress = {});
+                   const FractionFn& progress = {}, int jobs = 1);
 
 }  // namespace csolve

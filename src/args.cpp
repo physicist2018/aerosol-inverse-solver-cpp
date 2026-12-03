@@ -106,7 +106,7 @@ Output:
 Other:
   --m-real/--m-imag V          demo true refractive index
   --noise V --seed N           demo measurement noise
-  --jobs N                     accepted for compatibility
+  --jobs N                     worker threads (0 = auto by CPU count)
   --help, --version
 )";
 }
@@ -193,6 +193,7 @@ std::vector<std::string> validateArgs(Args& a, bool tablesExplicit,
     bad("option --sfrac-max must be >= --sfrac-min");
   if (!(a.batchThin >= 0) || !isFinite(a.batchThin))
     bad("option --batch-thin must be finite and >= 0");
+  if (a.jobs < 0) bad("option --jobs must be >= 0");
   if (a.lidarRatioIter < 1) bad("option --lidar-ratio-iter must be >= 1");
   if (!(a.lidarRatioW >= 0)) bad("option --lidar-ratio-w must be >= 0");
   if (!(a.depolRatioW >= 0)) bad("option --depol-ratio-w must be >= 0");
