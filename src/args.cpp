@@ -86,7 +86,7 @@ Output:
   --json FILE                  write JSON result
   --out FILE                   plot output (default result.<ext>)
   --out-dir DIR                directory for relative output paths
-  --plotting gnuplot|internal   plotting backend (internal -> gnuplot)
+  --plotting gnuplot|internal   plotting backend (internal = native SVG)
   --plot-format pdf|png|svg    plot format (default pdf)
   --plot-dpi V                 accepted for compatibility
   --plot-font-size V           plot font size (default 12)

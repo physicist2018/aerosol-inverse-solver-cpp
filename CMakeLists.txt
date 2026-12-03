@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(csolve VERSION 1.0.3 LANGUAGES CXX)
+project(csolve VERSION 1.0.5 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -22,6 +22,7 @@ endif()
 option(CSOLVE_BUILD_TESTS "Build csolve tests" ON)
 option(CSOLVE_FETCH_EIGEN "Download Eigen if it is not installed" ON)
 option(CSOLVE_EMBED_BASES "Embed built-in tables into the binary" ON)
+option(CSOLVE_PLOT_INTERNAL "Native SVG plotting backend (Signalsmith plot)" ON)
 
 # --- Eigen ---------------------------------------------------------------
 find_package(Eigen3 3.3 QUIET NO_MODULE)
@@ -72,6 +73,12 @@ if(CSOLVE_EMBED_BASES)
   set(CSOLVE_EMBED_SRC "${CSOLVE_EMBED_CPP}")
 endif()
 
+# --- plotting backend ----------------------------------------------------
+set(CSOLVE_PLOT_SRC)
+if(CSOLVE_PLOT_INTERNAL)
+  set(CSOLVE_PLOT_SRC src/plot_internal.cpp)
+endif()
+
 # --- core library --------------------------------------------------------
 add_library(csolve_core
   src/common.cpp
@@ -91,6 +98,7 @@ add_library(csolve_core
   src/mixture.cpp
   src/prepare.cpp
   src/plot.cpp
+  ${CSOLVE_PLOT_SRC}
   src/batch.cpp
   src/profile.cpp
   src/json.cpp
@@ -103,6 +111,13 @@ add_library(csolve_core
   ${CSOLVE_EMBED_SRC}
 )
 target_include_directories(csolve_core PUBLIC src)
+if(CSOLVE_PLOT_INTERNAL)
+  # Vendored, header-only Signalsmith plot (0BSD). SYSTEM keeps its warnings
+  # out of the project's -Wall -Wextra -Wpedantic build.
+  target_include_directories(csolve_core SYSTEM PRIVATE
+    "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
+  target_compile_definitions(csolve_core PRIVATE CSOLVE_PLOT_INTERNAL)
+endif()
 target_link_libraries(csolve_core PUBLIC Eigen3::Eigen)
 target_compile_features(csolve_core PUBLIC cxx_std_23)
 target_compile_definitions(csolve_core PRIVATE CSOLVE_VERSION="${CSOLVE_VERSION_STRING}")
@@ -128,11 +143,15 @@ if(CSOLVE_BUILD_TESTS)
     tests/test_numeric.cpp
     tests/test_pipeline.cpp
     tests/test_report.cpp
+    tests/test_plot_internal.cpp
   )
   target_link_libraries(csolve_tests PRIVATE csolve_core)
   target_include_directories(csolve_tests PRIVATE tests)
   target_compile_definitions(csolve_tests PRIVATE
     CSOLVE_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
+  if(CSOLVE_PLOT_INTERNAL)
+    target_compile_definitions(csolve_tests PRIVATE CSOLVE_PLOT_INTERNAL)
+  endif()
   if(MSVC)
     target_compile_options(csolve_tests PRIVATE /utf-8)
   endif()

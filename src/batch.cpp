@@ -896,6 +896,8 @@ void emitProfile(const Args& a, const std::string& outDir, double h,
     po.fontSize = a.plotFontSize;
     po.bestLimit = a.plotBestLimit;
     po.keepFiles = a.keepPlotTmp;
+    po.backend = (a.plotting == "internal") ? PlotBackend::Internal
+                                            : PlotBackend::Gnuplot;
     po.con = &c;
     if (plotProfile(po, profilePath, prof.rGrid, prof.nAvg, prof.nLow,
                     prof.nHigh, prof.vCum, prof.nBest, prof.nBestCount,
@@ -1200,6 +1202,8 @@ void runBatch(const Args& a, Console& c) {
     po.fontSize = a.plotFontSize;
     po.bestLimit = a.plotBestLimit;
     po.keepFiles = a.keepPlotTmp;
+    po.backend = (a.plotting == "internal") ? PlotBackend::Internal
+                                            : PlotBackend::Gnuplot;
     po.con = &c;
     const std::string ext = plotFormatExt(a.plotFormat);
 

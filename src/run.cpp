@@ -349,6 +349,8 @@ void run(const Args& a, Console& c, double tAll) {
     po.fontSize = a.plotFontSize;
     po.bestLimit = a.plotBestLimit;
     po.keepFiles = a.keepPlotTmp;
+    po.backend = (a.plotting == "internal") ? PlotBackend::Internal
+                                            : PlotBackend::Gnuplot;
     po.con = &c;
     std::vector<double> nTrue;
     if (in.demo) {
@@ -404,9 +406,31 @@ int runMain(const std::vector<std::string>& argv) {
     const bool capture = !a.report.empty();
     Console c(std::cout, std::cerr, timing, capture ? &capOut : nullptr,
               capture ? &capErr : nullptr);
-    if (a.plotting == "internal")
+#ifndef CSOLVE_PLOT_INTERNAL
+    if (a.plotting == "internal") {
       c.warnf(
-          "[warning] --plotting=internal is not ported; using gnuplot\n");
+          "[warning] --plotting=internal is not available in this build; "
+          "using gnuplot\n");
+      a.plotting = "gnuplot";
+    }
+#else
+    if (a.plotting == "internal" && a.plotFormat != "svg") {
+      c.warnf(
+          "[warning] --plotting=internal renders SVG; plot format switched "
+          "from %s to svg\n",
+          a.plotFormat.c_str());
+      a.plotFormat = "svg";
+      if (!a.out.empty()) {
+        std::filesystem::path outPath(a.out);
+        if (lowercase(outPath.extension().string()) != ".svg") {
+          outPath.replace_extension(".svg");
+          c.warnf("[warning] --plotting=internal: plot output renamed to %s\n",
+                  outPath.string().c_str());
+          a.out = outPath.string();
+        }
+      }
+    }
+#endif
     if (!a.report.empty() && !a.noPlot) {
       if (a.plotFormat != "svg") {
         c.warnf("[warning] --report: plot format switched from %s to svg\n",

@@ -27,6 +27,7 @@
 #endif
 
 #include "common.hpp"
+#include "plot_internal.hpp"
 
 namespace csolve {
 
@@ -71,14 +72,19 @@ fs::path executableDir() {
 
 // Base directory for temporary plot files: <exe_dir>/tmp when it can be
 // created, otherwise the system temp directory (e.g. when the binary lives in
-// a read-only location).
-fs::path plotScratchBaseDir() {
+// a read-only location). `dedicated` reports whether the path is our own
+// <exe_dir>/tmp, which may be removed when it becomes empty.
+fs::path plotScratchBaseDir(bool* dedicated) {
+  if (dedicated) *dedicated = false;
   fs::path base = executableDir();
   if (!base.empty()) {
     base /= "tmp";
     std::error_code ec;
     fs::create_directories(base, ec);
-    if (!ec && fs::is_directory(base, ec)) return base;
+    if (!ec && fs::is_directory(base, ec)) {
+      if (dedicated) *dedicated = true;
+      return base;
+    }
   }
   std::error_code ec;
   const fs::path sys = fs::temp_directory_path(ec);
@@ -87,15 +93,18 @@ fs::path plotScratchBaseDir() {
 
 struct PlotRun {
   fs::path dir;
+  fs::path base;
+  bool removeBase = false;
   std::vector<std::string> files;
   bool keepFiles = false;
 
   explicit PlotRun(bool keep) : keepFiles(keep) {
+    base = plotScratchBaseDir(&removeBase);
     // The stamp keeps runs from reusing a directory left behind by an earlier
     // --keep-plot-tmp invocation of the same binary.
     const auto stamp =
         std::chrono::steady_clock::now().time_since_epoch().count();
-    dir = plotScratchBaseDir() /
+    dir = base /
           ("csolve_plot_" + std::to_string(stamp) + "_" +
            std::to_string(gPlotSeq.fetch_add(1)));
     std::error_code ec;
@@ -105,6 +114,12 @@ struct PlotRun {
     if (keepFiles) return;
     std::error_code ec;
     fs::remove_all(dir, ec);
+    if (removeBase) {
+      // Removes <exe>/tmp only when this run left it empty. Kept files and
+      // concurrent runs keep the directory alive.
+      std::error_code ecBase;
+      fs::remove(base, ecBase);
+    }
   }
 
   std::string path(const std::string& name) const {
@@ -381,6 +396,12 @@ bool plotResults(const PlotOptions& po, const std::string& outPath,
                  int nBestCount, const std::vector<Channel>& ch,
                  const std::vector<double>& g1,
                  const std::vector<double>& gFit, double mRe, double mIm) {
+#ifdef CSOLVE_PLOT_INTERNAL
+  if (po.backend == PlotBackend::Internal)
+    return plotResultsInternal(po, outPath, rGrid, nTrue, nAvg, nAvgRaw, nLow,
+                               nHigh, vCum, nBest, nBestCount, ch, g1, gFit,
+                               mRe, mIm);
+#endif
   PlotRun pr(po.keepFiles);
   (void)nTrue;
   (void)nAvgRaw;
@@ -499,6 +520,10 @@ bool plotProfile(const PlotOptions& po, const std::string& outPath,
 
 bool plotSpectraPanels(const PlotOptions& po, const std::string& outPath,
                        const Spectra& sp, double h) {
+#ifdef CSOLVE_PLOT_INTERNAL
+  if (po.backend == PlotBackend::Internal)
+    return plotSpectraPanelsInternal(po, outPath, sp, h);
+#endif
   const auto panels = spectrumPanels(sp);
   if (panels.empty()) return false;
   PlotRun pr(po.keepFiles);
@@ -531,6 +556,10 @@ bool plotSpectraPanels(const PlotOptions& po, const std::string& outPath,
 bool plotSpectrumPanel(const PlotOptions& po, const std::string& outPath,
                        const std::vector<double>& wlNm,
                        const SpectrumPanelRef& p, double h) {
+#ifdef CSOLVE_PLOT_INTERNAL
+  if (po.backend == PlotBackend::Internal)
+    return plotSpectrumPanelInternal(po, outPath, wlNm, p, h);
+#endif
   if (p.set == nullptr) return false;
   PlotRun pr(po.keepFiles);
   const SpectrumFiles f = writeSpectrumFiles(pr, "spec", wlNm, *p.set);
@@ -561,6 +590,10 @@ bool plotRefractiveProfile(const PlotOptions& po, const std::string& outPath,
                            const std::vector<double>& alt,
                            const std::vector<double>& mRe,
                            const std::vector<double>& mIm) {
+#ifdef CSOLVE_PLOT_INTERNAL
+  if (po.backend == PlotBackend::Internal)
+    return plotRefractiveProfileInternal(po, outPath, alt, mRe, mIm);
+#endif
   PlotRun pr(po.keepFiles);
   std::ostringstream dat;
   for (std::size_t i = 0; i < alt.size(); ++i) {
@@ -594,6 +627,11 @@ bool plotProfilesStyled(const PlotOptions& po, const std::string& outPath,
                         const std::vector<std::vector<double>>& vals,
                         const std::vector<std::string>& names,
                         const std::vector<bool>& dashed, bool logAuto) {
+#ifdef CSOLVE_PLOT_INTERNAL
+  if (po.backend == PlotBackend::Internal)
+    return plotProfilesStyledInternal(po, outPath, title, xlabel, nSeries, alt,
+                                      vals, names, dashed, logAuto);
+#endif
   if (nSeries <= 0) return false;
   PlotRun pr(po.keepFiles);
   std::ostringstream dat;
@@ -619,20 +657,30 @@ bool plotProfilesStyled(const PlotOptions& po, const std::string& outPath,
     sc << "set logscale x\n";
   else
     sc << "unset logscale x\n";
-  // One plot/replot command per series: a single combined line with many
-  // series would exceed gnuplot's input buffer on Windows.
+  // A single `plot` command keeps the SVG output to one document: gnuplot's
+  // `replot` appends a fresh XML declaration and <svg> root to the file, which
+  // browsers reject. To stay within gnuplot's small input-line buffer on
+  // Windows (~2 KB), per-series style goes into separate `set linetype` lines
+  // and `''` reuses the data file, so every plot clause stays short.
   for (int s = 0; s < nSeries; ++s) {
-    sc << (s == 0 ? "plot " : "replot ");
-    sc << quote(f) << " u " << (s + 2)
-       << ":1 w lp lw 2.2 pt " << seriesPoint(s)
+    sc << "set linetype " << (s + 1) << " lw 2.2 pt " << seriesPoint(s)
        << " ps 1.0 lc rgb '" << seriesColor(s) << "'";
-    if (s < static_cast<int>(dashed.size()) && dashed[static_cast<std::size_t>(s)])
+    if (s < static_cast<int>(dashed.size()) &&
+        dashed[static_cast<std::size_t>(s)])
       sc << " dt 2";
+    sc << '\n';
+  }
+  sc << "plot ";
+  for (int s = 0; s < nSeries; ++s) {
+    if (s) sc << ", ";
+    sc << (s == 0 ? quote(f) : std::string("''")) << " u " << (s + 2)
+       << ":1 w lp lt " << (s + 1);
     const std::string nm =
         s < static_cast<int>(names.size()) ? names[static_cast<std::size_t>(s)]
                                            : "s" + std::to_string(s);
-    sc << " t '" << nm << "'\n";
+    sc << " t '" << nm << "'";
   }
+  sc << '\n';
   return runGnuplot(pr, sc.str(), po, outPath);
 }
 
