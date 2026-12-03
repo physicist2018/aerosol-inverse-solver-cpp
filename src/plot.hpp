@@ -11,12 +11,15 @@
 
 namespace csolve {
 
+enum class PlotBackend { Gnuplot, Internal };
+
 struct PlotOptions {
   std::string format = "pdf";
   double dpi = 150.0;
   double fontSize = 12.0;
   int bestLimit = 0;
   bool keepFiles = false;
+  PlotBackend backend = PlotBackend::Gnuplot;
   Console* con = nullptr;
 };
 
