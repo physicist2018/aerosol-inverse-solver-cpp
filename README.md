@@ -120,8 +120,21 @@ GUI не входит в CLI-бинарник и по умолчанию вык�
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCSOLVE_BUILD_GUI=ON
 cmake --build build -j
+```
+
+Запуск:
+
+```bash
+# macOS — обычное приложение в формате .app
+open build/gui/csolve-gui.app
+# Linux / Windows
 ./build/gui/csolve-gui
 ```
+
+На macOS GUI собирается как приложение `csolve-gui.app` (Info.plist,
+иконка, ad-hoc подпись). Идентификатор подписи задаётся переменной
+`CSOLVE_MACOS_CODESIGN_IDENTITY` (по умолчанию `-`, то есть ad-hoc; пустое
+значение отключает подпись).
 
 При первой конфигурации CMake скачивает GLFW 3.5.1, Dear ImGui 1.91.9-docking
 и ImPlot 0.16 через FetchContent (нужен доступ в сеть). Linux: нужны заголовки
@@ -129,18 +142,25 @@ OpenGL и X11 (`libgl1-mesa-dev libx11-dev libxrandr-dev libxinerama-dev
 libxcursor-dev libxi-dev`); Wayland в этой сборке отключён. macOS: OpenGL 3.2
 (фреймворк OpenGL, deprecated, но работает); Windows: MinGW-w64.
 
-Вместе с бинарником кладётся `fonts/NotoSans-Regular.ttf` (Noto Sans, SIL OFL
-1.1; CMake копирует его из `third_party/fonts/`). GUI сначала ищет этот файл,
-затем `CSOLVE_GUI_FONT`, затем системные шрифты. Если ни один не найден, GUI
-запускается со стандартным ASCII-шрифтом ImGui и предупреждает об этом в
-логе.
+Вместе с приложением кладётся `fonts/NotoSans-Regular.ttf` (Noto Sans, SIL OFL
+1.1; CMake копирует его из `third_party/fonts/`). На macOS шрифт лежит в
+`csolve-gui.app/Contents/Resources/fonts/`, на Linux и Windows — рядом с
+бинарником. GUI сначала ищет этот файл, затем `CSOLVE_GUI_FONT`, затем
+системные шрифты. Если ни один не найден, GUI запускается со стандартным
+ASCII-шрифтом ImGui и предупреждает об этом в логе.
 
 Раскладка (`imgui.ini`) и параметры расчёта (`settings.ini`, включая редактор
-измерений) сохраняются при выходе и восстанавливаются при запуске. Оба файла
-лежат рядом с исполняемым файлом `csolve-gui`; каталог можно переопределить
-переменной `CSOLVE_GUI_CONFIG=/path/to/dir`. Старая `csolve-gui.ini` из
-текущего каталога при первом запуске автоматически копируется рядом с
-бинарником. Режим `--selftest` не изменяет настройки и раскладку.
+измерений) сохраняются при выходе и восстанавливаются при запуске. На macOS
+они лежат в `~/Library/Application Support/csolve-gui` (внутри `.app` писать
+нельзя: пакет может быть доступен только для чтения), на Linux и Windows —
+рядом с исполняемым файлом. Каталог переопределяется переменной
+`CSOLVE_GUI_CONFIG=/path/to/dir`. Старая `csolve-gui.ini` из текущего каталога
+при первом запуске автоматически копируется в каталог настроек. Режим
+`--selftest` не изменяет настройки и раскладку.
+
+При запуске из Finder macOS передаёт приложению рабочий каталог `/`, куда
+нельзя писать; GUI в этом случае переключается на домашний каталог, поэтому
+результаты с пустым каталогом «Выход» попадают в него.
 
 Результаты одиночного расчёта после завершения автоматически сохраняются в
 каталог из раздела «Выход»: `result.json` и `result.<ext>` (плюс панели
@@ -154,14 +174,19 @@ libxcursor-dev libxi-dev`); Wayland в этой сборке отключён. m
 
 GUI и CLI используют один и тот же `csolve_core`: расчёт (`computeRun`),
 прогресс/отмена и экспорт вынесены в `src/service.*` и `src/progress.hpp`.
-Релизные архивы macOS arm64 и Windows x86_64 содержат оба бинарника
-(`csolve` и `csolve-gui`) и каталог `fonts/`; Linux x86_64 пока содержит CLI.
+Релизные архивы macOS arm64 (`csolve-macos-arm64.zip`) и Windows x86_64
+содержат оба приложения (`csolve` и `csolve-gui.app` / `csolve-gui.exe`);
+Linux x86_64 пока содержит CLI. Пакет macOS подписан ad-hoc и не нотаризован,
+поэтому после скачивания Gatekeeper может потребовать первый запуск через
+правый клик → «Открыть» (либо снять quarantine:
+`xattr -dr com.apple.quarantine csolve-gui.app`).
 
 Smoke-проверка GUI (запускает небольшой демо-расчёт через рабочий поток и
 завершает процесс с кодом 0/1):
 
 ```bash
-./build/gui/csolve-gui --selftest
+./build/gui/csolve-gui.app/Contents/MacOS/csolve-gui --selftest   # macOS
+./build/gui/csolve-gui --selftest                                # Linux/Windows
 ```
 
 ## Запуск
@@ -255,8 +280,9 @@ src/report.*      консольный отчёт
 src/report_doc.*  отчёты .docx/.odt: ZIP, DOCX/ODT XML, встраивание SVG
 src/run.*         конвейер и main
 tests/            unit + сквозные тесты
-tools/            генератор встроенных таблиц (embed_tables.cpp)
-gui/              Dear ImGui приложение: формы, редакторы, ImPlot, batch
+tools/            генератор встроенных таблиц и иконки .icns (make_icon.py)
+gui/              Dear ImGui приложение: формы, редакторы, ImPlot, batch,
+                  Info.plist.in и csolve.icns для macOS-пакета
 third_party/      vendored Signalsmith plot (0BSD), Noto Sans (OFL)
 bases/            исходные таблицы (data.txt), встраиваются при сборке
 ```

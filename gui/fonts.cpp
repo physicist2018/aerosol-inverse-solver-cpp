@@ -73,6 +73,9 @@ std::vector<std::string> candidateFonts() {
 
   const fs::path exe = executableDir();
   if (!exe.empty()) {
+    // macOS application bundle: Contents/Resources/fonts.
+    out.push_back(pathToUtf8(exe / ".." / "Resources" / "fonts" /
+                             "NotoSans-Regular.ttf"));
     // CMake copies the bundled font to <target dir>/fonts/.
     out.push_back(pathToUtf8(exe / "fonts" / "NotoSans-Regular.ttf"));
     out.push_back(pathToUtf8(exe / "NotoSans-Regular.ttf"));

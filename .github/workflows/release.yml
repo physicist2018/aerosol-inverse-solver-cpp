@@ -53,7 +53,7 @@ jobs:
             gui: "OFF"
           - name: macos-arm64
             os: macos-15
-            archive: csolve-macos-arm64.tar.gz
+            archive: csolve-macos-arm64.zip
             gui: "ON"
           - name: windows-x86_64
             os: windows-latest
@@ -134,19 +134,32 @@ jobs:
         shell: msys2 {0}
         run: ctest --test-dir build --output-on-failure
 
-      - name: Package (Linux/macOS)
-        if: runner.os != 'Windows'
+      - name: Verify macOS application bundle
+        if: runner.os == 'macOS'
+        run: |
+          plutil -lint build/gui/csolve-gui.app/Contents/Info.plist
+          codesign --verify --deep --strict --verbose=1 build/gui/csolve-gui.app
+
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
         shell: bash
         run: |
           mkdir -p dist/csolve
           cp build/csolve dist/csolve/
-          if [ "${{ matrix.gui }}" = "ON" ]; then
-            cp build/gui/csolve-gui dist/csolve/
-            mkdir -p dist/csolve/fonts
-            cp build/gui/fonts/* dist/csolve/fonts/
-          fi
           cp README.md LICENSE dist/csolve/
           tar -C dist -czf "${{ matrix.archive }}" csolve
+
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          mkdir -p dist/csolve
+          cp build/csolve dist/csolve/
+          cp -R build/gui/csolve-gui.app dist/csolve/
+          cp README.md LICENSE dist/csolve/
+          # ditto preserves the bundle layout and code signature; without
+          # --norsrc/--noextattr it injects AppleDouble ._ files inside the app.
+          ditto --norsrc --noextattr -c -k --keepParent dist/csolve "${{ matrix.archive }}"
 
       - name: Package (Windows)
         if: runner.os == 'Windows'

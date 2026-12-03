@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <algorithm>
 #include <cstdio>
+#include <cstdlib>
 #include <cstring>
 #include <filesystem>
 #include <string>
@@ -63,6 +64,20 @@ int main(int argc, char** argv) {
   bool selftest = false;
   for (int i = 1; i < argc; ++i)
     if (std::strcmp(argv[i], "--selftest") == 0) selftest = true;
+
+#if defined(__APPLE__)
+  // Finder starts apps with the working directory set to "/", where result
+  // files cannot be created. Use the home directory for relative outputs.
+  {
+    std::error_code ec;
+    const std::filesystem::path cwd = std::filesystem::current_path(ec);
+    if (!ec && cwd == std::filesystem::path("/")) {
+      if (const char* home = std::getenv("HOME");
+          home != nullptr && *home != '\0')
+        std::filesystem::current_path(home, ec);
+    }
+  }
+#endif
 
   glfwSetErrorCallback(glfwError);
   if (!glfwInit()) return 1;

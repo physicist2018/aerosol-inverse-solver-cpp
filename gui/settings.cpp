@@ -75,6 +75,22 @@ fs::path executableDir() {
 #endif
 }
 
+#if defined(__APPLE__)
+// A bundled executable lives in <bundle>/Contents/MacOS.
+bool insideAppBundle(const fs::path& exe) {
+  return exe.filename() == "MacOS" &&
+         exe.parent_path().filename() == "Contents";
+}
+
+// Per-user configuration for the .app: the bundle itself may be read-only
+// (Gatekeeper translocation) or installed system-wide.
+fs::path appSupportDir() {
+  if (const char* home = std::getenv("HOME"); home != nullptr && *home != '\0')
+    return fs::path(home) / "Library" / "Application Support" / "csolve-gui";
+  return {};
+}
+#endif
+
 std::string oneLine(std::string value) {
   for (char& c : value)
     if (c == '\n' || c == '\r') c = ' ';
@@ -143,6 +159,12 @@ fs::path configDir() {
         override != nullptr && *override != '\0')
       return fs::path(override);
     const fs::path exe = executableDir();
+#if defined(__APPLE__)
+    if (insideAppBundle(exe)) {
+      const fs::path support = appSupportDir();
+      if (!support.empty()) return support;
+    }
+#endif
     if (!exe.empty()) return exe;
     std::error_code ec;
     const fs::path cwd = fs::current_path(ec);

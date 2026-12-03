@@ -78,15 +78,56 @@ else()
   target_compile_options(csolve_gui_lib PRIVATE -Wall -Wextra -Wpedantic)
 endif()
 
-if(WIN32)
+if(APPLE)
+  add_executable(csolve-gui MACOSX_BUNDLE main_gui.cpp)
+elseif(WIN32)
   add_executable(csolve-gui WIN32 main_gui.cpp)
 else()
   add_executable(csolve-gui main_gui.cpp)
 endif()
 target_link_libraries(csolve-gui PRIVATE csolve_gui_lib)
 
-# Keep a font with Cyrillic/Greek glyphs next to the binary. It is used before
-# any system font, so rendering does not depend on the host's font set.
+if(APPLE)
+  set(CSOLVE_MACOS_BUNDLE_IDENTIFIER "ru.dvo.csolve" CACHE STRING
+      "CFBundleIdentifier of the macOS application bundle")
+  set(CSOLVE_MACOS_CODESIGN_IDENTITY "-" CACHE STRING
+      "Codesign identity for csolve-gui.app ('-' = ad-hoc, empty = skip)")
+
+  if(CMAKE_OSX_DEPLOYMENT_TARGET)
+    set(CSOLVE_MACOS_MIN_VERSION "${CMAKE_OSX_DEPLOYMENT_TARGET}")
+  else()
+    execute_process(COMMAND sw_vers -productVersion
+      OUTPUT_VARIABLE _csolve_macos_version OUTPUT_STRIP_TRAILING_WHITESPACE)
+    # clang defaults the deployment target to the host major version, so match
+    # that instead of claiming a newer minimum than the binary requires.
+    string(REGEX MATCH "^[0-9]+" _csolve_macos_major "${_csolve_macos_version}")
+    if(_csolve_macos_major)
+      set(CSOLVE_MACOS_MIN_VERSION "${_csolve_macos_major}.0")
+    else()
+      set(CSOLVE_MACOS_MIN_VERSION "14.0")
+    endif()
+  endif()
+
+  target_sources(csolve-gui PRIVATE csolve.icns)
+  set_source_files_properties(csolve.icns PROPERTIES
+    MACOSX_PACKAGE_LOCATION "Resources")
+  set_target_properties(csolve-gui PROPERTIES
+    MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in"
+    MACOSX_BUNDLE_BUNDLE_NAME "csolve"
+    MACOSX_BUNDLE_GUI_IDENTIFIER "${CSOLVE_MACOS_BUNDLE_IDENTIFIER}"
+    MACOSX_BUNDLE_BUNDLE_VERSION "${CSOLVE_VERSION_STRING}"
+    MACOSX_BUNDLE_SHORT_VERSION_STRING "${CSOLVE_VERSION_STRING}"
+    MACOSX_BUNDLE_COPYRIGHT "© 2026 Шмирко Константин Александрович"
+    MACOSX_BUNDLE_ICON_FILE "csolve.icns")
+endif()
+
+# Keep a font with Cyrillic/Greek glyphs next to the binary; inside a macOS
+# bundle the font lives in Contents/Resources/fonts instead.
+if(APPLE)
+  set(CSOLVE_GUI_RESOURCE_DIR "$<TARGET_BUNDLE_CONTENT_DIR:csolve-gui>/Resources")
+else()
+  set(CSOLVE_GUI_RESOURCE_DIR "$<TARGET_FILE_DIR:csolve-gui>")
+endif()
 set(CSOLVE_GUI_FONT_FILE
     "${CMAKE_CURRENT_SOURCE_DIR}/../third_party/fonts/NotoSans-Regular.ttf")
 set(CSOLVE_GUI_FONT_LICENSE
@@ -94,16 +135,31 @@ set(CSOLVE_GUI_FONT_LICENSE
 if(EXISTS "${CSOLVE_GUI_FONT_FILE}")
   add_custom_command(TARGET csolve-gui POST_BUILD
     COMMAND ${CMAKE_COMMAND} -E make_directory
-            "$<TARGET_FILE_DIR:csolve-gui>/fonts"
+            "${CSOLVE_GUI_RESOURCE_DIR}/fonts"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CSOLVE_GUI_FONT_FILE}"
-            "$<TARGET_FILE_DIR:csolve-gui>/fonts/NotoSans-Regular.ttf"
+            "${CSOLVE_GUI_RESOURCE_DIR}/fonts/NotoSans-Regular.ttf"
     COMMENT "Copying bundled GUI font")
   if(EXISTS "${CSOLVE_GUI_FONT_LICENSE}")
     add_custom_command(TARGET csolve-gui POST_BUILD
       COMMAND ${CMAKE_COMMAND} -E copy_if_different
               "${CSOLVE_GUI_FONT_LICENSE}"
-              "$<TARGET_FILE_DIR:csolve-gui>/fonts/LICENSE-NotoSans.txt"
+              "${CSOLVE_GUI_RESOURCE_DIR}/fonts/LICENSE-NotoSans.txt"
       COMMENT "Copying bundled GUI font license")
+  endif()
+endif()
+
+if(APPLE AND NOT CSOLVE_MACOS_CODESIGN_IDENTITY STREQUAL "")
+  find_program(CSOLVE_CODESIGN_EXECUTABLE codesign)
+  if(CSOLVE_CODESIGN_EXECUTABLE)
+    # A separate target: the bundle's Info.plist and resources may be updated
+    # without relinking the executable, which would leave a stale signature.
+    add_custom_target(csolve-gui-sign ALL
+      COMMAND "${CSOLVE_CODESIGN_EXECUTABLE}" --force
+              --sign "${CSOLVE_MACOS_CODESIGN_IDENTITY}"
+              "$<TARGET_BUNDLE_DIR:csolve-gui>"
+      DEPENDS csolve-gui
+      COMMENT "Signing csolve-gui.app (${CSOLVE_MACOS_CODESIGN_IDENTITY})"
+      VERBATIM)
   endif()
 endif()
