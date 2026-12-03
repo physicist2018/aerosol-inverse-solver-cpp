@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(csolve VERSION 1.0.5 LANGUAGES CXX)
+project(csolve VERSION 1.0.6 LANGUAGES CXX)
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -147,9 +147,11 @@ if(CSOLVE_BUILD_TESTS)
     tests/test_report.cpp
     tests/test_plot_internal.cpp
     tests/test_service.cpp
+    tests/test_settings.cpp
+    gui/settings.cpp
   )
   target_link_libraries(csolve_tests PRIVATE csolve_core)
-  target_include_directories(csolve_tests PRIVATE tests)
+  target_include_directories(csolve_tests PRIVATE tests gui)
   target_compile_definitions(csolve_tests PRIVATE
     CSOLVE_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   if(CSOLVE_PLOT_INTERNAL)

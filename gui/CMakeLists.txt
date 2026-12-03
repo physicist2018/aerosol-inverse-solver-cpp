@@ -67,6 +67,7 @@ add_library(csolve_gui_lib STATIC
   plot_views.cpp
   file_dialog.cpp
   fonts.cpp
+  settings.cpp
 )
 target_include_directories(csolve_gui_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(csolve_gui_lib PUBLIC csolve_core csolve_imgui csolve_implot)

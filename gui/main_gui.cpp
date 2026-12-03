@@ -34,6 +34,7 @@
 
 #include "app.hpp"
 #include "fonts.hpp"
+#include "settings.hpp"
 
 namespace {
 
@@ -97,7 +98,21 @@ int main(int argc, char** argv) {
   io.ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
   io.ConfigFlags |= ImGuiConfigFlags_DockingEnable;
   io.ConfigWindowsMoveFromTitleBarOnly = true;
-  io.IniFilename = "csolve-gui.ini";
+
+  std::string iniPath;
+  if (!selftest) {
+    std::error_code ec;
+    std::filesystem::create_directories(gui::configDir(), ec);
+    iniPath = gui::imguiIniPath();
+    // Migrate a layout saved by older versions in the working directory.
+    if (!std::filesystem::exists(iniPath, ec) &&
+        std::filesystem::exists("csolve-gui.ini", ec))
+      std::filesystem::copy_file("csolve-gui.ini", iniPath, ec);
+    io.IniFilename = iniPath.c_str();
+  } else {
+    // Do not touch the user's layout during CI smoke runs.
+    io.IniFilename = nullptr;
+  }
   ImGui::StyleColorsDark();
   ImGui::GetStyle().WindowRounding = 5.0f;
 
@@ -119,12 +134,13 @@ int main(int argc, char** argv) {
     return 1;
   }
 
-  gui::App app;
+  gui::App app(!selftest);
   app.setFontWarning(fontError);
   if (selftest) app.startSelfTest();
   int selfTestFrames = 0;
 
-  const bool hasIni = std::filesystem::exists("csolve-gui.ini");
+  const bool hasIni =
+      !iniPath.empty() && std::filesystem::exists(iniPath);
   bool layoutBuilt = false;
 
   while (!glfwWindowShouldClose(window) && !app.quitRequested()) {
@@ -162,6 +178,8 @@ int main(int argc, char** argv) {
   if (selftest)
     std::printf("selftest: %s\n", selftestOk ? "ok" : "FAILED");
   app.shutdown();
+  if (!selftest && io.IniFilename != nullptr)
+    ImGui::SaveIniSettingsToDisk(io.IniFilename);
   ImGui_ImplOpenGL3_Shutdown();
   ImGui_ImplGlfw_Shutdown();
   ImPlot::DestroyContext();

@@ -119,6 +119,11 @@ const ImVec4 kFitColor{0.18f, 0.49f, 0.20f, 1.0f};
 const ImVec4 kBestColor{0.45f, 0.45f, 0.45f, 0.18f};
 const ImVec4 kTruthColor{0.55f, 0.25f, 0.60f, 1.0f};
 const ImVec4 kCompColor{0.17f, 0.24f, 0.31f, 1.0f};
+const ImVec4 kSummaryColors[] = {
+    {0.12f, 0.31f, 0.47f, 1.0f}, {0.75f, 0.22f, 0.17f, 1.0f},
+    {0.18f, 0.49f, 0.20f, 1.0f}, {0.17f, 0.24f, 0.31f, 1.0f},
+    {0.55f, 0.25f, 0.60f, 1.0f}, {0.90f, 0.49f, 0.13f, 1.0f},
+    {0.09f, 0.63f, 0.52f, 1.0f}, {0.45f, 0.45f, 0.45f, 1.0f}};
 
 void drawProfileDistribution(const csolve::Profile& p,
                              const std::vector<double>& truth, bool logY,
@@ -300,7 +305,7 @@ void modeRow(const char* name, const csolve::CsMode& m) {
   ImGui::TextUnformatted(m.ok ? m.method.c_str() : "—");
 }
 
-void drawProfileSpectra(const csolve::Profile& p, bool includeDepol = true) {
+void drawProfileSpectra(const csolve::Profile& p) {
   if (!p.spectra) {
     ImGui::TextUnformatted("Спектры не рассчитывались");
     return;
@@ -308,7 +313,6 @@ void drawProfileSpectra(const csolve::Profile& p, bool includeDepol = true) {
   const csolve::Spectra& sp = *p.spectra;
   if (ImGui::BeginChild("##spectra_scroll")) {
     for (const csolve::SpectrumPanelRef& panel : csolve::spectrumPanels(sp)) {
-      if (!includeDepol && panel.suffix == "depol") continue;
       if (panel.set == nullptr || !panel.set->usable()) continue;
       ImGui::TextUnformatted(panel.title.c_str());
       const int n = static_cast<int>(
@@ -428,10 +432,21 @@ void plotVerticalSeries(const char* id, const char* title, const char* xlabel,
     if (logX) ImPlot::SetupAxisScale(ImAxis_X1, ImPlotScale_Log10);
     if (logX) applyLogMinorX(xTicks);
     ImPlot::SetupLegend(ImPlotLocation_East, ImPlotLegendFlags_Outside);
+    const int nColors =
+        static_cast<int>(sizeof(kSummaryColors) / sizeof(kSummaryColors[0]));
+    int colorIndex = 0;
     for (std::size_t k = 0; k < display.size(); ++k) {
       if (display[k].empty()) continue;
-      const std::string& name = k < names.size() ? names[k] : std::to_string(k);
+      const std::string name =
+          k < names.size() ? names[k] : std::to_string(k);
+      const ImVec4 color =
+          kSummaryColors[colorIndex % nColors];
+      ++colorIndex;
+      ImPlot::SetNextLineStyle(color, 1.8f);
       ImPlot::PlotLine(name.c_str(), display[k].data(), alt.data(), n);
+      const std::string markerId = "##markers" + std::to_string(k);
+      ImPlot::SetNextMarkerStyle(ImPlotMarker_Circle, 4.0f, color);
+      ImPlot::PlotScatter(markerId.c_str(), display[k].data(), alt.data(), n);
     }
     ImPlot::EndPlot();
   }
@@ -845,9 +860,8 @@ void drawBatchAltitude(const csolve::BatchResult& b, int index,
   ImGui::Text("Высота %s м", csolve::formatG6(bp.alt).c_str());
   drawProfileDistribution(bp.profile, {}, distLogY, showBest, maxBest);
   drawCoefficientsPlot(bp.profile, bp.g1, batchChannelLabels(b), coefLogY);
-  // The batch tab intentionally omits delta_l(lambda): it is available in the
-  // single-run "delta_l" tab and as a vertical profile in the summary.
-  drawProfileSpectra(bp.profile, false);
+  // alpha, beta, lidar ratio and delta_l(lambda), with the same legend series.
+  drawProfileSpectra(bp.profile);
 }
 
 }  // namespace gui

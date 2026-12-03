@@ -22,6 +22,7 @@
 #include "mixture.hpp"
 #include "plot.hpp"
 #include "plot_views.hpp"
+#include "settings.hpp"
 
 namespace gui {
 
@@ -78,14 +79,137 @@ std::string batchColumnName(const csolve::BatchChannel& ch) {
 
 }  // namespace
 
-App::App() {
+App::App(bool loadSettings) {
   args_.noPlot = true;  // the GUI draws plots itself; batch file plots opt-in
   args_.plotting = "internal";
   args_.plotFormat = "svg";
   jsonText_ = csolve::measurementJsonText(input_);
+  if (loadSettings) loadSettingsFromDisk();
 }
 
-void App::shutdown() { job_.join(); }
+void App::shutdown() {
+  job_.join();
+  saveSettingsToDisk();
+}
+
+void App::loadSettingsFromDisk() {
+  GuiSettings s;
+  s.args = args_;
+  s.input = input_;
+  s.demo = demo_;
+  s.batchMode = batchMode_;
+  s.jsonPath = jsonPath_;
+  s.batchPath = batchPath_;
+  s.distLogY = distLogY_;
+  s.coefLogY = coefLogY_;
+  s.showBest = showBest_;
+  s.showCond = showCond_;
+  s.logAutoScroll = logAutoScroll_;
+  s.maxBest = maxBest_;
+  s.selectedSolution = selectedSolution_;
+  s.selectedAlt = selectedAlt_;
+  s.selectedM = selectedM_;
+
+  std::string error;
+  if (!loadSettings(s, &error)) {
+    if (!error.empty())
+      addLog("Не удалось загрузить настройки: " + error, true);
+    return;
+  }
+
+  args_ = s.args;
+  input_ = s.input;
+  for (csolve::Channel& ch : input_.channels) {
+    ch.tab = nullptr;
+    if (!(ch.refWlUm > 0.0)) ch.refWlUm = csolve::kTableRefWlUm;
+    if (!(ch.cbackScale > 0.0)) ch.cbackScale = 1.0;
+  }
+  if (input_.g1.size() < input_.channels.size())
+    input_.g1.resize(input_.channels.size(), 0.0);
+  if (input_.depVal.size() < input_.depWl.size())
+    input_.depVal.resize(input_.depWl.size(),
+                         std::numeric_limits<double>::quiet_NaN());
+
+  demo_ = s.demo;
+  batchMode_ = s.batchMode;
+  jsonPath_ = s.jsonPath;
+  batchPath_ = s.batchPath;
+  if (jsonPath_.empty()) jsonPath_ = args_.data;
+  if (batchPath_.empty()) batchPath_ = args_.batch;
+  args_.data = jsonPath_;
+  args_.batch = batchPath_;
+
+  distLogY_ = s.distLogY;
+  coefLogY_ = s.coefLogY;
+  showBest_ = s.showBest;
+  showCond_ = s.showCond;
+  logAutoScroll_ = s.logAutoScroll;
+  maxBest_ = s.maxBest;
+  selectedSolution_ = s.selectedSolution;
+  selectedAlt_ = s.selectedAlt;
+  selectedM_ = s.selectedM;
+
+  jsonText_ = csolve::measurementJsonText(input_);
+
+  if (!batchPath_.empty()) {
+    try {
+      const std::string text = readTextFile(batchPath_);
+      batchInput_ = csolve::parseBatchText(text, batchPath_);
+      batchLoaded_ = true;
+      batchText_ = text;
+    } catch (const std::exception& e) {
+      addLog("Не удалось восстановить batch-профиль: " +
+                 std::string(e.what()),
+             true);
+    }
+  }
+
+  if (!demo_ && input_.channels.empty() && !jsonPath_.empty()) {
+    try {
+      const std::string text = readTextFile(jsonPath_);
+      input_ = csolve::parseJsonInput(text, jsonPath_);
+      jsonText_ = csolve::measurementJsonText(input_);
+    } catch (const std::exception& e) {
+      addLog("Не удалось восстановить JSON измерений: " +
+                 std::string(e.what()),
+             true);
+    }
+  }
+
+  addLog("Настройки восстановлены");
+}
+
+void App::saveSettingsToDisk() {
+  if (selfTest_) return;
+  GuiSettings s;
+  s.args = args_;
+  s.input = input_;
+  s.demo = demo_;
+  s.batchMode = batchMode_;
+  s.jsonPath = jsonPath_;
+  s.batchPath = batchPath_;
+  s.distLogY = distLogY_;
+  s.coefLogY = coefLogY_;
+  s.showBest = showBest_;
+  s.showCond = showCond_;
+  s.logAutoScroll = logAutoScroll_;
+  s.maxBest = maxBest_;
+  s.selectedSolution = selectedSolution_;
+  s.selectedAlt = selectedAlt_;
+  s.selectedM = selectedM_;
+  s.args.data = jsonPath_;
+  s.args.batch = batchPath_;
+
+  std::string error;
+  if (!saveSettings(s, &error)) {
+    if (!settingsErrorLogged_) {
+      addLog("Не удалось сохранить настройки: " + error, true);
+      settingsErrorLogged_ = true;
+    }
+  } else {
+    settingsErrorLogged_ = false;
+  }
+}
 
 void App::startSelfTest() {
   selfTest_ = true;
@@ -135,6 +259,7 @@ void App::drainJob() {
     selectedSolution_ = 0;
     status_ = "Расчёт завершён";
     got = true;
+    if (!selfTest_) saveSingleResult();
   }
   if (auto b = job_.takeBatchResult()) {
     batchResult_ = std::move(b);
@@ -151,6 +276,14 @@ void App::drainJob() {
 
 void App::draw() {
   drainJob();
+
+  // Periodic save protects against Cmd+Q / forced termination, where the
+  // shutdown path may not run. A normal exit still saves in shutdown().
+  const double now = csolve::nowSec();
+  if (now - lastSettingsSave_ >= 2.0) {
+    saveSettingsToDisk();
+    lastSettingsSave_ = now;
+  }
 
   if (!ImGui::GetIO().WantTextInput) {
     if (ImGui::IsKeyPressed(ImGuiKey_F5) && !job_.running()) {
@@ -262,14 +395,9 @@ void App::drawParameters() {
       dialog_.open(FileDialog::Mode::OpenFile, "Открыть batch-профиль",
                    {".txt"}, batchPath_);
     }
-    ImGui::SetNextItemWidth(-60.0f);
-    ImGui::InputText("Каталог результатов", &args_.batchOutDir);
-    ImGui::SameLine();
-    if (ImGui::Button("…##batchout")) {
-      pending_ = PendingDialog::BatchOutDir;
-      dialog_.open(FileDialog::Mode::SelectDirectory,
-                   "Каталог результатов batch", {}, args_.batchOutDir);
-    }
+    ImGui::TextDisabled("Результаты: %s",
+                        args_.outDir.empty() ? "текущий каталог"
+                                             : args_.outDir.c_str());
     ImGui::InputDouble("Сглаживание по высоте, м", &args_.batchThin, 0.0, 0.0,
                        "%.6g");
     ImGui::Checkbox("Ограничение S = α/β по высоте", &args_.lidarRatioCons);
@@ -279,7 +407,7 @@ void App::drawParameters() {
       ImGui::InputInt("Итераций S", &args_.lidarRatioIter);
     }
     bool writePlots = !args_.noPlot;
-    if (ImGui::Checkbox("Писать графики в файлы", &writePlots))
+    ImGui::Checkbox("Писать графики в файлы", &writePlots);
       args_.noPlot = !writePlots;
     if (batchLoaded_) {
       ImGui::Text("Высот: %d; каналов: %d; δ_l: %d", batchInput_.nAlt,
@@ -410,13 +538,14 @@ void App::drawParameters() {
 
   ImGui::SeparatorText("Выход");
   ImGui::SetNextItemWidth(-60.0f);
-  ImGui::InputText("Каталог", &args_.outDir);
+  ImGui::InputText("Каталог результатов", &args_.outDir);
   ImGui::SameLine();
   if (ImGui::Button("…##outdir")) {
     pending_ = PendingDialog::OutDir;
     dialog_.open(FileDialog::Mode::SelectDirectory, "Каталог результатов", {},
                  args_.outDir);
   }
+  ImGui::TextDisabled("Пусто — текущий каталог; используется в одиночном и batch режимах");
   int pl = args_.plotting == "internal" ? 1 : 0;
   const char* pls[] = {"gnuplot", "internal"};
   if (ImGui::Combo("Графики", &pl, pls, IM_ARRAYSIZE(pls)))
@@ -945,12 +1074,19 @@ void App::startBatch() {
     a.batch = batchPath_;
   }
 
-  if (a.batchOutDir.empty()) {
-    fs::path base = batchPath_.empty()
-                        ? fs::current_path()
-                        : pathFromUtf8(batchPath_).parent_path();
-    if (base.empty()) base = fs::current_path();
-    a.batchOutDir = pathToUtf8(base / "csolve_batch_out");
+  if (a.outDir.empty()) {
+    std::error_code ec;
+    fs::path cwd = fs::current_path(ec);
+    if (ec) cwd = ".";
+    a.batchOutDir = pathToUtf8(cwd);
+  } else {
+    a.batchOutDir = a.outDir;
+  }
+  if (a.plotFormat.empty()) a.plotFormat = "svg";
+  if (!a.noPlot && a.plotting == "internal" && a.plotFormat != "svg") {
+    addLog("[warning] внутренний бэкенд сохраняет SVG; формат переключён на svg",
+           true);
+    a.plotFormat = "svg";
   }
   a.report.clear();
 
@@ -999,11 +1135,6 @@ void App::loadBatchFile(const std::string& path) {
     batchPath_ = path;
     batchText_ = text;
     args_.batch = path;
-    if (args_.batchOutDir.empty()) {
-      fs::path base = pathFromUtf8(path).parent_path();
-      if (base.empty()) base = fs::current_path();
-      args_.batchOutDir = pathToUtf8(base / "csolve_batch_out");
-    }
     status_ = "Batch-профиль загружен";
     addLog("Batch загружен: " + path);
   } catch (const std::exception& e) {
@@ -1059,6 +1190,38 @@ void App::refreshBatchText() {
   } catch (const std::exception& e) {
     setError(e.what());
   }
+}
+
+void App::saveSingleResult() {
+  if (!result_ || selfTest_) return;
+
+  csolve::Args a = args_;
+  if (a.plotting.empty()) a.plotting = "internal";
+  if (a.plotFormat.empty()) a.plotFormat = "svg";
+  if (a.plotting == "internal" && a.plotFormat != "svg") {
+    addLog(
+        "[warning] внутренний бэкенд сохраняет SVG; формат переключён на svg",
+        true);
+    a.plotFormat = "svg";
+    args_.plotFormat = "svg";
+  }
+  a.json = "result.json";
+  a.out = "result." + csolve::plotFormatExt(a.plotFormat);
+  a.report.clear();
+  a.noPlot = false;
+
+  std::ostringstream out, err;
+  csolve::Console con(out, err, false);
+  try {
+    csolve::exportJson(*result_, a, con);
+    csolve::exportPlots(*result_, a, con);
+  } catch (const std::exception& e) {
+    addLog("Не удалось сохранить результат: " + std::string(e.what()), true);
+    return;
+  }
+  if (!out.str().empty()) addLog(out.str());
+  if (!err.str().empty()) addLog(err.str(), true);
+  status_ = "Результат сохранён";
 }
 
 void App::exportJsonResult(const std::string& path) {
@@ -1160,9 +1323,6 @@ void App::handleDialogResult() {
       break;
     case PendingDialog::OutDir:
       args_.outDir = path;
-      break;
-    case PendingDialog::BatchOutDir:
-      args_.batchOutDir = path;
       break;
     case PendingDialog::ExportJson:
       exportJsonResult(path);

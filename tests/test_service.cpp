@@ -12,6 +12,7 @@
 #include "batch.hpp"
 #include "console.hpp"
 #include "json.hpp"
+#include "plot.hpp"
 #include "progress.hpp"
 #include "service.hpp"
 #include "test_util.hpp"
@@ -157,6 +158,49 @@ TEST(BatchResultInMemory) {
   CHECK(!br.profiles[0].profile.rGrid.empty());
   CHECK(!stages.empty());
   CHECK(stages.back() == Stage::Done);
+  CHECK(fs::exists(dir / "out" / "moments.txt"));
+  CHECK(fs::exists(dir / "out" / "dist_500.txt"));
+  fs::remove_all(dir);
+}
+
+TEST(SingleExportToOutputDir) {
+  if (!internalPlottingAvailable()) return;
+  namespace fs = std::filesystem;
+  static int counter = 0;
+  const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
+  const fs::path dir = fs::temp_directory_path() /
+                       ("csolve_export_" + std::to_string(stamp) + "_" +
+                        std::to_string(counter++));
+  fs::create_directories(dir);
+
+  Args a;
+  a.type = "agglomerate";
+  a.nr0 = 2;
+  a.nr1 = 2;
+  a.ngamma = 1;
+  a.nrOut = 5;
+  a.spectra = false;
+
+  RunRequest req;
+  req.args = a;
+  req.demo = true;
+  std::ostringstream out, err;
+  Console con(out, err, false);
+  const RunResult r = computeRun(req, con);
+
+  Args exportArgs = a;
+  exportArgs.outDir = dir.string();
+  exportArgs.json = "result.json";
+  exportArgs.out = "result.svg";
+  exportArgs.plotting = "internal";
+  exportArgs.plotFormat = "svg";
+  exportArgs.noPlot = false;
+  exportArgs.report.clear();
+
+  exportJson(r, exportArgs, con);
+  exportPlots(r, exportArgs, con);
+  CHECK(fs::exists(dir / "result.json"));
+  CHECK(fs::exists(dir / "result.svg"));
   fs::remove_all(dir);
 }
 

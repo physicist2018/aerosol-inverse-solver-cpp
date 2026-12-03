@@ -17,7 +17,7 @@ namespace gui {
 
 class App {
  public:
-  App();
+  explicit App(bool loadSettings = true);
 
   void draw();
   void drawMenuBar();
@@ -47,7 +47,6 @@ class App {
     SaveBatch,
     TablesDir,
     OutDir,
-    BatchOutDir,
     ExportJson,
     ExportPlots,
     ExportReport
@@ -57,6 +56,8 @@ class App {
   void drawLog();
   void drawResults();
   void drawModals();
+  void loadSettingsFromDisk();
+  void saveSettingsToDisk();
   void drawJsonEditor();
   void drawBatchEditor();
   void drawErrorPopup();
@@ -72,6 +73,7 @@ class App {
   void refreshJsonText();
   void refreshBatchText();
 
+  void saveSingleResult();
   void exportJsonResult(const std::string& path);
   void exportPlotsResult(const std::string& path);
   void exportReportResult(const std::string& path);
@@ -117,6 +119,8 @@ class App {
   std::string error_;
   bool errorPopup_ = false;
   bool quit_ = false;
+  double lastSettingsSave_ = 0.0;
+  bool settingsErrorLogged_ = false;
   bool resetLayout_ = false;
   bool aboutPopup_ = false;
   bool selfTest_ = false;
