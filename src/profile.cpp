@@ -76,18 +76,40 @@ void smoothDistribution(const std::vector<double>& rGrid,
 
 }  // namespace
 
+void initProfileScratch(const Args& a, double rMin, double rMax,
+                        ProfileScratch& s) {
+  if (s.nrOut == a.nrOut && s.rMin == rMin && s.rMax == rMax) return;
+  s.nrOut = a.nrOut;
+  s.rMin = rMin;
+  s.rMax = rMax;
+  s.rGrid = geomspace(rMin, rMax, a.nrOut);
+  const auto [rq, wq] = quadratureGrid({rMin, rMax}, a.quadOrder, a.logSpan);
+  s.rq = rq;
+  s.wq = wq;
+  s.spectra.cols.clear();
+  s.spectra.nrq = 0;
+}
+
 Profile profileFinalize(const Args& a, const std::vector<Channel>& ch,
                         const std::vector<KTable>& kts, const Solutions& sols,
                         const std::vector<Geom>& geom, double rMin, double rMax,
                         const std::vector<double>& g1, const DepolSet* ds,
                         TableSource* src, const MixtureData* mix,
                         const std::vector<double>* depWl,
-                        const std::vector<double>* depVal, Console* con) {
+                        const std::vector<double>* depVal,
+                        Console* con, ProfileScratch* scratch) {
   (void)g1;
   const std::vector<double> emptyDep;
   Profile p;
+  ProfileScratch localScratch;
+  if (scratch == nullptr) {
+    initProfileScratch(a, rMin, rMax, localScratch);
+    scratch = &localScratch;
+  } else {
+    initProfileScratch(a, rMin, rMax, *scratch);
+  }
   p.nr = a.nrOut;
-  p.rGrid = geomspace(rMin, rMax, p.nr);
+  p.rGrid = scratch->rGrid;
 
   const int G = a.bestCount(sols.n);
   EnsembleResult ens = ensembleAverage(sols, G, geom, p.rGrid, true);
@@ -135,7 +157,8 @@ Profile profileFinalize(const Args& a, const std::vector<Channel>& ch,
           "internal error: solution kernel index is out of range");
   }
 
-  const auto [rq, wq] = quadratureGrid({rMin, rMax}, a.quadOrder, a.logSpan);
+  const std::vector<double>& rq = scratch->rq;
+  const std::vector<double>& wq = scratch->wq;
   std::vector<double> navg0(static_cast<std::size_t>(p.nr), 0.0);
   for (int i = 0; i < p.nr; ++i)
     if (isFinite(p.nAvg[static_cast<std::size_t>(i)]))
@@ -173,10 +196,10 @@ Profile profileFinalize(const Args& a, const std::vector<Channel>& ch,
     try {
       if (mix != nullptr)
         p.spectra = buildSpectraMix(a, sols, geom, rq, wq, ds, mix, ch, g1,
-                                    depWlRef, depValRef, con);
+                                    depWlRef, depValRef, con, &scratch->spectra);
       else if (src != nullptr)
         p.spectra = buildSpectra(a, sols, geom, rq, wq, ds, *src, ch, g1,
-                                 depWlRef, depValRef, con);
+                                 depWlRef, depValRef, con, &scratch->spectra);
     } catch (const std::exception&) {
       p.spectra.reset();
     }
@@ -203,7 +226,7 @@ Profile profileFinalize(const Args& a, const std::vector<Channel>& ch,
   }
   if (p.spectra && !meanModels.empty())
     applyMeanDistributionComputed(*p.spectra, a, src, mix, ch, depWlRef, rq, wq,
-                                  nqVals, meanModels);
+                                  nqVals, meanModels, &scratch->spectra);
 
   p.moments = sizeMoments(p.nAvg, p.rGrid);
   p.count.assign(static_cast<std::size_t>(p.nr), 0.0);
