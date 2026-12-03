@@ -186,6 +186,7 @@ TEST(InternalLabelTypographySvg) {
   std::ostringstream ss;
   ss << in.rdbuf();
   const std::string svg = ss.str();
+  in.close();
   CHECK(svg.find("σ") != std::string::npos);
   CHECK(svg.find("µm") != std::string::npos);
   CHECK(svg.find("<tspan baseline-shift=\"sub\" font-size=\"72%\">f</tspan>") !=
