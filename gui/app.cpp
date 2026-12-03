@@ -22,6 +22,7 @@
 #include "mixture.hpp"
 #include "plot.hpp"
 #include "plot_views.hpp"
+#include "process_memory.hpp"
 #include "settings.hpp"
 
 namespace gui {
@@ -453,7 +454,57 @@ void App::drawMenuBar() {
     ImGui::EndMenu();
   }
 
+  drawMemoryIndicator();
+
   ImGui::EndMainMenuBar();
+}
+
+void App::resetMemoryPeak() {
+  memBytes_ = processMemoryBytes();
+  memPeak_ = memBytes_;
+  memSampleTime_ = csolve::nowSec();
+}
+
+void App::drawMemoryIndicator() {
+  const double now = csolve::nowSec();
+  if (memBytes_ == 0 || now - memSampleTime_ >= 0.25) {
+    const std::size_t bytes = processMemoryBytes();
+    if (bytes != 0) {
+      memBytes_ = bytes;
+      if (bytes > memPeak_) memPeak_ = bytes;
+    }
+    memSampleTime_ = now;
+  }
+  if (memBytes_ == 0) return;
+
+  const std::string cur = formatMemoryBytes(memBytes_);
+  const std::string peak = formatMemoryBytes(memPeak_);
+  char text[192];
+  std::snprintf(text, sizeof(text), "Память: %s (пик %s)", cur.c_str(),
+                peak.c_str());
+
+  const ImGuiStyle& style = ImGui::GetStyle();
+  const float width = ImGui::CalcTextSize(text).x + style.ItemSpacing.x;
+  const float lastEnd = ImGui::GetItemRectMax().x;
+  float x = ImGui::GetWindowWidth() - width - style.WindowPadding.x;
+  if (x < lastEnd + style.ItemSpacing.x) x = lastEnd + style.ItemSpacing.x;
+  ImGui::SameLine(x);
+
+  constexpr std::size_t kGiB = 1024ull * 1024ull * 1024ull;
+  ImVec4 color(0.55f, 0.78f, 0.55f, 1.0f);
+  if (memBytes_ >= 2 * kGiB)
+    color = ImVec4(0.95f, 0.40f, 0.35f, 1.0f);
+  else if (memBytes_ >= kGiB)
+    color = ImVec4(0.95f, 0.75f, 0.30f, 1.0f);
+
+  ImGui::TextColored(color, "%s", text);
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip(
+        "Память процесса (рабочий набор / RSS)\n"
+        "Текущая: %s\n"
+        "Пиковая с начала последнего расчёта: %s\n"
+        "Обновляется несколько раз в секунду",
+        cur.c_str(), peak.c_str());
 }
 
 void App::drawParameters() {
@@ -1135,6 +1186,7 @@ void App::startSingle() {
   lastSingleFigures_.clear();
   jobDrained_ = false;
   status_ = "Расчёт запущен";
+  resetMemoryPeak();
   job_.startSingle(args_, input_, demo_);
 }
 
@@ -1201,6 +1253,7 @@ void App::startBatch() {
   lastSingleFigures_.clear();
   jobDrained_ = false;
   status_ = "Batch запущен";
+  resetMemoryPeak();
   job_.startBatch(args_);
 }
 

@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+#include <cstddef>
 #include <deque>
 #include <optional>
 #include <string>
@@ -62,6 +63,8 @@ class App {
   void drawJsonEditor();
   void drawBatchEditor();
   void drawErrorPopup();
+  void drawMemoryIndicator();
+  void resetMemoryPeak();
 
   void startSingle();
   void startBatch();
@@ -134,6 +137,11 @@ class App {
   bool resetLayout_ = false;
   bool aboutPopup_ = false;
   bool selfTest_ = false;
+
+  // Process memory indicator shown at the right of the main menu bar.
+  std::size_t memBytes_ = 0;
+  std::size_t memPeak_ = 0;
+  double memSampleTime_ = 0.0;
 
   FileDialog dialog_;
   PendingDialog pending_ = PendingDialog::None;
