@@ -891,8 +891,21 @@ void App::drawModals() {
                              ImGuiWindowFlags_AlwaysAutoResize)) {
     ImGui::TextUnformatted("csolve — восстановление распределения частиц");
     ImGui::Separator();
-    ImGui::TextUnformatted("GUI на Dear ImGui / ImPlot.");
-    ImGui::TextUnformatted("Ядро: csolve_core.");
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 460.0f);
+    ImGui::TextUnformatted(
+        "Обращение данных лидарного зондирования: восстановление "
+        "распределения аэрозольных частиц по размеру из коэффициентов "
+        "обратного рассеяния и ослабления (monotone/B-сплайны, "
+        "регуляризация, учёт деполяризации и смесей).");
+    ImGui::PopTextWrapPos();
+    ImGui::Spacing();
+    ImGui::TextUnformatted("Автор: к.ф.-м.н. Шмирко К.А. <kshmirko@dvo.ru>");
+    ImGui::TextUnformatted(
+        "Институт автоматики и процессов управления ДВО РАН");
+    ImGui::Spacing();
+    ImGui::TextUnformatted("© 2026");
+    ImGui::Separator();
+    ImGui::TextDisabled("GUI: Dear ImGui / ImPlot; ядро: csolve_core.");
     if (ImGui::Button("Ок")) ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
   }
