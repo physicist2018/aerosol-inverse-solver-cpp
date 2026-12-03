@@ -108,6 +108,9 @@ class App {
   Job job_;
   bool jobDrained_ = true;
   std::optional<csolve::RunResult> result_;
+  // Figures written to disk by saveSingleResult(); reused by the report export
+  // so the document embeds exactly those files instead of regenerating them.
+  std::vector<csolve::ReportFigure> lastSingleFigures_;
   std::optional<csolve::BatchResult> batchResult_;
 
   std::deque<LogLine> log_;

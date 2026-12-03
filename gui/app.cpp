@@ -304,6 +304,7 @@ void App::drainJob() {
   if (auto b = job_.takeBatchResult()) {
     batchResult_ = std::move(b);
     result_.reset();
+    lastSingleFigures_.clear();
     selectedAlt_ = 0;
     status_ = "Batch завершён";
     got = true;
@@ -645,6 +646,11 @@ void App::drawParameters() {
   ImGui::InputInt("Точек r на выходе", &args_.nrOut);
   ImGui::InputInt("Порядок квадратуры", &args_.quadOrder);
   ImGui::InputDouble("log span", &args_.logSpan, 0.0, 0.0, "%.6g");
+  ImGui::InputInt("Потоки (0 = авто)", &args_.jobs);
+  if (args_.jobs < 0) args_.jobs = 0;
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip(
+        "Число рабочих потоков; 0 — по числу ядер, 1 — последовательно");
   if (demo_) {
     ImGui::Checkbox("Истинное m.real", &args_.hasMReal);
     if (args_.hasMReal)
@@ -1126,6 +1132,7 @@ void App::startSingle() {
     return;
   }
   args_ = a;
+  lastSingleFigures_.clear();
   jobDrained_ = false;
   status_ = "Расчёт запущен";
   job_.startSingle(args_, input_, demo_);
@@ -1191,6 +1198,7 @@ void App::startBatch() {
   a.report.clear();
 
   args_ = a;
+  lastSingleFigures_.clear();
   jobDrained_ = false;
   status_ = "Batch запущен";
   job_.startBatch(args_);
@@ -1314,7 +1322,11 @@ void App::saveSingleResult() {
   csolve::Console con(out, err, false);
   try {
     csolve::exportJson(*result_, a, con);
-    csolve::exportPlots(*result_, a, con);
+    lastSingleFigures_ = csolve::exportPlots(*result_, a, con);
+    // Store absolute paths so a later report can embed these exact files
+    // regardless of the current working directory.
+    for (csolve::ReportFigure& f : lastSingleFigures_)
+      f.path = pathToUtf8(fs::absolute(pathFromUtf8(f.path)));
   } catch (const std::exception& e) {
     addLog("Не удалось сохранить результат: " + std::string(e.what()), true);
     return;
@@ -1381,11 +1393,25 @@ void App::exportReportResult(const std::string& path) {
       addLog("[warning] внутренний SVG-бэкенд недоступен; используется gnuplot",
              true);
     a.outDir.clear();
-    const fs::path parent = pathFromUtf8(path).parent_path();
-    a.out = pathToUtf8(parent.empty() ? fs::path("csolve_result.svg")
-                                      : parent / "csolve_result.svg");
-    const std::vector<csolve::ReportFigure> figures =
-        csolve::exportPlots(*result_, a, con);
+
+    // Prefer the plots already written to disk after the run (the "write plots
+    // to files" option); regenerate only when they are missing.
+    std::vector<csolve::ReportFigure> figures;
+    bool reuse = !lastSingleFigures_.empty();
+    std::error_code fec;
+    for (const csolve::ReportFigure& f : lastSingleFigures_)
+      if (!fs::exists(pathFromUtf8(f.path), fec)) {
+        reuse = false;
+        break;
+      }
+    if (reuse) {
+      figures = lastSingleFigures_;
+    } else {
+      const fs::path parent = pathFromUtf8(path).parent_path();
+      a.out = pathToUtf8(parent.empty() ? fs::path("csolve_result.svg")
+                                        : parent / "csolve_result.svg");
+      figures = csolve::exportPlots(*result_, a, con);
+    }
     std::string logText, warnText;
     for (const LogLine& line : log_) {
       std::string& dst = line.warning ? warnText : logText;

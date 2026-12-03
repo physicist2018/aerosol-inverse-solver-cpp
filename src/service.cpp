@@ -377,8 +377,7 @@ std::vector<ReportFigure> exportPlots(const RunResult& r, const Args& a,
                   r.profile.nAvgRaw, r.profile.nLow, r.profile.nHigh,
                   r.profile.vCum, r.profile.nBest, r.profile.nBestCount,
                   r.channels, r.g1, r.profile.gFit, r.profile.mRe,
-                  r.profile.mIm) &&
-      !a.report.empty()) {
+                  r.profile.mIm)) {
     figures.push_back(
         {plotPath,
          "Результат восстановления: dV/dln r, V(r) и сравнение "
@@ -388,8 +387,7 @@ std::vector<ReportFigure> exportPlots(const RunResult& r, const Args& a,
     for (const auto& panel : spectrumPanels(*r.profile.spectra)) {
       const std::string sp = spectrumPlotPath(plotPath, panel.suffix, ext);
       if (plotSpectrumPanel(po, sp, r.profile.spectra->wlNm, panel,
-                            std::numeric_limits<double>::quiet_NaN()) &&
-          !a.report.empty()) {
+                            std::numeric_limits<double>::quiet_NaN())) {
         figures.push_back({sp, panel.title});
       }
     }
