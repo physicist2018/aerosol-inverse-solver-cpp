@@ -156,6 +156,17 @@ TEST(BatchResultInMemory) {
   CHECK(br.alt.size() == 2);
   CHECK(br.err.size() == 2);
   CHECK(!br.profiles[0].profile.rGrid.empty());
+  CHECK(br.outDir == (dir / "out").string());
+  CHECK(br.report.has_value());
+  if (br.report) {
+    CHECK(!br.report->title.empty());
+    CHECK(!br.report->tables.empty());
+    std::ostringstream rout, rerr;
+    Console rcon(rout, rerr, false);
+    writeReportDoc("", (dir / "batch_report.docx").string(), *br.report,
+                   rcon);
+    CHECK(fs::exists(dir / "batch_report.docx"));
+  }
   CHECK(!stages.empty());
   CHECK(stages.back() == Stage::Done);
   CHECK(fs::exists(dir / "out" / "moments.txt"));

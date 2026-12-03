@@ -49,7 +49,8 @@ class App {
     OutDir,
     ExportJson,
     ExportPlots,
-    ExportReport
+    ExportReport,
+    ExportBatchReport
   };
 
   void drawParameters();
@@ -77,6 +78,8 @@ class App {
   void exportJsonResult(const std::string& path);
   void exportPlotsResult(const std::string& path);
   void exportReportResult(const std::string& path);
+  void exportBatchReportResult(const std::string& path);
+  [[nodiscard]] std::string batchReportFileName() const;
 
   void handleDialogResult();
   void addLog(std::string text, bool warning = false);
@@ -87,6 +90,10 @@ class App {
   csolve::MeasurementInput input_;
   bool demo_ = true;
   bool batchMode_ = false;
+  // Batch report: written automatically after a run and exported from the
+  // result afterwards. The format mirrors the single-run report export.
+  bool batchReport_ = false;
+  bool batchReportOdt_ = false;
 
   std::string jsonPath_;
   std::string batchPath_;

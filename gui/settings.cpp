@@ -269,6 +269,8 @@ bool saveSettings(const GuiSettings& s, std::string* error) {
 
   putB("demo", s.demo);
   putB("batch_mode", s.batchMode);
+  putB("batch_report", s.batchReport);
+  putB("batch_report_odt", s.batchReportOdt);
   put("json_path", s.jsonPath);
   put("batch_path", s.batchPath);
   putB("dist_log_y", s.distLogY);
@@ -445,6 +447,8 @@ bool loadSettings(GuiSettings& s, std::string* error) {
 
   s.demo = getB("demo", s.demo);
   s.batchMode = getB("batch_mode", s.batchMode);
+  s.batchReport = getB("batch_report", s.batchReport);
+  s.batchReportOdt = getB("batch_report_odt", s.batchReportOdt);
   s.jsonPath = getS("json_path", s.jsonPath);
   s.batchPath = getS("batch_path", s.batchPath);
   s.distLogY = getB("dist_log_y", s.distLogY);

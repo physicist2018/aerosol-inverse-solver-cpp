@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Шмирко Константин Александрович <kshmirko@dvo.ru>
 #pragma once
 
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -9,6 +10,7 @@
 #include "console.hpp"
 #include "profile.hpp"
 #include "progress.hpp"
+#include "report_doc.hpp"
 #include "tables.hpp"
 
 namespace csolve {
@@ -73,6 +75,13 @@ struct BatchResult {
   std::vector<double> commonWlNm;
   std::vector<double> sfNumMean, sfNumLow, sfNumHigh, sfVolMean, sfVolLow,
       sfVolHigh;
+
+  // Directory the run wrote its files to.
+  std::string outDir;
+  // Report document assembled by the run. Present when an in-memory result is
+  // requested, so the GUI can export .docx/.odt after the run without
+  // repeating the computation.
+  std::optional<ReportDoc> report;
 };
 
 void runBatch(const Args& a, Console& c, BatchResult* out = nullptr,

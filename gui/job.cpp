@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "job.hpp"
 
+#include <sstream>
 #include <utility>
 
 #include "console.hpp"
@@ -115,7 +116,10 @@ void Job::startBatch(const csolve::Args& args) {
   try {
     worker_.start([this, args]() {
     try {
-      csolve::Console con(out_, err_, false);
+      // Capture output as well: the batch report can be exported from the GUI
+      // after the run and needs the console log.
+      std::ostringstream capOut, capErr;
+      csolve::Console con(out_, err_, false, &capOut, &capErr);
       csolve::BatchResult br;
       csolve::runBatch(
           args, con, &br, &cancelToken_, [this](const csolve::Progress& p) {

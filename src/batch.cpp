@@ -1158,8 +1158,11 @@ void runBatch(const Args& a, Console& c, BatchResult* out,
   Metrics met = newMetrics(b, st.ds, nl, st.mix.get());
   std::vector<ReportFigure> summaryFigures;
   std::vector<ReportFigure> altitudeFigures;
+  // The GUI keeps the result in memory and may export a report later, so the
+  // figure list is collected even when no report file was requested.
+  const bool wantReportFigures = !a.report.empty() || out != nullptr;
   std::vector<ReportFigure>* altitudeOut =
-      a.report.empty() ? nullptr : &altitudeFigures;
+      wantReportFigures ? &altitudeFigures : nullptr;
 
   BatchDepol bd;
   bd.b = &b;
@@ -1285,7 +1288,7 @@ void runBatch(const Args& a, Console& c, BatchResult* out,
     const std::string refractivePath =
         (fs::path(outDir) / ("refractive." + ext)).string();
     if (plotRefractiveProfile(po, refractivePath, b.alt, met.mRe, met.mIm) &&
-        !a.report.empty())
+        wantReportFigures)
       summaryFigures.push_back(
           {refractivePath, "Показатель преломления по высотам"});
 
@@ -1301,7 +1304,7 @@ void runBatch(const Args& a, Console& c, BatchResult* out,
       if (plotProfilesStyled(po, path, title, xlabel,
                              static_cast<int>(vals.size()), b.alt, vals, names,
                              dashed, logAuto) &&
-          !a.report.empty())
+          wantReportFigures)
         summaryFigures.push_back({path, caption});
     };
     std::vector<double> errPct(static_cast<std::size_t>(b.nAlt));
@@ -1359,7 +1362,7 @@ void runBatch(const Args& a, Console& c, BatchResult* out,
 
   c.printf("batch processing finished; results: %s\n", outDir.c_str());
 
-  if (!a.report.empty()) {
+  if (!a.report.empty() || out != nullptr) {
     ReportDoc doc;
     doc.title = "csolve: пакетный отчёт по высотам";
     const std::string srcLabel =
@@ -1381,10 +1384,12 @@ void runBatch(const Args& a, Console& c, BatchResult* out,
       doc.sections.push_back({"Сводные графики по высотам", summaryFigures});
     if (!altitudeFigures.empty())
       doc.sections.push_back({"Графики по высотам", altitudeFigures});
-    writeReportDoc(outDir, a.report, doc, c);
+    if (!a.report.empty()) writeReportDoc(outDir, a.report, doc, c);
+    if (out != nullptr) out->report = std::move(doc);
   }
 
   if (out != nullptr) {
+    out->outDir = outDir;
     out->nl = nl;
     out->err = met.err;
     out->V = met.V;

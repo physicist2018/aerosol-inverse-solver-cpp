@@ -16,6 +16,8 @@ struct GuiSettings {
   csolve::MeasurementInput input;
   bool demo = true;
   bool batchMode = false;
+  bool batchReport = false;
+  bool batchReportOdt = false;
   std::string jsonPath;
   std::string batchPath;
   bool distLogY = false;

@@ -77,6 +77,40 @@ std::string batchColumnName(const csolve::BatchChannel& ch) {
          csolve::formatG6(ch.wlUm * 1e3);
 }
 
+// Path input with a trailing "…" button. ImGui draws an InputText label to the
+// right of the frame, so the frame width must reserve room for the label, the
+// button and the spacing between them. Without that reservation the label and
+// button are pushed outside a narrow panel (the button disappears completely
+// with the wider default font on Windows). On very narrow panels the label
+// moves above the field so the button stays visible. Returns true when the
+// browse button was pressed.
+bool pathField(const char* label, std::string* value, const char* id) {
+  const ImGuiStyle& style = ImGui::GetStyle();
+  const float buttonW = ImGui::GetFrameHeight();
+  const float reserve = style.ItemInnerSpacing.x + ImGui::CalcTextSize(label).x +
+                        style.ItemSpacing.x + buttonW;
+  const std::string buttonId = std::string("…##") + id;
+  const float avail = ImGui::GetContentRegionAvail().x;
+
+  if (avail >= reserve + 96.0f) {
+    ImGui::SetNextItemWidth(-reserve);
+    ImGui::InputText(label, value);
+  } else {
+    ImGui::TextUnformatted(label);
+    ImGui::SetNextItemWidth(-(style.ItemSpacing.x + buttonW));
+    ImGui::InputText((std::string("##") + id).c_str(), value);
+  }
+  ImGui::SameLine();
+  return ImGui::Button(buttonId.c_str(), ImVec2(buttonW, 0));
+}
+
+// Tooltip for the menu item submitted just above. Disabled items only report
+// hovering with ImGuiHoveredFlags_AllowWhenDisabled.
+void menuItemHint(bool available, const char* hint, const char* disabledHint) {
+  if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+    ImGui::SetTooltip("%s", available ? hint : disabledHint);
+}
+
 }  // namespace
 
 App::App(bool loadSettings) {
@@ -109,6 +143,8 @@ void App::loadSettingsFromDisk() {
   s.selectedSolution = selectedSolution_;
   s.selectedAlt = selectedAlt_;
   s.selectedM = selectedM_;
+  s.batchReport = batchReport_;
+  s.batchReportOdt = batchReportOdt_;
 
   std::string error;
   if (!loadSettings(s, &error)) {
@@ -132,6 +168,8 @@ void App::loadSettingsFromDisk() {
 
   demo_ = s.demo;
   batchMode_ = s.batchMode;
+  batchReport_ = s.batchReport;
+  batchReportOdt_ = s.batchReportOdt;
   jsonPath_ = s.jsonPath;
   batchPath_ = s.batchPath;
   if (jsonPath_.empty()) jsonPath_ = args_.data;
@@ -197,6 +235,8 @@ void App::saveSettingsToDisk() {
   s.selectedSolution = selectedSolution_;
   s.selectedAlt = selectedAlt_;
   s.selectedM = selectedM_;
+  s.batchReport = batchReport_;
+  s.batchReportOdt = batchReportOdt_;
   s.args.data = jsonPath_;
   s.args.batch = batchPath_;
 
@@ -267,6 +307,13 @@ void App::drainJob() {
     selectedAlt_ = 0;
     status_ = "Batch завершён";
     got = true;
+    if (!selfTest_ && batchReport_) {
+      const fs::path dir = batchResult_->outDir.empty()
+                                 ? fs::path(".")
+                                 : pathFromUtf8(batchResult_->outDir);
+      exportBatchReportResult(
+          pathToUtf8(dir / pathFromUtf8(batchReportFileName())));
+    }
   }
   const std::string err = job_.error();
   if (!err.empty()) setError(err);
@@ -328,23 +375,54 @@ void App::drawMenuBar() {
                    batchPath_.empty() ? "profile.txt" : batchPath_);
     }
     ImGui::Separator();
-    if (ImGui::MenuItem("Экспорт результата JSON…", nullptr, false,
-                        result_.has_value())) {
+    const bool hasSingle = result_.has_value();
+    const bool hasBatchReport =
+        batchResult_.has_value() && batchResult_->report.has_value();
+    if (ImGui::MenuItem("Экспорт JSON (одиночный)…", nullptr, false, hasSingle)) {
       pending_ = PendingDialog::ExportJson;
       dialog_.open(FileDialog::Mode::SaveFile, "Экспорт результата JSON",
                    {".json"}, "result.json");
     }
-    if (ImGui::MenuItem("Экспорт графиков SVG…", nullptr, false,
-                        result_.has_value())) {
+    menuItemHint(
+        hasSingle,
+        "Сохраняет решение последнего одиночного расчёта (распределение, "
+        "моменты, коэффициенты) в JSON.",
+        "Недоступно: сначала выполните одиночный расчёт.");
+    if (ImGui::MenuItem("Экспорт графиков SVG (одиночный)…", nullptr, false,
+                        hasSingle)) {
       pending_ = PendingDialog::ExportPlots;
       dialog_.open(FileDialog::Mode::SaveFile, "Экспорт графиков SVG",
                    {".svg"}, "result.svg");
     }
-    if (ImGui::MenuItem("Экспорт отчёта .docx/.odt…", nullptr, false,
-                        result_.has_value())) {
+    menuItemHint(
+        hasSingle,
+        "Сохраняет график одиночного расчёта в выбранный файл SVG.",
+        "Недоступно: сначала выполните одиночный расчёт.");
+    if (ImGui::MenuItem("Экспорт отчёта .docx/.odt (одиночный)…", nullptr,
+                        false, hasSingle)) {
       pending_ = PendingDialog::ExportReport;
       dialog_.open(FileDialog::Mode::SaveFile, "Экспорт отчёта",
                    {".docx", ".odt"}, "report.docx");
+    }
+    menuItemHint(
+        hasSingle,
+        "Формирует отчёт .docx/.odt по одиночному расчёту: таблицы, графики "
+        "и лог.",
+        "Недоступно: сначала выполните одиночный расчёт.");
+    if (ImGui::MenuItem("Экспорт отчёта batch (.docx/.odt)…", nullptr, false,
+                        hasBatchReport)) {
+      pending_ = PendingDialog::ExportBatchReport;
+      dialog_.open(FileDialog::Mode::SaveFile, "Экспорт отчёта batch",
+                   {".docx", ".odt"}, batchReportFileName());
+    }
+    menuItemHint(
+        hasBatchReport,
+        "Формирует отчёт .docx/.odt по последнему batch-расчёту (таблицы по "
+        "высотам, сводные и повершинные графики).",
+        "Недоступно: сначала выполните batch-расчёт.");
+    if (!hasSingle && !hasBatchReport) {
+      ImGui::Separator();
+      ImGui::TextDisabled("Экспорт станет доступен после расчёта");
     }
     ImGui::Separator();
     if (ImGui::MenuItem("Выход")) quit_ = true;
@@ -387,10 +465,7 @@ void App::drawParameters() {
 
   if (batchMode_) {
     ImGui::SeparatorText("Batch-профиль");
-    ImGui::SetNextItemWidth(-60.0f);
-    ImGui::InputText("Файл", &batchPath_);
-    ImGui::SameLine();
-    if (ImGui::Button("…##batch")) {
+    if (pathField("Файл", &batchPath_, "batch")) {
       pending_ = PendingDialog::OpenBatch;
       dialog_.open(FileDialog::Mode::OpenFile, "Открыть batch-профиль",
                    {".txt"}, batchPath_);
@@ -407,8 +482,23 @@ void App::drawParameters() {
       ImGui::InputInt("Итераций S", &args_.lidarRatioIter);
     }
     bool writePlots = !args_.noPlot;
-    ImGui::Checkbox("Писать графики в файлы", &writePlots);
+    if (ImGui::Checkbox("Писать графики в файлы", &writePlots))
       args_.noPlot = !writePlots;
+    if (ImGui::Checkbox("Сохранять отчёт (.docx/.odt)", &batchReport_) &&
+        batchReport_ && args_.noPlot) {
+      args_.noPlot = false;
+      addLog("Для отчёта включена запись графиков", false);
+    }
+    if (batchReport_) {
+      int rf = batchReportOdt_ ? 1 : 0;
+      const char* rfs[] = {".docx", ".odt"};
+      if (ImGui::Combo("Формат отчёта", &rf, rfs, IM_ARRAYSIZE(rfs)))
+        batchReportOdt_ = rf == 1;
+      ImGui::TextDisabled("Отчёт: %s в каталоге результатов",
+                          batchReportFileName().c_str());
+      if (args_.noPlot)
+        ImGui::TextDisabled("Без записи графиков отчёт будет без рисунков");
+    }
     if (batchLoaded_) {
       ImGui::Text("Высот: %d; каналов: %d; δ_l: %d", batchInput_.nAlt,
                   batchInput_.nch, batchInput_.ndep);
@@ -441,10 +531,7 @@ void App::drawParameters() {
     args_.type = types[ti];
     if (!csolve::isMixedType(args_.type)) args_.sphereFracSet = false;
   }
-  ImGui::SetNextItemWidth(-60.0f);
-  ImGui::InputText("Каталог таблиц", &args_.tables);
-  ImGui::SameLine();
-  if (ImGui::Button("…##tables")) {
+  if (pathField("Каталог таблиц", &args_.tables, "tables")) {
     pending_ = PendingDialog::TablesDir;
     dialog_.open(FileDialog::Mode::SelectDirectory, "Каталог таблиц", {},
                  args_.tables);
@@ -537,10 +624,7 @@ void App::drawParameters() {
   }
 
   ImGui::SeparatorText("Выход");
-  ImGui::SetNextItemWidth(-60.0f);
-  ImGui::InputText("Каталог результатов", &args_.outDir);
-  ImGui::SameLine();
-  if (ImGui::Button("…##outdir")) {
+  if (pathField("Каталог результатов", &args_.outDir, "outdir")) {
     pending_ = PendingDialog::OutDir;
     dialog_.open(FileDialog::Mode::SelectDirectory, "Каталог результатов", {},
                  args_.outDir);
@@ -712,6 +796,16 @@ void App::drawResults() {
         ImGui::Separator();
         if (ImGui::CollapsingHeader("Сводные профили"))
           drawBatchSummary(*batchResult_);
+        ImGui::Separator();
+        ImGui::BeginDisabled(!batchResult_->report.has_value());
+        if (ImGui::Button("Сохранить отчёт (.docx/.odt)…")) {
+          pending_ = PendingDialog::ExportBatchReport;
+          dialog_.open(FileDialog::Mode::SaveFile, "Экспорт отчёта batch",
+                       {".docx", ".odt"}, batchReportFileName());
+        }
+        ImGui::EndDisabled();
+        ImGui::SameLine();
+        ImGui::TextDisabled("Отчёт по последнему batch-расчёту");
       } else {
         ImGui::TextDisabled("Нет результата batch");
       }
@@ -1088,6 +1182,12 @@ void App::startBatch() {
            true);
     a.plotFormat = "svg";
   }
+  if (batchReport_ && a.plotFormat != "svg") {
+    // Report figures are embedded into .docx/.odt, which requires SVG.
+    addLog("[warning] отчёт batch использует SVG; формат графиков переключён",
+           true);
+    a.plotFormat = "svg";
+  }
   a.report.clear();
 
   args_ = a;
@@ -1244,8 +1344,8 @@ void App::exportPlotsResult(const std::string& path) {
     csolve::Console con(out, err, false);
     csolve::Args a = args_;
     a.noPlot = false;
+    a.outDir.clear();
     a.out = path;
-    a.out.clear();
     a.plotFormat = "svg";
     a.plotting =
         csolve::internalPlottingAvailable() ? "internal" : "gnuplot";
@@ -1254,8 +1354,12 @@ void App::exportPlotsResult(const std::string& path) {
              true);
     a.report.clear();
     csolve::exportPlots(*result_, a, con);
+    std::error_code ec;
+    if (!fs::exists(pathFromUtf8(path), ec))
+      addLog("Графики не сохранены: " + path, true);
+    else
+      status_ = "Графики сохранены";
     addLog(out.str());
-    status_ = "Графики сохранены";
   } catch (const std::exception& e) {
     setError(e.what());
   }
@@ -1300,6 +1404,40 @@ void App::exportReportResult(const std::string& path) {
   }
 }
 
+std::string App::batchReportFileName() const {
+  return batchReportOdt_ ? "batch_report.odt" : "batch_report.docx";
+}
+
+void App::exportBatchReportResult(const std::string& path) {
+  if (!batchResult_ || !batchResult_->report.has_value()) {
+    addLog("Нет данных batch для отчёта", true);
+    return;
+  }
+  try {
+    csolve::ReportDoc doc = *batchResult_->report;
+    // The worker captures the log; fall back to the GUI log for runs started
+    // before capture was enabled.
+    if (doc.text.empty() && doc.warnings.empty()) {
+      for (const LogLine& line : log_) {
+        std::string& dst = line.warning ? doc.warnings : doc.text;
+        dst += line.text;
+        dst += '\n';
+      }
+    }
+    std::ostringstream out, err;
+    csolve::Console con(out, err, false);
+    // The path already carries the output directory chosen by the user, so no
+    // extra base directory is applied here.
+    csolve::writeReportDoc("", path, doc, con);
+    addLog(out.str());
+    if (!err.str().empty()) addLog(err.str(), true);
+    status_ = "Отчёт batch сохранён";
+    addLog("Отчёт batch: " + path);
+  } catch (const std::exception& e) {
+    setError(e.what());
+  }
+}
+
 void App::handleDialogResult() {
   if (pending_ != PendingDialog::None && !dialog_.isOpen())
     pending_ = PendingDialog::None;
@@ -1332,6 +1470,9 @@ void App::handleDialogResult() {
       break;
     case PendingDialog::ExportReport:
       exportReportResult(path);
+      break;
+    case PendingDialog::ExportBatchReport:
+      exportBatchReportResult(path);
       break;
     case PendingDialog::None:
       break;

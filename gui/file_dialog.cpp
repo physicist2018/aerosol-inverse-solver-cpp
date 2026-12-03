@@ -163,7 +163,14 @@ bool FileDialog::draw() {
 
     char pathBuf[4096];
     std::snprintf(pathBuf, sizeof(pathBuf), "%s", pathToUtf8(dir_).c_str());
-    ImGui::SetNextItemWidth(-120.0f);
+    // Reserve exactly what the label and the two buttons need; a fixed margin
+    // clips the last button with wider default fonts on Windows.
+    const ImGuiStyle& style = ImGui::GetStyle();
+    const float buttonsW =
+        ImGui::CalcTextSize("Вверх").x + ImGui::CalcTextSize("Обновить").x +
+        style.FramePadding.x * 4.0f + style.ItemSpacing.x * 2.0f;
+    ImGui::SetNextItemWidth(
+        -(buttonsW + style.ItemInnerSpacing.x + ImGui::CalcTextSize("Каталог").x));
     if (ImGui::InputText("Каталог", pathBuf, sizeof(pathBuf),
                          ImGuiInputTextFlags_EnterReturnsTrue)) {
       navigate(pathFromUtf8(pathBuf));
