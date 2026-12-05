@@ -344,6 +344,53 @@ TEST(NnlsBackendRecovery) {
                 1e-6 * vTrue[static_cast<std::size_t>(k)]);
 }
 
+TEST(LstsqQrMatchesSvd) {
+  const int m = 8, n = 4;
+  Mat a = Mat::Zero(m, n);
+  for (int i = 0; i < m; ++i)
+    for (int j = 0; j < n; ++j)
+      a(i, j) = std::sin(0.7 * i + 1.3 * j) + 0.1 * (i + 1);
+  Vec b = Vec::Zero(m);
+  for (int i = 0; i < m; ++i) b(i) = std::cos(0.5 * i) + 1.0;
+  const Vec xsvd = lstsq(a, b);
+  const Vec xqr = lstsqQR(a, b);
+  double scale = 0.0;
+  for (int j = 0; j < n; ++j) scale = std::max(scale, std::abs(xsvd(j)));
+  for (int j = 0; j < n; ++j)
+    CHECK_CLOSE("qr vs svd", xqr(j), xsvd(j), 1e-10 * scale);
+}
+
+TEST(BackendQrRankDeficientFallback) {
+  Mat a = Mat::Zero(2, 4);
+  a << 1, 2, 3, 4, 2, 4, 6, 8;  // rank 1
+  Vec b(2);
+  b << 1, 2;
+  const Vec xs = lstsq(a, b);
+  const Vec xq = lstsqBackend(a, b, SolveBackend::ColPivQR);
+  for (int j = 0; j < 4; ++j)
+    CHECK_CLOSE("qr rank-def fallback", xq(j), xs(j), 1e-12);
+}
+
+TEST(NnlsQrRecovery) {
+  const int nu = 4;
+  const std::vector<double> vTrue = {1, 2, 0.5, 1.5};
+  Mat a = Mat::Zero(nu, nu);
+  for (int j = 0; j < nu; ++j)
+    for (int k = 0; k < nu; ++k)
+      a(j, k) = std::exp(-static_cast<double>(std::abs(j - k))) +
+                0.1 * static_cast<double>(k + 1);
+  Vec g = Vec::Zero(nu);
+  for (int j = 0; j < nu; ++j)
+    for (int k = 0; k < nu; ++k)
+      g(j) += a(j, k) * vTrue[static_cast<std::size_t>(k)];
+  Vec weights = Vec::Ones(nu);
+  const Vec c =
+      solveGamma(a, 1e-12, weights, g, true, 2, SolveBackend::ColPivQR);
+  for (int k = 0; k < nu; ++k)
+    CHECK_CLOSE("qr nnls recovery", c(k), vTrue[static_cast<std::size_t>(k)],
+                1e-6 * vTrue[static_cast<std::size_t>(k)]);
+}
+
 TEST(KernelIdentities) {
   for (double r : {0.05, 0.1, 0.37, 1.0, 2.5})
     CHECK(kernelWeight(kKernelVolume, r) == qDvol(r));

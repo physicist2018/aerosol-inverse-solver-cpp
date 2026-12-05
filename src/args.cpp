@@ -44,9 +44,9 @@ Method:
   --n-basis N                  basis functions per window (spline, default 7)
   --v-bins N                   monotone bins per window, 0 = auto
   --reg-order N                smoothness penalty order 0..2 (default 2)
-  --solver svd|chol            linear solver for window systems (default svd);
-                               chol = normal equations + Cholesky with SVD
-                               fallback on ill-conditioned windows
+  --solver svd|chol|qr        linear solver for window systems (default svd);
+                               chol = normal equations + Cholesky, qr = column-
+                               pivoting QR; both fall back to SVD when needed
   --kernel-order N             solve for dN/dS/dV/d(r^4N) per dln r (1..4)
   --r0-min/--r0-max V          window start scan (um)
   --nr0 N
@@ -323,8 +323,10 @@ Args parseArgs(const std::vector<std::string>& argv) {
         a.solver = SolveBackend::Svd;
       else if (v == "chol" || v == "cholesky")
         a.solver = SolveBackend::Cholesky;
+      else if (v == "qr" || v == "colpiv" || v == "colpivqr")
+        a.solver = SolveBackend::ColPivQR;
       else
-        bad("option --solver must be svd or chol");
+        bad("option --solver must be svd, chol or qr");
     } else if (name == "kernel-order") {
       onceSingle();
       a.kernelOrder = parseInt(takeValue(), name);

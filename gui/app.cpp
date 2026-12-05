@@ -608,12 +608,12 @@ void App::drawParameters() {
   }
   ImGui::InputInt("Порядок регуляризации", &args_.regOrder);
   ImGui::InputInt("Порядок ядра", &args_.kernelOrder);
-  int sv = args_.solver == csolve::SolveBackend::Cholesky ? 1 : 0;
-  const char* solvers[] = {"svd", "chol"};
+  int sv = static_cast<int>(args_.solver);
+  const char* solvers[] = {"svd", "chol", "qr"};
   if (ImGui::Combo("Решатель МНК", &sv, solvers, IM_ARRAYSIZE(solvers)))
-    args_.solver = sv == 1 ? csolve::SolveBackend::Cholesky
-                           : csolve::SolveBackend::Svd;
-  ImGui::TextDisabled("chol: нормальные уравнения + Холецкий, откат на SVD");
+    args_.solver = static_cast<csolve::SolveBackend>(sv);
+  ImGui::TextDisabled(
+      "chol: нормальные уравнения + Холецкий; qr: ColPiv QR; оба — откат на SVD");
 
   ImGui::SeparatorText("Окна и γ");
   ImGui::InputDouble("r0 min, µm", &args_.r0Min, 0.0, 0.0, "%.6g");

@@ -29,6 +29,20 @@ bool pivotsAcceptable(const Vec& diag, double floorRel) {
   return dmax > 0.0 && dmin >= floorRel * dmax;
 }
 
+// Column-pivoting Householder QR least squares. Falls back to SVD when rank
+// deficient or non-finite, to keep the minimum-norm solution of the SVD path.
+Vec lstsqQrImpl(const Mat& a, const Vec& b) {
+  const int m = static_cast<int>(a.rows());
+  const int n = static_cast<int>(a.cols());
+  Vec x = Vec::Zero(n);
+  if (m <= 0 || n <= 0) return x;
+  Eigen::ColPivHouseholderQR<Mat> qr(a);
+  if (qr.rank() < n) return lstsq(a, b);
+  x = qr.solve(b);
+  if (!x.allFinite()) return lstsq(a, b);
+  return x;
+}
+
 }  // namespace
 
 NormCond svdNormCond(const Mat& a) {
@@ -102,7 +116,8 @@ std::vector<double> bandCholSolve(std::vector<double> band, int n, int kb,
   return x;
 }
 
-Vec nnls(const Mat& a, const Vec& b) {
+template <typename SolveFn>
+Vec nnlsImpl(const Mat& a, const Vec& b, SolveFn solve) {
   const int m = static_cast<int>(a.rows());
   const int n = static_cast<int>(a.cols());
   Vec x = Vec::Zero(n);
@@ -144,7 +159,7 @@ Vec nnls(const Mat& a, const Vec& b) {
       for (int i = 0; i < m; ++i)
         for (int k = 0; k < np; ++k)
           sub(i, k) = a(i, cols[static_cast<std::size_t>(k)]);
-      const Vec z = lstsq(sub, b);
+      const Vec z = solve(sub, b);
 
       bool allpos = true;
       double alpha = 1.0;
@@ -175,6 +190,18 @@ Vec nnls(const Mat& a, const Vec& b) {
     }
   }
   return x;
+}
+
+Vec lstsqQR(const Mat& a, const Vec& b) { return lstsqQrImpl(a, b); }
+
+Vec nnls(const Mat& a, const Vec& b) {
+  return nnlsImpl(a, b,
+                  [](const Mat& A, const Vec& B) { return lstsq(A, B); });
+}
+
+Vec nnlsQr(const Mat& a, const Vec& b) {
+  return nnlsImpl(a, b,
+                  [](const Mat& A, const Vec& B) { return lstsqQrImpl(A, B); });
 }
 
 void formNormalEq(const Mat& a, const Vec& b, Mat& M, Vec& rhs) {
@@ -329,6 +356,7 @@ Vec nnlsNormalEq(const Mat& a, const Vec& b, const Mat& M, const Vec& rhs) {
 
 Vec lstsqBackend(const Mat& a, const Vec& b, SolveBackend backend) {
   if (backend == SolveBackend::Svd) return lstsq(a, b);
+  if (backend == SolveBackend::ColPivQR) return lstsqQR(a, b);
   Mat M;
   Vec rhs;
   formNormalEq(a, b, M, rhs);
@@ -339,6 +367,13 @@ Vec lstsqBackend(const Mat& a, const Vec& b, SolveBackend backend) {
 
 Vec nnlsBackend(const Mat& a, const Vec& b, SolveBackend backend) {
   if (backend == SolveBackend::Svd) return nnls(a, b);
+  if (backend == SolveBackend::ColPivQR) {
+    // Rank-deficient systems go straight to SVD so the minimum-norm behaviour
+    // matches the SVD backend instead of a pivoted but non-minimum solution.
+    Eigen::ColPivHouseholderQR<Mat> qr(a);
+    if (qr.rank() < static_cast<int>(a.cols())) return nnls(a, b);
+    return nnlsQr(a, b);
+  }
   Mat M;
   Vec rhs;
   formNormalEq(a, b, M, rhs);

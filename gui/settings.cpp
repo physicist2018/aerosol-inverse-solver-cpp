@@ -393,7 +393,7 @@ bool loadSettings(GuiSettings& s, std::string* error) {
   a.vBins = getI("v_bins", a.vBins);
   a.regOrder = getI("reg_order", a.regOrder);
   a.solver = static_cast<csolve::SolveBackend>(
-      std::clamp(getI("solver", static_cast<int>(a.solver)), 0, 1));
+      std::clamp(getI("solver", static_cast<int>(a.solver)), 0, 2));
 
   a.r0Min = getD("r0_min", a.r0Min);
   a.r0Max = getD("r0_max", a.r0Max);

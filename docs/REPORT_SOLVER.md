@@ -34,10 +34,15 @@
 
 ## 3. Принятое решение
 
-- Новая опция `--solver svd|chol` (по умолчанию `svd`).
-- `chol` доступен для **обоих методов** — `monotone` и `spline`. Вырожденные и
-  плохо обусловленные окна (в т.ч. `γ = 0`) автоматически уходят в SVD.
-- Признак приемлемости `M`: отношение минимального и максимального пивотов
+- Новая опция `--solver svd|chol|qr` (по умолчанию `svd`), доступна для обоих
+  методов (`monotone` и `spline`).
+- `chol`: нормальные уравнения `M = augᵀaug`, `b = augᵀb` (кэш `G`, `b0`,
+  `DtD`), решаемые LLT → LDLT. Вырожденные и плохо обусловленные окна
+  (в т.ч. `γ = 0`) автоматически уходят в SVD.
+- `qr`: метод наименьших квадратов **без нормальных уравнений** —
+  `Eigen::ColPivHouseholderQR` по `aug` (и по активным подмножествам в NNLS);
+  при вырожденном ранге — SVD-откат (min-norm).
+- Признак приемлемости `M` (для `chol`): отношение минимального и максимального пивотов
   фактора `L` не ниже `kPivotFloor = 1e-5` (соответствует `cond(aug) ≲ 1e5`).
   Иначе — откат на SVD. Для LDLT порог масштабируется как `kPivotFloor²`
   (пивоты `D` — это `λ`, а не `√λ`).
@@ -46,13 +51,15 @@
 
 ### 4.1. API (`src/linalg.{hpp,cpp}`)
 
-- `enum class SolveBackend { Svd, Cholesky }`.
+- `enum class SolveBackend { Svd, Cholesky, ColPivQR }`.
 - `formNormalEq` / `formNormalEqWeighted` — `M = aᵀa`, `b = aᵀb`
   (с весами `w`: `M = aᵀdiag(w²)a`).
 - `solveSPD` — LLT → LDLT с проверкой пивотов и конечности решения.
 - `nnlsNormalEq` — Lawson–Hanson на готовых `(M, b)`; на сингулярных активных
   подмножествах откат на `lstsq` по подматрице `a`.
-- `lstsqBackend` / `nnlsBackend` — обёртки с откатом.
+- `lstsqQR` / `nnlsQr` — МНК и NNLS на `Eigen::ColPivHouseholderQR` (без
+  нормальных уравнений), с SVD-откатом при вырожденном ранге.
+- `lstsqBackend` / `nnlsBackend` — обёртки с откатом на SVD.
 
 ### 4.2. Кэширование на окно (`src/inverse.cpp`)
 
@@ -72,7 +79,7 @@ CV-оценки (`cvBruteforce`/`cvClosed`) намеренно считаютс�
 
 ### 4.3. Прокидывание флага
 
-- CLI: `--solver svd|chol` (`src/args.*`), проброс в `computeRun`/`runBatch`.
+- CLI: `--solver svd|chol|qr` (`src/args.*`), проброс в `computeRun`/`runBatch`.
 - GUI: комбо «Решатель МНК» (доступно для обоих методов), сохранение/загрузка
   в `gui/settings.cpp`.
 
@@ -89,6 +96,10 @@ CV-оценки (`cvBruteforce`/`cvClosed`) намеренно считаютс�
 | `spline`, `γ = fixed` | `C` — до ~1e-12; `n_avg`/`moments` — до ~1e-14 |
 | `spline`, `γ = cv` | `γ` идентичен; агрегаты — до ~1e-14 |
 | `spline`, `γ = err` | агрегаты — до ~1e-14 |
+| `monotone`, `qr` (`fixed`) | `n_avg`/моменты — до ~1e-15; `C` идентичны |
+| `monotone`, `qr` (`cv`) | `γ` идентичен; `n_avg` — до ~5e-12 |
+| `monotone`, `qr`, `γ = 0` | идентично SVD (min-norm fallback) |
+| `spline`, `qr` | агрегаты — до ~1e-13; `C` — до ~1e-14 |
 
 Диагностика применения Холецкого (демо, `jobs = 1`): `monotone` при `γ = 0.1`
 — 2072/2072 окон через Холецкий; `spline` при `γ = 0.1` — также 2072/2072.
@@ -96,9 +107,10 @@ CV-оценки (`cvBruteforce`/`cvClosed`) намеренно считаютс�
 `A condition` в демо: monotone до `1.9e5`, spline до `5.3e7` (без учёта `γD`);
 худшие по обусловленности окна уходят в SVD-откат.
 
-Тесты (`./build/csolve_tests`): 64/64, включая новые проверки SPD-решения,
-эквивалентности `svd`/`chol`, отката на вырожденной матрице, NNLS на нормальных
-уравнениях и сквозные тесты `spline svd == chol` и `monotone svd == chol`.
+Тесты (`./build/csolve_tests`): 67/67, включая новые проверки SPD-решения,
+эквивалентности `svd`/`chol`/`qr`, отката на вырожденной матрице, NNLS на
+нормальных уравнениях и QR-МНК, и сквозные тесты для `spline`/`monotone` с
+`chol` и `qr`.
 
 ## 6. Ограничения
 

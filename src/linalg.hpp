@@ -15,7 +15,10 @@ namespace csolve {
 //   Cholesky - normal equations a^T a x = a^T b solved with Cholesky, with a
 //              deterministic SVD fallback whenever the normal matrix is not
 //              numerically positive definite (e.g. rank-deficient windows).
-enum class SolveBackend { Svd, Cholesky };
+//   ColPivQR - column-pivoting Householder QR on the (augmented) system,
+//              without forming normal equations; SVD fallback when rank
+//              deficient.
+enum class SolveBackend { Svd, Cholesky, ColPivQR };
 
 struct NormCond {
   double norm = 0.0;
@@ -64,6 +67,11 @@ inline Eigen::VectorXd lstsq(const Eigen::MatrixXd& a,
   return detail::lstsqImpl(a, b);
 }
 
+// Least squares via column-pivoting Householder QR, without normal equations.
+// Falls back to SVD when the matrix is rank deficient or the result is not
+// finite, preserving the minimum-norm solution of the SVD path.
+Vec lstsqQR(const Mat& a, const Vec& b);
+
 // Normal equations M = a^T a (nu x nu) and rhs = a^T b for the least-squares
 // system a x ~ b, where a is the (possibly weighted) augmented matrix.
 void formNormalEq(const Mat& a, const Vec& b, Mat& M, Vec& rhs);
@@ -94,5 +102,9 @@ std::vector<double> bandCholSolve(std::vector<double> band, int n, int kb,
 
 // Non-negative least squares (Lawson-Hanson): min ||a x - b||, x >= 0.
 Vec nnls(const Mat& a, const Vec& b);
+
+// Non-negative least squares with QR solves on active subsets and an SVD
+// fallback for rank-deficient subsets.
+Vec nnlsQr(const Mat& a, const Vec& b);
 
 }  // namespace csolve

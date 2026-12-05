@@ -335,7 +335,7 @@ Solutions scanVariants(const Design& d, const std::vector<double>& g1,
     if (ne) formNormalEqWeighted(A, g1n, weights, G, b0);
 
     auto solveAt = [&](double gam) -> Vec {
-      if (!ne) return solveGamma(A, gam, weights, g1n, nonneg, d.regOrder);
+      if (!ne) return solveGamma(A, gam, weights, g1n, nonneg, d.regOrder, backend);
       Mat M = G;
       if (gam != 0.0) M += (gam * gam) * regDtD;
       if (!nonneg) {

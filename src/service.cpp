@@ -187,10 +187,13 @@ RunResult computeRun(const RunRequest& req, Console& c,
     c.printf("method: B-splines (degree %d)\n", a.degree);
   c.printf("smoothing of the mean: %s (rel-lam=%g)\n",
            a.noSmooth ? "disabled" : "enabled", a.smoothLam);
-  c.printf("linear solver: %s\n",
-           a.solver == SolveBackend::Cholesky
-               ? "normal equations + Cholesky (SVD fallback)"
-               : "SVD");
+  const char* solverName =
+      a.solver == SolveBackend::Cholesky
+          ? "normal equations + Cholesky (SVD fallback)"
+          : (a.solver == SolveBackend::ColPivQR
+                 ? "column-pivoting Householder QR (SVD fallback)"
+                 : "SVD");
+  c.printf("linear solver: %s\n", solverName);
 
   if (a.depolRatioCons && in.depWl.empty() && a.depolRatioExplicit)
     throw std::runtime_error(
