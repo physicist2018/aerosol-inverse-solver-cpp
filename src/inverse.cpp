@@ -363,22 +363,24 @@ Solutions scanVariants(const Design& d, const std::vector<double>& g1,
         const double gk = gr * s0;
         double score = 0.0;
         if (gammaSel == GammaSelect::CV) {
-          // CV scores are computed with SVD even when the final solve uses
-          // Cholesky: the LOO score is flat near its minimum, so tiny
-          // numerical differences would flip the chosen gamma and change the
-          // ensemble. Scoring with SVD keeps gamma selection identical to the
-          // `svd` backend; the final solution below still uses `backend`.
+          // Scoring backend: QR when the user chose QR (stable, no normal
+          // equations), SVD for svd/chol. The LOO curve is flat near its
+          // minimum, so coupling chol to SVD keeps gamma selection identical to
+          // the baseline and avoids the cond^2 noise of normal equations. The
+          // final solution below always uses `backend`.
+          const SolveBackend scoreBackend =
+              (backend == SolveBackend::ColPivQR) ? SolveBackend::ColPivQR
+                                                  : SolveBackend::Svd;
           if (nonneg) {
-            score =
-                cvBruteforce(A, gk, weights, g1n, true, d.regOrder,
-                             SolveBackend::Svd);
+            score = cvBruteforce(A, gk, weights, g1n, true, d.regOrder,
+                                 scoreBackend);
           } else {
             bool ok = false;
-            const double sc = cvClosed(A, gk, weights, g1n, d.regOrder, ok,
-                                       SolveBackend::Svd);
+            const double sc =
+                cvClosed(A, gk, weights, g1n, d.regOrder, ok, scoreBackend);
             score = ok ? sc
                        : cvBruteforce(A, gk, weights, g1n, false, d.regOrder,
-                                      SolveBackend::Svd);
+                                      scoreBackend);
           }
         } else {
           const Vec cv = solveAt(gk);
