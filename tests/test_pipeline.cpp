@@ -317,6 +317,35 @@ TEST(SplineSolverEquivalence) {
   }
 }
 
+TEST(MonotoneSolverEquivalence) {
+  const fs::path dir = makeTempDir();
+  writeSyntheticTables(dir);
+  const fs::path json = writeInputJson(dir);
+  const std::vector<std::string> av = {
+      "--tables", dir.string(),     "--data",  json.string(),
+      "--method", "monotone",       "--v-bins", "6",
+      "--nr0",    "3",              "--nr1",   "3",
+      "--gamma-rel", "0.1",        "--no-plot"};
+  const Args asvd = parseArgs(av);
+  std::vector<std::string> ac = av;
+  ac.push_back("--solver");
+  ac.push_back("chol");
+  const Args achol = parseArgs(ac);
+
+  const CoreResult rs = runCore(asvd, dir.string(), json.string());
+  const CoreResult rc = runCore(achol, dir.string(), json.string());
+  CHECK(rs.prof.nAvg.size() == rc.prof.nAvg.size());
+
+  double scale = 0.0;
+  for (double v : rs.prof.nAvg)
+    if (isFinite(v)) scale = std::max(scale, std::abs(v));
+  for (std::size_t i = 0; i < rs.prof.nAvg.size(); ++i) {
+    if (isFinite(rs.prof.nAvg[i]) && isFinite(rc.prof.nAvg[i]))
+      CHECK_CLOSE("monotone svd/chol nAvg", rc.prof.nAvg[i], rs.prof.nAvg[i],
+                  1e-6 * scale);
+  }
+}
+
 TEST(BatchEndToEnd) {
   const fs::path dir = makeTempDir();
   writeSyntheticTables(dir);

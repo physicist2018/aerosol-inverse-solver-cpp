@@ -265,10 +265,6 @@ Solutions scanVariants(const Design& d, const std::vector<double>& g1,
                        const CancelToken* cancel, const FractionFn& progress,
                        int jobs, SolveBackend backend) {
   Solutions out;
-  // Cholesky normal equations are only allowed for the spline method, where
-  // the smoothness penalty keeps the normal matrix well posed. The monotone
-  // method always uses the rank-revealing SVD.
-  if (d.monotone) backend = SolveBackend::Svd;
   out.monotone = d.monotone;
   out.bins = d.bins;
   out.regOrder = d.regOrder;
@@ -367,15 +363,22 @@ Solutions scanVariants(const Design& d, const std::vector<double>& g1,
         const double gk = gr * s0;
         double score = 0.0;
         if (gammaSel == GammaSelect::CV) {
+          // CV scores are computed with SVD even when the final solve uses
+          // Cholesky: the LOO score is flat near its minimum, so tiny
+          // numerical differences would flip the chosen gamma and change the
+          // ensemble. Scoring with SVD keeps gamma selection identical to the
+          // `svd` backend; the final solution below still uses `backend`.
           if (nonneg) {
-            score = cvBruteforce(A, gk, weights, g1n, true, d.regOrder, backend);
+            score =
+                cvBruteforce(A, gk, weights, g1n, true, d.regOrder,
+                             SolveBackend::Svd);
           } else {
             bool ok = false;
-            const double sc =
-                cvClosed(A, gk, weights, g1n, d.regOrder, ok, backend);
+            const double sc = cvClosed(A, gk, weights, g1n, d.regOrder, ok,
+                                       SolveBackend::Svd);
             score = ok ? sc
                        : cvBruteforce(A, gk, weights, g1n, false, d.regOrder,
-                                      backend);
+                                      SolveBackend::Svd);
           }
         } else {
           const Vec cv = solveAt(gk);

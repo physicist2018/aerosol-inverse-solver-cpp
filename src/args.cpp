@@ -46,7 +46,7 @@ Method:
   --reg-order N                smoothness penalty order 0..2 (default 2)
   --solver svd|chol            linear solver for window systems (default svd);
                                chol = normal equations + Cholesky with SVD
-                               fallback (spline only; monotone always uses svd)
+                               fallback on ill-conditioned windows
   --kernel-order N             solve for dN/dS/dV/d(r^4N) per dln r (1..4)
   --r0-min/--r0-max V          window start scan (um)
   --nr0 N

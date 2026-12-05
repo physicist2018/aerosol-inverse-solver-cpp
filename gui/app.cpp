@@ -610,19 +610,10 @@ void App::drawParameters() {
   ImGui::InputInt("Порядок ядра", &args_.kernelOrder);
   int sv = args_.solver == csolve::SolveBackend::Cholesky ? 1 : 0;
   const char* solvers[] = {"svd", "chol"};
-  const bool splineSolver = args_.method == csolve::Method::Spline;
-  if (!splineSolver) {
-    args_.solver = csolve::SolveBackend::Svd;
-    sv = 0;
-    ImGui::BeginDisabled();
-  }
   if (ImGui::Combo("Решатель МНК", &sv, solvers, IM_ARRAYSIZE(solvers)))
     args_.solver = sv == 1 ? csolve::SolveBackend::Cholesky
                            : csolve::SolveBackend::Svd;
-  if (!splineSolver) ImGui::EndDisabled();
-  ImGui::TextDisabled(splineSolver
-                          ? "chol: нормальные уравнения + Холецкий, откат на SVD"
-                          : "monotone: только SVD");
+  ImGui::TextDisabled("chol: нормальные уравнения + Холецкий, откат на SVD");
 
   ImGui::SeparatorText("Окна и γ");
   ImGui::InputDouble("r0 min, µm", &args_.r0Min, 0.0, 0.0, "%.6g");

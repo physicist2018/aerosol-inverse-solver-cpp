@@ -187,12 +187,8 @@ RunResult computeRun(const RunRequest& req, Console& c,
     c.printf("method: B-splines (degree %d)\n", a.degree);
   c.printf("smoothing of the mean: %s (rel-lam=%g)\n",
            a.noSmooth ? "disabled" : "enabled", a.smoothLam);
-  const SolveBackend solver =
-      (a.method == Method::Monotone) ? SolveBackend::Svd : a.solver;
-  if (a.solver == SolveBackend::Cholesky && a.method == Method::Monotone)
-    c.printf("[note] --solver chol applies only to spline; monotone uses SVD\n");
   c.printf("linear solver: %s\n",
-           solver == SolveBackend::Cholesky
+           a.solver == SolveBackend::Cholesky
                ? "normal equations + Cholesky (SVD fallback)"
                : "SVD");
 
