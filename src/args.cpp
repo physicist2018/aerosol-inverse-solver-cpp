@@ -44,6 +44,9 @@ Method:
   --n-basis N                  basis functions per window (spline, default 7)
   --v-bins N                   monotone bins per window, 0 = auto
   --reg-order N                smoothness penalty order 0..2 (default 2)
+  --solver svd|chol            linear solver for window systems (default svd);
+                               chol = normal equations + Cholesky with SVD
+                               fallback (spline only; monotone always uses svd)
   --kernel-order N             solve for dN/dS/dV/d(r^4N) per dln r (1..4)
   --r0-min/--r0-max V          window start scan (um)
   --nr0 N
@@ -313,6 +316,15 @@ Args parseArgs(const std::vector<std::string>& argv) {
       a.regOrder = parseInt(takeValue(), name);
       if (a.regOrder < 0 || a.regOrder > 2)
         bad("option --reg-order must be between 0 and 2");
+    } else if (name == "solver") {
+      once();
+      const std::string v = takeValue();
+      if (v == "svd")
+        a.solver = SolveBackend::Svd;
+      else if (v == "chol" || v == "cholesky")
+        a.solver = SolveBackend::Cholesky;
+      else
+        bad("option --solver must be svd or chol");
     } else if (name == "kernel-order") {
       onceSingle();
       a.kernelOrder = parseInt(takeValue(), name);

@@ -7,6 +7,7 @@
 #include "common.hpp"
 #include "console.hpp"
 #include "design.hpp"
+#include "linalg.hpp"
 #include "progress.hpp"
 
 namespace csolve {
@@ -43,14 +44,16 @@ int nLrows(int nu, int order);
 void regRowInto(Vec& row, int k, int order, double gamma);
 
 // Solves [W A; gamma D] c = [W g; 0]. Non-negative constrained via NNLS when
-// nonneg is true, otherwise SVD least squares.
+// nonneg is true, otherwise SVD least squares. `backend` selects the linear
+// solver (SVD, or normal equations + Cholesky with an SVD fallback).
 Vec solveGamma(const Mat& a, double gamma, const Vec& weights, const Vec& g1n,
-               bool nonneg, int order);
+               bool nonneg, int order, SolveBackend backend = SolveBackend::Svd);
 
 // Same, with nExtra additional constraint rows (nExtra x nu, zero RHS).
 Vec solveGammaRows(const Mat& a, double gamma, const Vec& weights,
                    const Vec& g1n, bool nonneg,
-                   const std::vector<double>& extra, int nExtra, int order);
+                   const std::vector<double>& extra, int nExtra, int order,
+                   SolveBackend backend = SolveBackend::Svd);
 
 struct DepolCons;
 
@@ -59,6 +62,7 @@ Solutions scanVariants(const Design& d, const std::vector<double>& g1,
                        double gammaMax, int nGamma, bool nonneg, bool relative,
                        Console& con, const DepolCons* dc = nullptr,
                        const CancelToken* cancel = nullptr,
-                       const FractionFn& progress = {}, int jobs = 1);
+                       const FractionFn& progress = {}, int jobs = 1,
+                       SolveBackend backend = SolveBackend::Svd);
 
 }  // namespace csolve

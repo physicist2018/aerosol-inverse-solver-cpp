@@ -26,6 +26,7 @@ struct Args {
   int nBasis = 7;
   int vBins = 0;
   int regOrder = 2;
+  SolveBackend solver = SolveBackend::Svd;
 
   double r0Min = 0.05, r0Max = 0.3;
   int nr0 = 7;

@@ -187,6 +187,14 @@ RunResult computeRun(const RunRequest& req, Console& c,
     c.printf("method: B-splines (degree %d)\n", a.degree);
   c.printf("smoothing of the mean: %s (rel-lam=%g)\n",
            a.noSmooth ? "disabled" : "enabled", a.smoothLam);
+  const SolveBackend solver =
+      (a.method == Method::Monotone) ? SolveBackend::Svd : a.solver;
+  if (a.solver == SolveBackend::Cholesky && a.method == Method::Monotone)
+    c.printf("[note] --solver chol applies only to spline; monotone uses SVD\n");
+  c.printf("linear solver: %s\n",
+           solver == SolveBackend::Cholesky
+               ? "normal equations + Cholesky (SVD fallback)"
+               : "SVD");
 
   if (a.depolRatioCons && in.depWl.empty() && a.depolRatioExplicit)
     throw std::runtime_error(
@@ -299,7 +307,7 @@ RunResult computeRun(const RunRequest& req, Console& c,
       design, in.g1, a.gammaSelect, a.gammaRel, a.gammaMin, a.gammaMax,
       a.ngamma, a.nonneg, !a.absolute, c, dc ? &*dc : nullptr, cancel,
       [&](double f) { reportProgress(progress, Stage::Scan, 0.60 + 0.35 * f); },
-      jobs);
+      jobs, a.solver);
   r.tScan = nowSec() - tScan;
   c.phase("scan", tScan);
   throwIfCancelled(cancel);

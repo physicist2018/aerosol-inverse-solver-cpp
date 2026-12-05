@@ -277,7 +277,7 @@ ctest --test-dir build --output-on-failure
 ```
 src/common.*      константы, сетки, интерполяция
 src/spline.*      кубический сплайн not-a-knot
-src/linalg.*      SVD-МНК, NNLS, ленточный Холецкий
+src/linalg.*      SVD-МНК, NNLS, нормальные уравнения + LLT/LDLT, ленточный Холецкий
 src/basis.*       Гаусс–Лежандр, B-сплайны, геометрия окон/бинов
 src/tables.*      разбор data.txt, каталоги mre_*_mim_*, кэш
 src/embedded.*    встроенные таблицы, скомпилированные в бинарник

@@ -278,6 +278,72 @@ TEST(NnlsRecovery) {
                 1e-6 * vTrue[static_cast<std::size_t>(k)]);
 }
 
+TEST(SolveSpdTest) {
+  Mat a = Mat::Zero(3, 3);
+  a << 4, 1, 0, 1, 3, 1, 0, 1, 2;
+  Vec xt(3);
+  xt << 1, 2, 3;
+  const Vec b = a * xt;
+  Vec x;
+  CHECK(solveSPD(a, b, x));
+  for (int i = 0; i < 3; ++i)
+    CHECK_CLOSE("SPD solve", x(i), xt(i), 1e-12);
+
+  Mat sing = Mat::Zero(2, 2);
+  sing << 1, 1, 1, 1;
+  Vec bs(2);
+  bs << 1, 1;
+  Vec xs;
+  CHECK(!solveSPD(sing, bs, xs));
+}
+
+TEST(NormalEqMatchesLstsq) {
+  const int m = 8, n = 4;
+  Mat a = Mat::Zero(m, n);
+  for (int i = 0; i < m; ++i)
+    for (int j = 0; j < n; ++j)
+      a(i, j) = std::sin(0.7 * i + 1.3 * j) + 0.1 * (i + 1);
+  Vec b = Vec::Zero(m);
+  for (int i = 0; i < m; ++i) b(i) = std::cos(0.5 * i) + 1.0;
+  const Vec xsvd = lstsq(a, b);
+  const Vec xchol = lstsqBackend(a, b, SolveBackend::Cholesky);
+  double scale = 0.0;
+  for (int j = 0; j < n; ++j) scale = std::max(scale, std::abs(xsvd(j)));
+  for (int j = 0; j < n; ++j)
+    CHECK_CLOSE("normal eq vs svd", xchol(j), xsvd(j), 1e-8 * scale);
+}
+
+TEST(BackendRankDeficientFallback) {
+  Mat a = Mat::Zero(2, 4);
+  a << 1, 2, 3, 4, 2, 4, 6, 8;  // rank 1
+  Vec b(2);
+  b << 1, 2;
+  const Vec xs = lstsq(a, b);
+  const Vec xc = lstsqBackend(a, b, SolveBackend::Cholesky);
+  for (int j = 0; j < 4; ++j)
+    CHECK_CLOSE("rank-def fallback", xc(j), xs(j), 1e-12);
+}
+
+TEST(NnlsBackendRecovery) {
+  const int nu = 4;
+  const std::vector<double> vTrue = {1, 2, 0.5, 1.5};
+  Mat a = Mat::Zero(nu, nu);
+  for (int j = 0; j < nu; ++j)
+    for (int k = 0; k < nu; ++k)
+      a(j, k) = std::exp(-static_cast<double>(std::abs(j - k))) +
+                0.1 * static_cast<double>(k + 1);
+  Vec g = Vec::Zero(nu);
+  for (int j = 0; j < nu; ++j)
+    for (int k = 0; k < nu; ++k)
+      g(j) += a(j, k) * vTrue[static_cast<std::size_t>(k)];
+  Vec weights = Vec::Ones(nu);
+  const Vec c =
+      solveGamma(a, 1e-12, weights, g, true, 2, SolveBackend::Cholesky);
+  for (int k = 0; k < nu; ++k)
+    CHECK_CLOSE("chol nnls recovery", c(k), vTrue[static_cast<std::size_t>(k)],
+                1e-6 * vTrue[static_cast<std::size_t>(k)]);
+}
+
 TEST(KernelIdentities) {
   for (double r : {0.05, 0.1, 0.37, 1.0, 2.5})
     CHECK(kernelWeight(kKernelVolume, r) == qDvol(r));

@@ -216,6 +216,7 @@ bool saveSettings(const GuiSettings& s, std::string* error) {
   putI("n_basis", a.nBasis);
   putI("v_bins", a.vBins);
   putI("reg_order", a.regOrder);
+  putI("solver", static_cast<int>(a.solver));
 
   putD("r0_min", a.r0Min);
   putD("r0_max", a.r0Max);
@@ -391,6 +392,9 @@ bool loadSettings(GuiSettings& s, std::string* error) {
   a.nBasis = getI("n_basis", a.nBasis);
   a.vBins = getI("v_bins", a.vBins);
   a.regOrder = getI("reg_order", a.regOrder);
+  a.solver = static_cast<csolve::SolveBackend>(
+      std::clamp(getI("solver", static_cast<int>(a.solver)), 0, 1));
+  if (a.method == csolve::Method::Monotone) a.solver = csolve::SolveBackend::Svd;
 
   a.r0Min = getD("r0_min", a.r0Min);
   a.r0Max = getD("r0_max", a.r0Max);

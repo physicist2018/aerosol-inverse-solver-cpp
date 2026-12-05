@@ -86,6 +86,23 @@ void buildAug(const Mat& a, double gamma, const Vec& weights, const Vec& g1n,
   buildAug(a, gamma, weights, g1n, {}, 0, order, aug, rhs);
 }
 
+// Unit smoothness operator D (regOrder 0/1/2) with D^T D, so that the normal
+// matrix of [W A; gamma D] is G + gamma^2 * DtD.
+Mat regNormalMat(int nu, int order) {
+  const int nL = nLrows(nu, order);
+  Mat M = Mat::Zero(nu, nu);
+  Vec row = Vec::Zero(nu);
+  for (int k = 0; k < nL; ++k) {
+    regRowInto(row, k, order, 1.0);
+    for (int i = 0; i < nu; ++i) {
+      const double ri = row(i);
+      if (ri == 0.0) continue;
+      for (int j = 0; j < nu; ++j) M(i, j) += ri * row(j);
+    }
+  }
+  return M;
+}
+
 double residualErr(const Mat& a, const Vec& c, const Vec& g1n) {
   const int nch = static_cast<int>(a.rows());
   double sum = 0.0;
@@ -95,7 +112,8 @@ double residualErr(const Mat& a, const Vec& c, const Vec& g1n) {
 }
 
 double cvBruteforce(const Mat& a, double gamma, const Vec& weights,
-                    const Vec& g1n, bool nonneg, int order) {
+                    const Vec& g1n, bool nonneg, int order,
+                    SolveBackend backend) {
   const int nch = static_cast<int>(a.rows());
   const int nu = static_cast<int>(a.cols());
   const int nL = nLrows(nu, order);
@@ -127,7 +145,8 @@ double cvBruteforce(const Mat& a, double gamma, const Vec& weights,
           break;
       }
     }
-    const Vec c = nonneg ? nnls(aug, rhs) : lstsq(aug, rhs);
+    const Vec c =
+        nonneg ? nnlsBackend(aug, rhs, backend) : lstsqBackend(aug, rhs, backend);
     const double pred = a.row(skip).dot(c);
     total += std::abs(pred - g1n(skip)) / g1n(skip);
   }
@@ -135,7 +154,7 @@ double cvBruteforce(const Mat& a, double gamma, const Vec& weights,
 }
 
 double cvClosed(const Mat& a, double gamma, const Vec& weights, const Vec& g1n,
-                int order, bool& ok) {
+                int order, bool& ok, SolveBackend backend) {
   const int nch = static_cast<int>(a.rows());
   const int nu = static_cast<int>(a.cols());
   const int nL = nLrows(nu, order);
@@ -146,6 +165,36 @@ double cvClosed(const Mat& a, double gamma, const Vec& weights, const Vec& g1n,
   Mat aug;
   Vec rhs;
   buildAug(a, gamma, weights, g1n, order, aug, rhs);
+
+  // Fast path: leverage h_jj = a_j^T M^{-1} a_j from the normal equations.
+  if (backend == SolveBackend::Cholesky) {
+    Mat M;
+    Vec b;
+    formNormalEq(aug, rhs, M, b);
+    Vec c;
+    if (solveSPD(M, b, c)) {
+      double score = 0.0;
+      Vec y;
+      Vec aj = Vec::Zero(nu);
+      for (int j = 0; j < nch; ++j) {
+        for (int i = 0; i < nu; ++i) aj(i) = a(j, i);
+        if (!solveSPD(M, aj, y)) {
+          ok = false;
+          break;
+        }
+        const double lev = aj.dot(y);
+        const double denom = 1.0 - weights(j) * weights(j) * lev;
+        const double pred = a.row(j).dot(c);
+        if (!(denom > 0)) {
+          ok = false;
+          break;
+        }
+        score += std::abs((g1n(j) - pred) / denom) / g1n(j);
+      }
+      if (ok) return score;
+      ok = true;  // fall through to the SVD-based closed form
+    }
+  }
 
   Eigen::JacobiSVD<Mat> svd(aug, Eigen::ComputeFullV);
   const auto& sv = svd.singularValues();
@@ -190,20 +239,23 @@ void sortSolutions(std::vector<Solution>& sol) {
 }  // namespace
 
 Vec solveGamma(const Mat& a, double gamma, const Vec& weights, const Vec& g1n,
-               bool nonneg, int order) {
+               bool nonneg, int order, SolveBackend backend) {
   Mat aug;
   Vec rhs;
   buildAug(a, gamma, weights, g1n, order, aug, rhs);
-  return nonneg ? nnls(aug, rhs) : lstsq(aug, rhs);
+  return nonneg ? nnlsBackend(aug, rhs, backend)
+                : lstsqBackend(aug, rhs, backend);
 }
 
 Vec solveGammaRows(const Mat& a, double gamma, const Vec& weights,
                    const Vec& g1n, bool nonneg,
-                   const std::vector<double>& extra, int nExtra, int order) {
+                   const std::vector<double>& extra, int nExtra, int order,
+                   SolveBackend backend) {
   Mat aug;
   Vec rhs;
   buildAug(a, gamma, weights, g1n, extra, nExtra, order, aug, rhs);
-  return nonneg ? nnls(aug, rhs) : lstsq(aug, rhs);
+  return nonneg ? nnlsBackend(aug, rhs, backend)
+                : lstsqBackend(aug, rhs, backend);
 }
 
 Solutions scanVariants(const Design& d, const std::vector<double>& g1,
@@ -211,8 +263,12 @@ Solutions scanVariants(const Design& d, const std::vector<double>& g1,
                        double gammaMax, int nGamma, bool nonneg, bool relative,
                        Console& con, const DepolCons* dc,
                        const CancelToken* cancel, const FractionFn& progress,
-                       int jobs) {
+                       int jobs, SolveBackend backend) {
   Solutions out;
+  // Cholesky normal equations are only allowed for the spline method, where
+  // the smoothness penalty keeps the normal matrix well posed. The monotone
+  // method always uses the rank-revealing SVD.
+  if (d.monotone) backend = SolveBackend::Svd;
   out.monotone = d.monotone;
   out.bins = d.bins;
   out.regOrder = d.regOrder;
@@ -253,6 +309,10 @@ Solutions scanVariants(const Design& d, const std::vector<double>& g1,
       grel[static_cast<std::size_t>(k)] = std::pow(10.0, lin[static_cast<std::size_t>(k)]);
   }
 
+  // Unit smoothness operator D^T D; shared by every window (same nu/order).
+  Mat regDtD;
+  if (backend == SolveBackend::Cholesky) regDtD = regNormalMat(nu, d.regOrder);
+
   const int nm = d.nM, nw = d.nW;
   const int total = nm * nw;
   out.sol.assign(static_cast<std::size_t>(total), Solution{});
@@ -270,11 +330,36 @@ Solutions scanVariants(const Design& d, const std::vector<double>& g1,
         A(j, i) = blk[j * nu + i];
     const double s0 = d.s0[static_cast<std::size_t>(im * nw + iw)];
 
+    // Precompute the data-dependent part of the normal equations once per
+    // window: M(gamma) = G + gamma^2 * DtD, rhs = b0. This removes the SVD from
+    // the per-gamma sweep and makes the Cholesky inner solves cheap.
+    const bool ne = (backend == SolveBackend::Cholesky);
+    Mat G;
+    Vec b0;
+    if (ne) formNormalEqWeighted(A, g1n, weights, G, b0);
+
+    auto solveAt = [&](double gam) -> Vec {
+      if (!ne) return solveGamma(A, gam, weights, g1n, nonneg, d.regOrder);
+      Mat M = G;
+      if (gam != 0.0) M += (gam * gam) * regDtD;
+      if (!nonneg) {
+        Vec x;
+        if (solveSPD(M, b0, x)) return x;
+        return solveGamma(A, gam, weights, g1n, false, d.regOrder);
+      }
+      Mat aug;
+      Vec rhs;
+      buildAug(A, gam, weights, g1n, d.regOrder, aug, rhs);
+      Vec probe;
+      if (!solveSPD(M, b0, probe)) return nnls(aug, rhs);
+      return nnlsNormalEq(aug, rhs, M, b0);
+    };
+
     double gamma = 0.0;
     Vec cNorm = Vec::Zero(nu);
     if (gammaSel == GammaSelect::Fixed) {
       gamma = grel[0] * s0;
-      cNorm = solveGamma(A, gamma, weights, g1n, nonneg, d.regOrder);
+      cNorm = solveAt(gamma);
     } else {
       double best = std::numeric_limits<double>::infinity();
       for (double gr : grel) {
@@ -283,14 +368,17 @@ Solutions scanVariants(const Design& d, const std::vector<double>& g1,
         double score = 0.0;
         if (gammaSel == GammaSelect::CV) {
           if (nonneg) {
-            score = cvBruteforce(A, gk, weights, g1n, true, d.regOrder);
+            score = cvBruteforce(A, gk, weights, g1n, true, d.regOrder, backend);
           } else {
             bool ok = false;
-            const double sc = cvClosed(A, gk, weights, g1n, d.regOrder, ok);
-            score = ok ? sc : cvBruteforce(A, gk, weights, g1n, false, d.regOrder);
+            const double sc =
+                cvClosed(A, gk, weights, g1n, d.regOrder, ok, backend);
+            score = ok ? sc
+                       : cvBruteforce(A, gk, weights, g1n, false, d.regOrder,
+                                      backend);
           }
         } else {
-          const Vec cv = solveGamma(A, gk, weights, g1n, nonneg, d.regOrder);
+          const Vec cv = solveAt(gk);
           score = residualErr(A, cv, g1n);
         }
         if (score < best) {
@@ -298,7 +386,7 @@ Solutions scanVariants(const Design& d, const std::vector<double>& g1,
           gamma = gk;
         }
       }
-      cNorm = solveGamma(A, gamma, weights, g1n, nonneg, d.regOrder);
+      cNorm = solveAt(gamma);
     }
 
     Vec cAbs = cNorm * scale;
@@ -310,7 +398,7 @@ Solutions scanVariants(const Design& d, const std::vector<double>& g1,
       const int nExtra = static_cast<int>(rows.size()) / std::max(nu, 1);
       if (nExtra > 0) {
         const Vec c2 = solveGammaRows(A, gamma, weights, g1n, nonneg, rows,
-                                      nExtra, d.regOrder);
+                                      nExtra, d.regOrder, backend);
         cAbs = c2 * scale;
         if (nonneg)
           for (int i = 0; i < nu; ++i)

@@ -1209,7 +1209,7 @@ void runBatch(const Args& a, Console& c, BatchResult* out,
       per[static_cast<std::size_t>(h)] =
           scanVariants(design, g1, a.gammaSelect, a.gammaRel, a.gammaMin,
                        a.gammaMax, a.ngamma, a.nonneg, !a.absolute, c,
-                       cons ? &*cons : nullptr, cancel, {}, jobs);
+                       cons ? &*cons : nullptr, cancel, {}, jobs, a.solver);
       if (per[static_cast<std::size_t>(h)].n == 0)
         throw std::runtime_error("no valid [r0, r1] window");
       if (bd.proj && bd.mode == DepolMode::Rank) {
@@ -1268,7 +1268,7 @@ void runBatch(const Args& a, Console& c, BatchResult* out,
       Solutions sols =
           scanVariants(design, g1, a.gammaSelect, a.gammaRel, a.gammaMin,
                        a.gammaMax, a.ngamma, a.nonneg, !a.absolute, c,
-                       cons ? &*cons : nullptr, cancel, {}, jobs);
+                       cons ? &*cons : nullptr, cancel, {}, jobs, a.solver);
       if (sols.n == 0) throw std::runtime_error("no valid [r0, r1] window");
       if (bd.proj && bd.mode == DepolMode::Rank)
         rankByDepol(sols, *bd.proj, bd.targets(h), bd.w);

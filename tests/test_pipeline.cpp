@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Шмирко Константин Александрович <kshmirko@dvo.ru>
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -128,7 +129,8 @@ CoreResult runCore(const Args& a, const std::string& tables,
   CoreResult result;
   result.sols = scanVariants(design, mi.g1, a.gammaSelect, a.gammaRel,
                              a.gammaMin, a.gammaMax, a.ngamma, a.nonneg,
-                             !a.absolute, con);
+                             !a.absolute, con, nullptr, nullptr, {}, 1,
+                             a.solver);
   result.prof = profileFinalize(a, mi.channels, kts, result.sols, design.geom,
                                 a.r0Min, r1MaxEff, mi.g1, &ds, &src, nullptr,
                                 &mi.depWl, &mi.depVal, &con);
@@ -284,6 +286,35 @@ TEST(SplineEndToEnd) {
     if (isFinite(v)) ++finite;
   CHECK(finite > 3);
   CHECK(r.prof.moments.CovFrac > 0.9);
+}
+
+TEST(SplineSolverEquivalence) {
+  const fs::path dir = makeTempDir();
+  writeSyntheticTables(dir);
+  const fs::path json = writeInputJson(dir);
+  const std::vector<std::string> av = {
+      "--tables",    dir.string(), "--data",   json.string(),
+      "--method",    "spline",     "--n-basis", "6",
+      "--nr0",       "3",          "--nr1",     "3",
+      "--gamma-rel", "0.05",       "--no-plot"};
+  const Args asvd = parseArgs(av);
+  std::vector<std::string> ac = av;
+  ac.push_back("--solver");
+  ac.push_back("chol");
+  const Args achol = parseArgs(ac);
+
+  const CoreResult rs = runCore(asvd, dir.string(), json.string());
+  const CoreResult rc = runCore(achol, dir.string(), json.string());
+  CHECK(rs.prof.nAvg.size() == rc.prof.nAvg.size());
+
+  double scale = 0.0;
+  for (double v : rs.prof.nAvg)
+    if (isFinite(v)) scale = std::max(scale, std::abs(v));
+  for (std::size_t i = 0; i < rs.prof.nAvg.size(); ++i) {
+    if (isFinite(rs.prof.nAvg[i]) && isFinite(rc.prof.nAvg[i]))
+      CHECK_CLOSE("spline svd/chol nAvg", rc.prof.nAvg[i], rs.prof.nAvg[i],
+                  1e-6 * scale);
+  }
 }
 
 TEST(BatchEndToEnd) {
