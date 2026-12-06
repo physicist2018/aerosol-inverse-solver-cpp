@@ -147,7 +147,9 @@ if(CSOLVE_BUILD_TESTS)
     tests/test_main.cpp
     tests/test_numeric.cpp
     tests/test_pipeline.cpp
+    tests/test_ensemble.cpp
     tests/test_report.cpp
+    tests/test_report_text.cpp
     tests/test_plot_internal.cpp
     tests/test_service.cpp
     tests/test_settings.cpp

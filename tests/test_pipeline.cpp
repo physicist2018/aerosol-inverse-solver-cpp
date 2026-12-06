@@ -6,6 +6,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <limits>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -40,6 +41,49 @@ fs::path makeTempDir() {
                       std::to_string(counter++));
   fs::create_directories(p);
   return p;
+}
+
+// Extracts the flat numeric array of a JSON key ("null" -> NaN), so tests
+// can verify that the serialized result.json matches the computed profile.
+std::vector<double> jsonArray(const std::string& text, const std::string& key) {
+  std::vector<double> out;
+  const std::size_t k = text.find("\"" + key + "\"");
+  if (k == std::string::npos) return out;
+  const std::size_t lb = text.find('[', k);
+  const std::size_t rb =
+      lb == std::string::npos ? std::string::npos : text.find(']', lb);
+  if (lb == std::string::npos || rb == std::string::npos) return out;
+  const std::string body = text.substr(lb + 1, rb - lb - 1);
+  std::size_t pos = 0;
+  while (pos < body.size()) {
+    if (body.compare(pos, 4, "null") == 0) {
+      out.push_back(std::numeric_limits<double>::quiet_NaN());
+      pos += 4;
+      continue;
+    }
+    char* end = nullptr;
+    const double v = std::strtod(body.c_str() + pos, &end);
+    if (end == body.c_str() + pos) {
+      ++pos;
+      continue;
+    }
+    out.push_back(v);
+    pos = static_cast<std::size_t>(end - body.c_str());
+  }
+  return out;
+}
+
+void checkArrayClose(const char* what, const std::vector<double>& got,
+                     const std::vector<double>& want, double scale) {
+  CHECK(got.size() == want.size());
+  for (std::size_t i = 0; i < got.size() && i < want.size(); ++i) {
+    const double w = want[i] * scale;
+    if (std::isnan(w)) {
+      CHECK(std::isnan(got[i]));
+      continue;
+    }
+    CHECK_CLOSE(what, got[i], w, 1e-12);
+  }
 }
 
 // Synthetic mkbase table with Cext = x, Cback = x/2, S11 = x, S22 = 1.
@@ -222,6 +266,19 @@ TEST(EndToEndMonotone) {
   CHECK(text.find("\"model\"") != std::string::npos);
   CHECK(text.find("\"spectra\"") != std::string::npos);
   CHECK(text.find("\"depolarization\"") != std::string::npos);
+
+  // The serialized arrays must carry the computed profile values.
+  checkArrayClose("json r_um", jsonArray(text, "r_um"), r.prof.rGrid, 1.0);
+  checkArrayClose("json n_avg", jsonArray(text, "n_avg"), r.prof.nAvg,
+                  1.0 / kCm3PerM3);
+  checkArrayClose("json n_low", jsonArray(text, "n_low"), r.prof.nLow,
+                  1.0 / kCm3PerM3);
+  checkArrayClose("json n_high", jsonArray(text, "n_high"), r.prof.nHigh,
+                  1.0 / kCm3PerM3);
+  checkArrayClose("json v_cum", jsonArray(text, "v_cum_um3_per_cm3"),
+                  r.prof.vCum, 1.0 / kCm3PerM3);
+  checkArrayClose("json n_avg_raw", jsonArray(text, "n_avg_raw"),
+                  r.prof.nAvgRaw, 1.0 / kCm3PerM3);
 }
 
 TEST(CliJsonIntegration) {
