@@ -17,6 +17,7 @@ struct Case {
 
 std::vector<Case>& registry();
 extern int failures;
+extern int skipped;
 
 struct Reg {
   Reg(const char* name, std::function<void()> fn) {
@@ -29,6 +30,10 @@ void check(bool cond, const char* expr, const char* file, int line);
 void checkClose(const char* what, double got, double want, double tol,
                 const char* file, int line);
 
+// Marks the running test as skipped and reports why. Skipped tests are
+// counted separately and never reported as passed.
+void skip(const char* reason);
+
 }  // namespace test
 
 #define TEST(name)                                        \
@@ -39,3 +44,10 @@ void checkClose(const char* what, double got, double want, double tol,
 #define CHECK(cond) test::check((cond), #cond, __FILE__, __LINE__)
 #define CHECK_CLOSE(what, got, want, tol) \
   test::checkClose(what, got, want, tol, __FILE__, __LINE__)
+
+// Skips the running test with a reason (e.g. optional dependency missing).
+#define SKIP(reason)  \
+  do {                  \
+    test::skip(reason); \
+    return;             \
+  } while (0)

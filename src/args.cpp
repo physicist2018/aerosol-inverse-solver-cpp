@@ -172,6 +172,9 @@ std::vector<std::string> validateArgs(Args& a, bool tablesExplicit,
     a.best = rounded;
   }
   if (a.nBasis < 1) bad("option --n-basis must be >= 1");
+  if (a.nBasis > kMaxUnknowns)
+    bad("option --n-basis must be <= " + std::to_string(kMaxUnknowns) +
+        " (stack solve matrix limit)");
 
   static const std::set<std::string> types = {
       "sphere", "spheroid", "agglomerate", "agglomerate-cs",

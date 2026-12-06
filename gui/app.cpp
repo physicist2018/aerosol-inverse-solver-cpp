@@ -58,9 +58,28 @@ std::string readTextFile(const std::string& path) {
 }
 
 void writeTextFile(const std::string& path, const std::string& text) {
-  std::ofstream out(pathFromUtf8(path), std::ios::binary | std::ios::trunc);
+  // Write to a temporary file and rename, so a crash or disk-full cannot
+  // corrupt an existing document.
+  const fs::path finalPath = pathFromUtf8(path);
+  fs::path tmpPath = finalPath;
+  tmpPath += ".tmp";
+  std::ofstream out(tmpPath, std::ios::binary | std::ios::trunc);
   if (!out) throw std::runtime_error("failed to open file for writing: " + path);
   out << text;
+  out.close();
+  if (!out) {
+    std::error_code ec;
+    fs::remove(tmpPath, ec);
+    throw std::runtime_error("failed to write file: " + path);
+  }
+  std::error_code ec;
+  fs::rename(tmpPath, finalPath, ec);
+  if (ec) {
+    std::error_code ecRemove;
+    fs::remove(tmpPath, ecRemove);
+    throw std::runtime_error("failed to replace file: " + path + ": " +
+                             ec.message());
+  }
 }
 
 int typeIndex(const std::string& type) {
@@ -973,22 +992,26 @@ void App::drawJsonEditor() {
     ImGui::TableHeadersRow();
     for (int i = 0; i < static_cast<int>(input_.channels.size()); ++i) {
       csolve::Channel& ch = input_.channels[static_cast<std::size_t>(i)];
+      const std::string suffix = std::to_string(i);
       ImGui::TableNextRow();
       ImGui::TableNextColumn();
       int kind = ch.kind == csolve::ChKind::Beta ? 0 : 1;
       const char* kinds[] = {"β", "α"};
       ImGui::SetNextItemWidth(-FLT_MIN);
-      if (ImGui::Combo("##kind", &kind, kinds, IM_ARRAYSIZE(kinds)))
+      if (ImGui::Combo(("##kind" + suffix).c_str(), &kind, kinds,
+                       IM_ARRAYSIZE(kinds)))
         ch.kind = kind == 0 ? csolve::ChKind::Beta : csolve::ChKind::Alpha;
       ImGui::TableNextColumn();
       double wlNm = ch.wlUm * 1e3;
       ImGui::SetNextItemWidth(-FLT_MIN);
-      if (ImGui::InputDouble("##wl", &wlNm, 1.0, 10.0, "%.5g"))
+      if (ImGui::InputDouble(("##wl" + suffix).c_str(), &wlNm, 1.0, 10.0,
+                             "%.5g"))
         ch.wlUm = wlNm * 1e-3;
       ImGui::TableNextColumn();
       double coef = input_.g1[static_cast<std::size_t>(i)];
       ImGui::SetNextItemWidth(-FLT_MIN);
-      if (ImGui::InputDouble("##coef", &coef, 0.0, 0.0, "%.6g"))
+      if (ImGui::InputDouble(("##coef" + suffix).c_str(), &coef, 0.0, 0.0,
+                             "%.6g"))
         input_.g1[static_cast<std::size_t>(i)] = coef;
       ImGui::TableNextColumn();
       if (ImGui::Button(("×##rmch" + std::to_string(i)).c_str())) removeChannel = i;

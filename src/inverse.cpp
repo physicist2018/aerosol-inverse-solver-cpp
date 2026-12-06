@@ -294,6 +294,17 @@ Solutions scanVariants(const Design& d, const std::vector<double>& g1,
         d.nu, nch);
 
   const int nu = d.nu;
+  // Bounded solve matrices (Mat/Vec) live on the stack; reject oversized
+  // problems up front instead of overflowing the fixed storage in release
+  // builds. The augmented system has nch + nLrows + nExtra rows.
+  const int nExtraMax = dc != nullptr ? dc->maxExtraRows() : 0;
+  if (nch > kMaxChannels || nu > kMaxUnknowns ||
+      nch + nLrows(nu, d.regOrder) + nExtraMax > kMaxRows)
+    throw std::runtime_error(
+        "problem size exceeds the stack solve matrix limits (channels <= " +
+        std::to_string(kMaxChannels) + ", unknowns <= " +
+        std::to_string(kMaxUnknowns) + ", rows <= " +
+        std::to_string(kMaxRows) + ")");
   std::vector<double> grel;
   if (gammaSel == GammaSelect::Fixed) {
     grel.push_back(gammaRel);

@@ -459,12 +459,14 @@ std::optional<Spectra> buildSpectra(const Args& a, const Solutions& sols,
   return sp;
 }
 
+// Sphere fraction by volume. In the mixture model K_mix = sfrac*K_sphere +
+// (1-sfrac)*K_nonsphere both components share the same r-grid and the same
+// size distribution (see README, "Смесь sphere+..."), so spheres and
+// nonspheres of equal r carry equal volume and the volume fraction coincides
+// with the number (concentration) fraction.
 double volumeFraction(double p) {
   if (!isFinite(p)) return std::numeric_limits<double>::quiet_NaN();
-  const double num = p;
-  const double den = num + (1.0 - p);
-  if (!(den > 0)) return std::numeric_limits<double>::quiet_NaN();
-  return num / den;
+  return p;
 }
 
 namespace {

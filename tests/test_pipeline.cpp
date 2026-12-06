@@ -406,8 +406,7 @@ TEST(BatchEndToEnd) {
 
 TEST(StyledProfilesSvgIsSingleDocument) {
   if (!gnuplotAvailable()) {
-    std::printf("SKIP StyledProfilesSvgIsSingleDocument: gnuplot not found\n");
-    return;
+    SKIP("gnuplot not found");
   }
   const fs::path dir = makeTempDir();
   const fs::path out = dir / "styled.svg";
@@ -445,8 +444,7 @@ TEST(StyledProfilesSvgIsSingleDocument) {
 
 TEST(MixtureKernels) {
   if (embedded::tables().empty()) {
-    std::printf("SKIP MixtureKernels: no embedded data\n");
-    return;
+    SKIP("no embedded data");
   }
   Args a;
   a.type = "sphere+agglomerate";
@@ -472,8 +470,7 @@ TEST(MixtureKernels) {
 
 TEST(MixtureInterpolationAndCoverage) {
   if (embedded::tables().empty()) {
-    std::printf("SKIP MixtureInterpolationAndCoverage: no embedded data\n");
-    return;
+    SKIP("no embedded data");
   }
   std::vector<Channel> ch(1);
   ch[0].kind = ChKind::Beta;
@@ -528,8 +525,7 @@ TEST(MixtureInterpolationAndCoverage) {
 
 TEST(MixtureSphereBilinear) {
   if (embedded::tables().empty()) {
-    std::printf("SKIP MixtureSphereBilinear: no embedded data\n");
-    return;
+    SKIP("no embedded data");
   }
   std::vector<Channel> ch(1);
   ch[0].kind = ChKind::Beta;
@@ -577,8 +573,7 @@ TEST(MixtureSphereBilinear) {
 
 TEST(EndToEndEmbedded) {
   if (embedded::tables().empty()) {
-    std::printf("SKIP EndToEndEmbedded: no embedded data\n");
-    return;
+    SKIP("no embedded data");
   }
   const fs::path dir = makeTempDir();
   const fs::path json = writeInputJson(dir);

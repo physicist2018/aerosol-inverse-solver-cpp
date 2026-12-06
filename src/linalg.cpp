@@ -6,6 +6,7 @@
 #include <atomic>
 #include <cmath>
 #include <limits>
+#include <optional>
 #include <vector>
 
 namespace csolve {
@@ -92,8 +93,8 @@ NormCond svdNormCond(const Mat& a) {
   return out;
 }
 
-std::vector<double> bandCholSolve(std::vector<double> band, int n, int kb,
-                                  const std::vector<double>& b) {
+std::optional<std::vector<double>> bandCholSolve(
+    std::vector<double> band, int n, int kb, const std::vector<double>& b) {
   const int w = 2 * kb + 1;
   for (int i = 0; i < n; ++i) {
     const int j0 = (i - kb > 0) ? i - kb : 0;
@@ -105,7 +106,10 @@ std::vector<double> bandCholSolve(std::vector<double> band, int n, int kb,
         s -= band[static_cast<std::size_t>(i * w + (k - i + kb))] *
              band[static_cast<std::size_t>(j * w + (k - j + kb))];
       if (j == i) {
-        if (!(s > 0)) s = 1e-300;
+        // A non-positive pivot means the system is not positive definite;
+        // report failure instead of silently flooring the pivot, so the caller
+        // can fall back or propagate NaN.
+        if (!(s > 0)) return std::nullopt;
         band[static_cast<std::size_t>(i * w + kb)] = std::sqrt(s);
       } else {
         band[static_cast<std::size_t>(i * w + (j - i + kb))] =

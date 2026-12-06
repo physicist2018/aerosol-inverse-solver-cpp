@@ -6,6 +6,9 @@ cmake-build-*/
 *.exe
 csolve
 csolve_tests
+csolve_embed_gen
+csolve-gui
+*.docx
 .DS_Store
 csolve-gui.ini
 _go_ref/
