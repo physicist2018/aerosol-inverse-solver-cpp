@@ -28,6 +28,44 @@ std::vector<std::vector<double>> newMatrix(int rows, int cols) {
                           std::numeric_limits<double>::quiet_NaN()));
 }
 
+// Raw (unscaled) cross-section columns of one table at one wavelength, evaluated
+// on the fixed quadrature grid. Cached in `cache` (keyed by table + wavelength)
+// so the expensive (table, wavelength) interpolation is done once per batch
+// instead of once per altitude. Absent columns are NaN, matching spectrumColumn
+// callers that gate on has* flags.
+const SpectraColumnsCache::Raw& rawTableColumns(
+    const Table& tab, double wlUm, const std::vector<double>& rq,
+    Console* con, SpectraColumnsCache& cache) {
+  if (cache.nrq != rq.size()) {
+    cache.cols.clear();
+    cache.nrq = rq.size();
+  }
+  const long long wlKey = static_cast<long long>(wlUm * 1e7 + 0.5);
+  const std::tuple<const Table*, long long> key{&tab, wlKey};
+  if (const auto it = cache.cols.find(key); it != cache.cols.end())
+    return it->second;
+
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  const std::size_t n = rq.size();
+  const bool canExt = tab.hasCext && !tab.spCext.empty();
+  const bool canBack = tab.hasCback && !tab.spCback.empty();
+  const bool canS11 = tab.hasS11 && !tab.spS11.empty();
+  const bool canS22 = tab.hasS22 && !tab.spS22.empty();
+  SpectraColumnsCache::Raw raw;
+  raw.ext.assign(n, nan);
+  raw.back.assign(n, nan);
+  raw.s11.assign(n, nan);
+  raw.s22.assign(n, nan);
+  for (std::size_t k = 0; k < n; ++k) {
+    const double x = 2.0 * kPi * rq[k] / wlUm;
+    if (canExt) raw.ext[k] = spectrumColumn(tab, tab.spCext, x, wlUm, con);
+    if (canBack) raw.back[k] = spectrumColumn(tab, tab.spCback, x, wlUm, con);
+    if (canS11) raw.s11[k] = spectrumColumn(tab, tab.spS11, x, wlUm, con);
+    if (canS22) raw.s22[k] = spectrumColumn(tab, tab.spS22, x, wlUm, con);
+  }
+  return cache.cols.emplace(key, std::move(raw)).first->second;
+}
+
 bool sameWavelength(double a, double b) {
   return std::abs(a - b) <=
          1e-6 * std::max(1.0, std::max(std::abs(a), std::abs(b)));
@@ -286,9 +324,11 @@ std::optional<Spectra> buildSpectra(const Args& a, const Solutions& sols,
                                     const std::vector<double>& g1,
                                     const std::vector<double>& depWl,
                                     const std::vector<double>& depVal,
-                                    Console* con) {
+                                    Console* con, SpectraColumnsCache* cache) {
   if (!a.spectra || sols.n == 0 || rq.empty() || geom.empty())
     return std::nullopt;
+  SpectraColumnsCache localCache;
+  if (cache == nullptr) cache = &localCache;
   const auto wlOpt = spectrumWavelengths(a, ch, depWl, ds);
   if (!wlOpt) return std::nullopt;
   const std::vector<double>& wlNm = *wlOpt;
@@ -349,20 +389,16 @@ std::optional<Spectra> buildSpectra(const Args& a, const Solutions& sols,
       const bool canBack = tab.hasCback && !tab.spCback.empty();
       const bool canS = useDepol && tab.hasS11 && tab.hasS22 &&
                         !tab.spS11.empty() && !tab.spS22.empty();
+      const SpectraColumnsCache::Raw& raw =
+          rawTableColumns(tab, wlUm, rq, con, *cache);
       for (int k = 0; k < nrq; ++k) {
-        const double x = 2.0 * kPi * rq[static_cast<std::size_t>(k)] / wlUm;
-        if (canExt)
-          ext[static_cast<std::size_t>(ui)][static_cast<std::size_t>(k)] =
-              sc * spectrumColumn(tab, tab.spCext, x, wlUm, con);
-        if (canBack)
-          back[static_cast<std::size_t>(ui)][static_cast<std::size_t>(k)] =
-              sc * cbackScale *
-              spectrumColumn(tab, tab.spCback, x, wlUm, con);
+        const std::size_t kk = static_cast<std::size_t>(k);
+        const std::size_t uu = static_cast<std::size_t>(ui);
+        if (canExt) ext[uu][kk] = sc * raw.ext[kk];
+        if (canBack) back[uu][kk] = sc * cbackScale * raw.back[kk];
         if (canS) {
-          s11[static_cast<std::size_t>(ui)][static_cast<std::size_t>(k)] =
-              sc * spectrumColumn(tab, tab.spS11, x, wlUm, con);
-          s22[static_cast<std::size_t>(ui)][static_cast<std::size_t>(k)] =
-              sc * spectrumColumn(tab, tab.spS22, x, wlUm, con);
+          s11[uu][kk] = sc * raw.s11[kk];
+          s22[uu][kk] = sc * raw.s22[kk];
         }
       }
     }
@@ -445,12 +481,6 @@ double blend2(double ws, double vs, double wN, double vN) {
   return ws * vs + wN * vN;
 }
 
-double colVal(const Table* t, const Spline& sp, bool has, double x, double wlUm,
-              double sc, double cbs, Console* con) {
-  if (t == nullptr || !has || sp.empty())
-    return std::numeric_limits<double>::quiet_NaN();
-  return sc * cbs * spectrumColumn(*t, sp, x, wlUm, con);
-}
 
 struct Columns {
   std::vector<double> ext, back, s11, s22;
@@ -458,36 +488,37 @@ struct Columns {
 
 Columns spectrumColumns(const SpectModel& m, double cbackSph, double cbackNon,
                         double wlUm, double refWl,
-                        const std::vector<double>& rq, Console* sphCon,
+                        const std::vector<double>& rq,
+                        SpectraColumnsCache& cache, Console* sphCon,
                         Console* nonCon) {
   Columns c;
   const std::size_t n = rq.size();
-  c.ext.assign(n, std::numeric_limits<double>::quiet_NaN());
-  c.back.assign(n, std::numeric_limits<double>::quiet_NaN());
-  c.s11.assign(n, std::numeric_limits<double>::quiet_NaN());
-  c.s22.assign(n, std::numeric_limits<double>::quiet_NaN());
+  const double nan = std::numeric_limits<double>::quiet_NaN();
+  c.ext.assign(n, nan);
+  c.back.assign(n, nan);
+  c.s11.assign(n, nan);
+  c.s22.assign(n, nan);
   const double sc = kUm2ToM2 * std::pow(wlUm / refWl, 2.0);
   const double ws = m.sph ? m.sfrac : 0.0;
   const double wN = 1.0 - ws;
+  const SpectraColumnsCache::Raw* rawS =
+      m.sph ? &rawTableColumns(*m.sph, wlUm, rq, sphCon, cache) : nullptr;
+  const SpectraColumnsCache::Raw* rawN =
+      m.non ? &rawTableColumns(*m.non, wlUm, rq, nonCon, cache) : nullptr;
   for (std::size_t k = 0; k < n; ++k) {
-    const double x = 2.0 * kPi * rq[k] / wlUm;
-    double eS = std::numeric_limits<double>::quiet_NaN();
-    double bS = eS, a1S = eS, a2S = eS;
-    if (m.sph) {
-      eS = colVal(m.sph, m.sph->spCext, m.sph->hasCext, x, wlUm, sc, 1.0, sphCon);
-      bS = colVal(m.sph, m.sph->spCback, m.sph->hasCback, x, wlUm, sc, cbackSph,
-                  sphCon);
-      a1S = colVal(m.sph, m.sph->spS11, m.sph->hasS11, x, wlUm, sc, 1.0, sphCon);
-      a2S = colVal(m.sph, m.sph->spS22, m.sph->hasS22, x, wlUm, sc, 1.0, sphCon);
+    double eS = nan, bS = nan, a1S = nan, a2S = nan;
+    if (rawS != nullptr) {
+      eS = sc * rawS->ext[k];
+      bS = sc * cbackSph * rawS->back[k];
+      a1S = sc * rawS->s11[k];
+      a2S = sc * rawS->s22[k];
     }
-    double eN = std::numeric_limits<double>::quiet_NaN();
-    double bN = eN, a1N = eN, a2N = eN;
-    if (m.non) {
-      eN = colVal(m.non, m.non->spCext, m.non->hasCext, x, wlUm, sc, 1.0, nonCon);
-      bN = colVal(m.non, m.non->spCback, m.non->hasCback, x, wlUm, sc, cbackNon,
-                  nonCon);
-      a1N = colVal(m.non, m.non->spS11, m.non->hasS11, x, wlUm, sc, 1.0, nonCon);
-      a2N = colVal(m.non, m.non->spS22, m.non->hasS22, x, wlUm, sc, 1.0, nonCon);
+    double eN = nan, bN = nan, a1N = nan, a2N = nan;
+    if (rawN != nullptr) {
+      eN = sc * rawN->ext[k];
+      bN = sc * cbackNon * rawN->back[k];
+      a1N = sc * rawN->s11[k];
+      a2N = sc * rawN->s22[k];
     }
     c.ext[k] = blend2(ws, eS, wN, eN);
     c.back[k] = blend2(ws, bS, wN, bN);
@@ -519,8 +550,8 @@ struct WeightedModel {
 
 Columns meanColumns(const std::vector<WeightedModel>& models, double cbackSph,
                     double cbackNon, double wlUm, double refWl,
-                    const std::vector<double>& rq, Console* sphCon,
-                    Console* nonCon) {
+                    const std::vector<double>& rq, SpectraColumnsCache& cache,
+                    Console* sphCon, Console* nonCon) {
   const std::size_t n = rq.size();
   Columns out;
   out.ext.assign(n, std::numeric_limits<double>::quiet_NaN());
@@ -537,9 +568,8 @@ Columns meanColumns(const std::vector<WeightedModel>& models, double cbackSph,
                                 std::vector<double>(n, 0.0)};
   for (const WeightedModel& wm : models) {
     if (wm.model.sph == nullptr && wm.model.non == nullptr) continue;
-    const Columns c =
-        spectrumColumns(wm.model, cbackSph, cbackNon, wlUm, refWl, rq, sphCon,
-                        nonCon);
+    const Columns c = spectrumColumns(wm.model, cbackSph, cbackNon, wlUm, refWl,
+                                      rq, cache, sphCon, nonCon);
     const std::vector<double>* cols[4] = {&c.ext, &c.back, &c.s11, &c.s22};
     std::vector<double>* dst[4] = {&out.ext, &out.back, &out.s11, &out.s22};
     for (int q = 0; q < 4; ++q) {
@@ -577,10 +607,13 @@ std::optional<Spectra> buildSpectraMix(const Args& a, const Solutions& sols,
                                        const std::vector<double>& g1,
                                        const std::vector<double>& depWl,
                                        const std::vector<double>& depVal,
-                                       Console* con) {
+                                       Console* con,
+                                       SpectraColumnsCache* cache) {
   if (!a.spectra || mix == nullptr || sols.n == 0 || rq.empty() ||
       geom.empty())
     return std::nullopt;
+  SpectraColumnsCache localCache;
+  if (cache == nullptr) cache = &localCache;
   const auto wlOpt = spectrumWavelengths(a, ch, depWl, ds);
   if (!wlOpt) return std::nullopt;
   const std::vector<double>& wlNm = *wlOpt;
@@ -622,7 +655,7 @@ std::optional<Spectra> buildSpectraMix(const Args& a, const Solutions& sols,
     for (int t = 0; t < G; ++t) {
       const Columns cols = spectrumColumns(
           models[static_cast<std::size_t>(t)], cbackSph, cbackNon, wlUm, refWl,
-          rq, con, con);
+          rq, *cache, con, con);
       double e = 0.0, b = 0.0, a1 = 0.0, a2 = 0.0;
       convolveColumns(cols, rq, wq, vol[static_cast<std::size_t>(t)], e, b, a1,
                       a2);
@@ -670,8 +703,11 @@ void applyMeanDistributionComputed(Spectra& sp, const Args& a, TableSource* src,
                                    const std::vector<double>& rq,
                                    const std::vector<double>& wq,
                                    const std::vector<double>& meanNq,
-                                   const std::vector<SpectModel>& models) {
+                                   const std::vector<SpectModel>& models,
+                                   SpectraColumnsCache* cache) {
   if (sp.wlNm.empty() || meanNq.empty() || models.empty()) return;
+  SpectraColumnsCache localCache;
+  if (cache == nullptr) cache = &localCache;
 
   using Key = std::tuple<const Table*, const Table*, double>;
   std::map<Key, int> cnt;
@@ -704,8 +740,8 @@ void applyMeanDistributionComputed(Spectra& sp, const Args& a, TableSource* src,
   std::vector<double> meanA(nw), meanB(nw), meanL(nw), meanD(nw);
   for (std::size_t iw = 0; iw < nw; ++iw) {
     const Columns cols = meanColumns(wm, cbackSph, cbackNon,
-                                     sp.wlNm[iw] * 1e-3, refWl, rq, sphCon,
-                                     nonCon);
+                                     sp.wlNm[iw] * 1e-3, refWl, rq, *cache,
+                                     sphCon, nonCon);
     double e = 0.0, b = 0.0, a1 = 0.0, a2 = 0.0;
     convolveColumns(cols, rq, wq, meanNq, e, b, a1, a2);
     meanA[iw] = e;

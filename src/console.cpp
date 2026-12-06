@@ -40,12 +40,14 @@ void Console::printf(const char* fmt, ...) const {
   va_start(ap, fmt);
   const std::string s = vformat(fmt, ap);
   va_end(ap);
+  std::lock_guard<std::mutex> lk(mu_);
   out_ << s;
   out_.flush();
   if (captureOut_ != nullptr) captureOut_->write(s.data(), s.size());
 }
 
 void Console::print(const std::string& s) const {
+  std::lock_guard<std::mutex> lk(mu_);
   out_ << s;
   out_.flush();
   if (captureOut_ != nullptr) captureOut_->write(s.data(), s.size());
@@ -56,6 +58,7 @@ void Console::warnf(const char* fmt, ...) const {
   va_start(ap, fmt);
   const std::string s = vformat(fmt, ap);
   va_end(ap);
+  std::lock_guard<std::mutex> lk(mu_);
   err_ << s;
   err_.flush();
   if (captureErr_ != nullptr) captureErr_->write(s.data(), s.size());
@@ -66,6 +69,7 @@ void Console::phase(const std::string& name, double t0) const {
   char buf[128];
   std::snprintf(buf, sizeof(buf), "[time] %-24s %.3f s\n", name.c_str(),
                 nowSec() - t0);
+  std::lock_guard<std::mutex> lk(mu_);
   err_ << buf;
   err_.flush();
 }

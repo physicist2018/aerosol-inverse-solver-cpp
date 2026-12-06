@@ -26,6 +26,7 @@ struct Args {
   int nBasis = 7;
   int vBins = 0;
   int regOrder = 2;
+  SolveBackend solver = SolveBackend::Svd;
 
   double r0Min = 0.05, r0Max = 0.3;
   int nr0 = 7;
@@ -109,6 +110,14 @@ struct Args {
 
 // Throws std::runtime_error on invalid arguments.
 Args parseArgs(const std::vector<std::string>& argv);
+
+// Validates option values shared by the CLI and the GUI. `tablesExplicit`
+// means an external --tables directory was chosen (the built-in type check is
+// then skipped); `mixtureOptionsExplicit` means the user asked for sphere
+// fraction options. Returns human-readable warnings (already prefixed).
+std::vector<std::string> validateArgs(Args& a, bool tablesExplicit,
+                                      bool mixtureOptionsExplicit);
+
 std::string usageText();
 
 }  // namespace csolve

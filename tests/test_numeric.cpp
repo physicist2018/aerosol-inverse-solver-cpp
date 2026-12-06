@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Шмирко Константин Александрович <kshmirko@dvo.ru>
+#include <algorithm>
 #include <cmath>
 #include <filesystem>
 #include <fstream>
@@ -274,6 +275,119 @@ TEST(NnlsRecovery) {
   const Vec c = solveGamma(a, 1e-12, weights, g, true, 2);
   for (int k = 0; k < nu; ++k)
     CHECK_CLOSE("recovered bin volume", c(k), vTrue[static_cast<std::size_t>(k)],
+                1e-6 * vTrue[static_cast<std::size_t>(k)]);
+}
+
+TEST(SolveSpdTest) {
+  Mat a = Mat::Zero(3, 3);
+  a << 4, 1, 0, 1, 3, 1, 0, 1, 2;
+  Vec xt(3);
+  xt << 1, 2, 3;
+  const Vec b = a * xt;
+  Vec x;
+  CHECK(solveSPD(a, b, x));
+  for (int i = 0; i < 3; ++i)
+    CHECK_CLOSE("SPD solve", x(i), xt(i), 1e-12);
+
+  Mat sing = Mat::Zero(2, 2);
+  sing << 1, 1, 1, 1;
+  Vec bs(2);
+  bs << 1, 1;
+  Vec xs;
+  CHECK(!solveSPD(sing, bs, xs));
+}
+
+TEST(NormalEqMatchesLstsq) {
+  const int m = 8, n = 4;
+  Mat a = Mat::Zero(m, n);
+  for (int i = 0; i < m; ++i)
+    for (int j = 0; j < n; ++j)
+      a(i, j) = std::sin(0.7 * i + 1.3 * j) + 0.1 * (i + 1);
+  Vec b = Vec::Zero(m);
+  for (int i = 0; i < m; ++i) b(i) = std::cos(0.5 * i) + 1.0;
+  const Vec xsvd = lstsq(a, b);
+  const Vec xchol = lstsqBackend(a, b, SolveBackend::Cholesky);
+  double scale = 0.0;
+  for (int j = 0; j < n; ++j) scale = std::max(scale, std::abs(xsvd(j)));
+  for (int j = 0; j < n; ++j)
+    CHECK_CLOSE("normal eq vs svd", xchol(j), xsvd(j), 1e-8 * scale);
+}
+
+TEST(BackendRankDeficientFallback) {
+  Mat a = Mat::Zero(2, 4);
+  a << 1, 2, 3, 4, 2, 4, 6, 8;  // rank 1
+  Vec b(2);
+  b << 1, 2;
+  const Vec xs = lstsq(a, b);
+  const Vec xc = lstsqBackend(a, b, SolveBackend::Cholesky);
+  for (int j = 0; j < 4; ++j)
+    CHECK_CLOSE("rank-def fallback", xc(j), xs(j), 1e-12);
+}
+
+TEST(NnlsBackendRecovery) {
+  const int nu = 4;
+  const std::vector<double> vTrue = {1, 2, 0.5, 1.5};
+  Mat a = Mat::Zero(nu, nu);
+  for (int j = 0; j < nu; ++j)
+    for (int k = 0; k < nu; ++k)
+      a(j, k) = std::exp(-static_cast<double>(std::abs(j - k))) +
+                0.1 * static_cast<double>(k + 1);
+  Vec g = Vec::Zero(nu);
+  for (int j = 0; j < nu; ++j)
+    for (int k = 0; k < nu; ++k)
+      g(j) += a(j, k) * vTrue[static_cast<std::size_t>(k)];
+  Vec weights = Vec::Ones(nu);
+  const Vec c =
+      solveGamma(a, 1e-12, weights, g, true, 2, SolveBackend::Cholesky);
+  for (int k = 0; k < nu; ++k)
+    CHECK_CLOSE("chol nnls recovery", c(k), vTrue[static_cast<std::size_t>(k)],
+                1e-6 * vTrue[static_cast<std::size_t>(k)]);
+}
+
+TEST(LstsqQrMatchesSvd) {
+  const int m = 8, n = 4;
+  Mat a = Mat::Zero(m, n);
+  for (int i = 0; i < m; ++i)
+    for (int j = 0; j < n; ++j)
+      a(i, j) = std::sin(0.7 * i + 1.3 * j) + 0.1 * (i + 1);
+  Vec b = Vec::Zero(m);
+  for (int i = 0; i < m; ++i) b(i) = std::cos(0.5 * i) + 1.0;
+  const Vec xsvd = lstsq(a, b);
+  const Vec xqr = lstsqQR(a, b);
+  double scale = 0.0;
+  for (int j = 0; j < n; ++j) scale = std::max(scale, std::abs(xsvd(j)));
+  for (int j = 0; j < n; ++j)
+    CHECK_CLOSE("qr vs svd", xqr(j), xsvd(j), 1e-10 * scale);
+}
+
+TEST(BackendQrRankDeficientFallback) {
+  Mat a = Mat::Zero(2, 4);
+  a << 1, 2, 3, 4, 2, 4, 6, 8;  // rank 1
+  Vec b(2);
+  b << 1, 2;
+  const Vec xs = lstsq(a, b);
+  const Vec xq = lstsqBackend(a, b, SolveBackend::ColPivQR);
+  for (int j = 0; j < 4; ++j)
+    CHECK_CLOSE("qr rank-def fallback", xq(j), xs(j), 1e-12);
+}
+
+TEST(NnlsQrRecovery) {
+  const int nu = 4;
+  const std::vector<double> vTrue = {1, 2, 0.5, 1.5};
+  Mat a = Mat::Zero(nu, nu);
+  for (int j = 0; j < nu; ++j)
+    for (int k = 0; k < nu; ++k)
+      a(j, k) = std::exp(-static_cast<double>(std::abs(j - k))) +
+                0.1 * static_cast<double>(k + 1);
+  Vec g = Vec::Zero(nu);
+  for (int j = 0; j < nu; ++j)
+    for (int k = 0; k < nu; ++k)
+      g(j) += a(j, k) * vTrue[static_cast<std::size_t>(k)];
+  Vec weights = Vec::Ones(nu);
+  const Vec c =
+      solveGamma(a, 1e-12, weights, g, true, 2, SolveBackend::ColPivQR);
+  for (int k = 0; k < nu; ++k)
+    CHECK_CLOSE("qr nnls recovery", c(k), vTrue[static_cast<std::size_t>(k)],
                 1e-6 * vTrue[static_cast<std::size_t>(k)]);
 }
 
@@ -581,6 +695,35 @@ TEST(EmbeddedTablesAvailable) {
   CHECK(t.x.size() >= 3);
 }
 
+namespace {
+
+void checkSameColumn(const std::vector<double>& got,
+                     const std::vector<double>& want) {
+  CHECK(got.size() == want.size());
+  const std::size_t n = std::min(got.size(), want.size());
+  for (std::size_t i = 0; i < n; ++i) {
+    const double rounded = static_cast<double>(static_cast<float>(want[i]));
+    CHECK(got[i] == rounded);
+  }
+}
+
+void checkSameParsedTable(const ParsedTable& got, const ParsedTable& want) {
+  CHECK(got.table.x.size() == want.table.x.size());
+  const std::size_t n = std::min(got.table.x.size(), want.table.x.size());
+  for (std::size_t i = 0; i < n; ++i) CHECK(got.table.x[i] == want.table.x[i]);
+  CHECK(got.table.hasCext == want.table.hasCext);
+  CHECK(got.table.hasCback == want.table.hasCback);
+  CHECK(got.table.hasS11 == want.table.hasS11);
+  CHECK(got.table.hasS22 == want.table.hasS22);
+  if (got.table.hasCext) checkSameColumn(got.table.cext, want.table.cext);
+  if (got.table.hasCback) checkSameColumn(got.table.cback, want.table.cback);
+  if (got.table.hasS11) checkSameColumn(got.table.s11, want.table.s11);
+  if (got.table.hasS22) checkSameColumn(got.table.s22, want.table.s22);
+  CHECK_CLOSE("dxMax", got.dxMax, want.dxMax, 1e-12);
+}
+
+}  // namespace
+
 TEST(EmbeddedMatchesFile) {
   const auto entry =
       embedded::find("base_sph_25/average/mre_1.45_mim_0.00589/data.txt");
@@ -589,9 +732,8 @@ TEST(EmbeddedMatchesFile) {
     return;
   }
 #ifdef CSOLVE_SOURCE_DIR
-  const std::filesystem::path p =
-      std::filesystem::path(CSOLVE_SOURCE_DIR) /
-      "bases/base_sph_25/average/mre_1.45_mim_0.00589/data.txt";
+  const std::filesystem::path p = std::filesystem::path(CSOLVE_SOURCE_DIR) /
+                                  "bases" / std::string(entry->name);
   if (!std::filesystem::is_regular_file(p)) {
     std::printf("SKIP EmbeddedMatchesFile: %s not found\n",
                 p.string().c_str());
@@ -600,10 +742,40 @@ TEST(EmbeddedMatchesFile) {
   std::ifstream in(p, std::ios::binary);
   std::ostringstream ss;
   ss << in.rdbuf();
-  const std::string fileText = ss.str();
-  CHECK(entry->text.size() == fileText.size());
-  CHECK(entry->text == std::string_view(fileText));
+  const ParsedTable want = parseTable(ss.str(), p.string(), false);
+  const ParsedTable got = parseEmbeddedTable(*entry, false);
+  checkSameParsedTable(got, want);
 #else
   std::printf("SKIP EmbeddedMatchesFile: CSOLVE_SOURCE_DIR is not defined\n");
+#endif
+}
+
+TEST(EmbeddedMatchesAllSources) {
+  if (embedded::tables().empty()) {
+    std::printf("SKIP EmbeddedMatchesAllSources: no embedded data\n");
+    return;
+  }
+#ifdef CSOLVE_SOURCE_DIR
+  const std::filesystem::path root = CSOLVE_SOURCE_DIR;
+  int checked = 0;
+  for (const embedded::Entry& e : embedded::tables()) {
+    const std::filesystem::path p = root / "bases" / std::string(e.name);
+    if (!std::filesystem::is_regular_file(p)) continue;
+    std::ifstream in(p, std::ios::binary);
+    std::ostringstream ss;
+    ss << in.rdbuf();
+    const ParsedTable want = parseTable(ss.str(), p.string(), false);
+    const ParsedTable got = parseEmbeddedTable(e, false);
+    const int before = test::failures;
+    checkSameParsedTable(got, want);
+    if (test::failures != before)
+      std::printf("  mismatch in %s\n", std::string(e.name).c_str());
+    ++checked;
+  }
+  CHECK(checked > 0);
+  std::printf("checked %d embedded tables against sources\n", checked);
+#else
+  std::printf(
+      "SKIP EmbeddedMatchesAllSources: CSOLVE_SOURCE_DIR is not defined\n");
 #endif
 }

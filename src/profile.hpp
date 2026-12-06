@@ -45,6 +45,23 @@ struct Profile {
   double sfracVolHigh = std::numeric_limits<double>::quiet_NaN();
 };
 
+// Altitude-independent scratch reused across batch altitudes: the profile and
+// quadrature grids plus the spectral interpolation cache. Built once per batch
+// so the per-altitude profile finalization does not rebuild them.
+struct ProfileScratch {
+  int nrOut = 0;
+  double rMin = 0.0, rMax = 0.0;
+  std::vector<double> rGrid;
+  std::vector<double> rq;
+  std::vector<double> wq;
+  SpectraColumnsCache spectra;
+};
+
+// (Re)builds the grids in `s` for (rMin, rMax); clears the spectral cache when
+// the parameters change. No-op when called again with the same parameters.
+void initProfileScratch(const Args& a, double rMin, double rMax,
+                        ProfileScratch& s);
+
 Profile profileFinalize(const Args& a, const std::vector<Channel>& ch,
                         const std::vector<KTable>& kts, const Solutions& sols,
                         const std::vector<Geom>& geom, double rMin, double rMax,
@@ -54,6 +71,7 @@ Profile profileFinalize(const Args& a, const std::vector<Channel>& ch,
                         const MixtureData* mix = nullptr,
                         const std::vector<double>* depWl = nullptr,
                         const std::vector<double>* depVal = nullptr,
-                        Console* con = nullptr);
+                        Console* con = nullptr,
+                        ProfileScratch* scratch = nullptr);
 
 }  // namespace csolve

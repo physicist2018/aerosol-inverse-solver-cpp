@@ -2,8 +2,11 @@
 // Copyright (C) 2026 Шмирко Константин Александрович <kshmirko@dvo.ru>
 #pragma once
 
+#include <cstddef>
+#include <map>
 #include <optional>
 #include <string>
+#include <tuple>
 #include <vector>
 
 #include "args.hpp"
@@ -48,6 +51,18 @@ struct SpectrumPanelRef {
   const SpectrumSet* set = nullptr;
 };
 
+// Cache of altitude-independent spectral cross-section columns evaluated on a
+// fixed quadrature grid. Keyed by (table, wavelength); `nrq` guards against a
+// grid resize. Shared across batch altitudes so each (table, wavelength)
+// interpolation runs once per batch instead of once per altitude.
+struct SpectraColumnsCache {
+  struct Raw {
+    std::vector<double> ext, back, s11, s22;
+  };
+  std::size_t nrq = 0;
+  std::map<std::tuple<const Table*, long long>, Raw> cols;
+};
+
 std::vector<SpectrumPanelRef> spectrumPanels(const Spectra& sp);
 
 // Table column with x clamped to the table range (warning once per table).
@@ -67,7 +82,8 @@ std::optional<Spectra> buildSpectra(const Args& a, const Solutions& sols,
                                     const std::vector<double>& g1,
                                     const std::vector<double>& depWl,
                                     const std::vector<double>& depVal,
-                                    Console* con);
+                                    Console* con,
+                                    SpectraColumnsCache* cache = nullptr);
 
 std::optional<Spectra> buildSpectraMix(const Args& a, const Solutions& sols,
                                        const std::vector<Geom>& geom,
@@ -79,7 +95,8 @@ std::optional<Spectra> buildSpectraMix(const Args& a, const Solutions& sols,
                                        const std::vector<double>& g1,
                                        const std::vector<double>& depWl,
                                        const std::vector<double>& depVal,
-                                       Console* con);
+                                       Console* con,
+                                       SpectraColumnsCache* cache = nullptr);
 
 // Mean-spectrum ("hollow") points computed with the ensemble-averaged kernel.
 struct SpectModel {
@@ -95,7 +112,8 @@ void applyMeanDistributionComputed(Spectra& sp, const Args& a,
                                    const std::vector<double>& rq,
                                    const std::vector<double>& wq,
                                    const std::vector<double>& meanNq,
-                                   const std::vector<SpectModel>& models);
+                                   const std::vector<SpectModel>& models,
+                                   SpectraColumnsCache* cache = nullptr);
 
 double volumeFraction(double p);
 

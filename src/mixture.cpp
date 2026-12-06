@@ -4,7 +4,10 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
+#include <set>
 #include <stdexcept>
+#include <utility>
 
 #include "common.hpp"
 #include "inverse.hpp"
@@ -69,6 +72,175 @@ int nearestSphereIdx(const std::vector<double>& sre,
     }
   }
   return best;
+}
+
+std::vector<double> uniqueSorted(std::vector<double> v) {
+  std::sort(v.begin(), v.end());
+  v.erase(std::unique(v.begin(), v.end()), v.end());
+  return v;
+}
+
+// Index/weight of the linear interpolation bracket of `v` in ascending `g`.
+// Clamps to the ends (i0 == i1) when `v` is outside the grid.
+struct Bracket {
+  int i0 = 0, i1 = 0;
+  double w = 0.0;
+};
+
+Bracket bracketOf(const std::vector<double>& g, double v) {
+  Bracket b;
+  const int n = static_cast<int>(g.size());
+  if (n == 0) return b;
+  if (v <= g.front()) {
+    b.i0 = b.i1 = 0;
+    return b;
+  }
+  if (v >= g.back()) {
+    b.i0 = b.i1 = n - 1;
+    return b;
+  }
+  int lo = 0, hi = n - 1;
+  while (hi - lo > 1) {
+    const int mid = (lo + hi) / 2;
+    if (g[static_cast<std::size_t>(mid)] <= v)
+      lo = mid;
+    else
+      hi = mid;
+  }
+  const double g0 = g[static_cast<std::size_t>(lo)];
+  const double g1 = g[static_cast<std::size_t>(hi)];
+  b.i0 = lo;
+  b.i1 = hi;
+  b.w = (g1 > g0) ? (v - g0) / (g1 - g0) : 0.0;
+  return b;
+}
+
+Spline logLogSpline(const std::vector<double>& xs,
+                    const std::vector<double>& ys) {
+  std::vector<double> lx(xs.size()), ly(ys.size());
+  for (std::size_t i = 0; i < xs.size(); ++i) {
+    lx[i] = std::log(xs[i]);
+    ly[i] = std::log(ys[i]);
+  }
+  return Spline(std::move(lx), std::move(ly));
+}
+
+// Build Channels for a (possibly interpolated) table, mirroring
+// loadTableChannels() but without going through the TableSource lookup.
+Channels channelsForTable(const Table& tab, const std::vector<Channel>& base,
+                          double refWl, double cbackScale) {
+  Channels out;
+  out.ch.reserve(base.size());
+  for (const Channel& b : base) {
+    Channel ch = b;
+    ch.tab = &tab;
+    ch.refWlUm = refWl;
+    ch.cbackScale = (ch.kind == ChKind::Beta) ? cbackScale : 1.0;
+    if (ch.kind == ChKind::Alpha && !tab.hasCext)
+      throw std::runtime_error(
+          tab.path +
+          ": mkbase-format header with columns 'x' and 'Cext' not found");
+    if (ch.kind == ChKind::Beta && !tab.hasCback)
+      throw std::runtime_error(
+          tab.path +
+          ": mkbase-format header with columns 'x' and 'Cback' not found");
+    out.cap = std::min(out.cap, tab.xMax * ch.wlUm / (2.0 * kPi));
+    out.capLo = std::max(out.capLo, tab.xMin * ch.wlUm / (2.0 * kPi));
+    out.ch.push_back(ch);
+  }
+  return out;
+}
+
+// Bilinear interpolation of the sphere cross-section tables over (mre, mim)
+// at fixed x. The result is a synthetic Table on the sphere x grid, so all
+// downstream consumers (kernels, S11/S22, spectra) evaluate sphere and
+// nonsphere cross sections at exactly the same x.
+std::unique_ptr<Table> interpolateSphereTable(
+    TableSource& src, const std::vector<double>& sReList,
+    const std::vector<double>& sImList,
+    const std::set<std::pair<double, double>>& avail, double re, double im,
+    bool extrapolate, const std::string& disp, const Table& tNear,
+    bool& clamped) {
+  clamped = re < sReList.front() || re > sReList.back() ||
+            im < sImList.front() || im > sImList.back();
+  const Bracket br = bracketOf(sReList, re);
+  const Bracket bi = bracketOf(sImList, im);
+  const double re0 = sReList[static_cast<std::size_t>(br.i0)];
+  const double re1 = sReList[static_cast<std::size_t>(br.i1)];
+  const double im0 = sImList[static_cast<std::size_t>(bi.i0)];
+  const double im1 = sImList[static_cast<std::size_t>(bi.i1)];
+
+  // Fall back to the nearest table if the m grid is not a full product.
+  if (avail.count({re0, im0}) == 0 || avail.count({re1, im0}) == 0 ||
+      avail.count({re0, im1}) == 0 || avail.count({re1, im1}) == 0)
+    return std::make_unique<Table>(tNear);
+
+  const Table& t00 = src.get(re0, im0, extrapolate);
+  const Table& t10 = src.get(re1, im0, extrapolate);
+  const Table& t01 = src.get(re0, im1, extrapolate);
+  const Table& t11 = src.get(re1, im1, extrapolate);
+
+  const std::size_t nx = t00.x.size();
+  if (t10.x.size() != nx || t01.x.size() != nx || t11.x.size() != nx)
+    return std::make_unique<Table>(tNear);
+
+  const double w00 = (1.0 - br.w) * (1.0 - bi.w);
+  const double w10 = br.w * (1.0 - bi.w);
+  const double w01 = (1.0 - br.w) * bi.w;
+  const double w11 = br.w * bi.w;
+
+  auto out = std::make_unique<Table>();
+  Table& t = *out;
+  t.x = t00.x;
+  t.xMin = t.x.front();
+  t.xMax = t.x.back();
+  t.extrapolate = extrapolate;
+  t.path = disp;
+
+  auto blend = [&](const std::vector<double>& c00,
+                   const std::vector<double>& c10,
+                   const std::vector<double>& c01,
+                   const std::vector<double>& c11,
+                   std::vector<double>& dst) {
+    dst.resize(nx);
+    for (std::size_t k = 0; k < nx; ++k)
+      dst[k] = w00 * c00[k] + w10 * c10[k] + w01 * c01[k] + w11 * c11[k];
+  };
+
+  if (t00.hasCext && t10.hasCext && t01.hasCext && t11.hasCext) {
+    t.hasCext = true;
+    blend(t00.cext, t10.cext, t01.cext, t11.cext, t.cext);
+  } else if (tNear.hasCext) {
+    t.hasCext = true;
+    t.cext = tNear.cext;
+  }
+  if (t00.hasCback && t10.hasCback && t01.hasCback && t11.hasCback) {
+    t.hasCback = true;
+    blend(t00.cback, t10.cback, t01.cback, t11.cback, t.cback);
+  } else if (tNear.hasCback) {
+    t.hasCback = true;
+    t.cback = tNear.cback;
+  }
+  if (t00.hasS11 && t10.hasS11 && t01.hasS11 && t11.hasS11) {
+    t.hasS11 = true;
+    blend(t00.s11, t10.s11, t01.s11, t11.s11, t.s11);
+  } else if (tNear.hasS11) {
+    t.hasS11 = true;
+    t.s11 = tNear.s11;
+  }
+  if (t00.hasS22 && t10.hasS22 && t01.hasS22 && t11.hasS22) {
+    t.hasS22 = true;
+    blend(t00.s22, t10.s22, t01.s22, t11.s22, t.s22);
+  } else if (tNear.hasS22) {
+    t.hasS22 = true;
+    t.s22 = tNear.s22;
+  }
+
+  if (t.hasCext) t.spCext = logLogSpline(t.x, t.cext);
+  if (t.hasCback) t.spCback = logLogSpline(t.x, t.cback);
+  if (t.hasS11) t.spS11 = logLogSpline(t.x, t.s11);
+  if (t.hasS22) t.spS22 = logLogSpline(t.x, t.s22);
+  return out;
 }
 
 std::pair<std::vector<double>, bool> sfracGridFromArgs(const Args& a) {
@@ -154,94 +326,111 @@ std::shared_ptr<MixtureData> buildMixtureKernels(
   if (aAvail.empty() || sAvail.empty())
     throw std::runtime_error("mixture " + a.type + ": empty refractive index grid");
   std::vector<double> sRe, sIm;
+  std::set<std::pair<double, double>> sSet;
   for (const auto& v : sAvail) {
     sRe.push_back(v.first);
     sIm.push_back(v.second);
+    sSet.insert(v);
   }
   for (const auto& v : aAvail) {
     md->aRe.push_back(v.first);
     md->aIm.push_back(v.second);
   }
   const int na = static_cast<int>(md->aRe.size());
+  const std::vector<double> sReList = uniqueSorted(sRe);
+  const std::vector<double> sImList = uniqueSorted(sIm);
+
   md->sRe.resize(static_cast<std::size_t>(na));
   md->sIm.resize(static_cast<std::size_t>(na));
-  for (int i = 0; i < na; ++i) {
-    const int j = nearestSphereIdx(sRe, sIm, md->aRe[static_cast<std::size_t>(i)],
-                                   md->aIm[static_cast<std::size_t>(i)]);
-    md->sRe[static_cast<std::size_t>(i)] = sRe[static_cast<std::size_t>(j)];
-    md->sIm[static_cast<std::size_t>(i)] = sIm[static_cast<std::size_t>(j)];
-  }
-
-  c.printf("mixture mode: %s (sphere + %s)\n", a.type.c_str(), nonType.c_str());
-  c.printf("  Cback convention: sphere/spheroid = 4pi, agglomerate = dsigma\n");
-  c.printf("  m mapping (anchor %s -> nearest sphere), %d points:\n",
-           nonType.c_str(), na);
-  int shown = 0;
-  for (int i = 0; i < na; ++i) {
-    const double dRe = std::abs(md->sRe[static_cast<std::size_t>(i)] -
-                                md->aRe[static_cast<std::size_t>(i)]);
-    const double relIm =
-        md->aIm[static_cast<std::size_t>(i)] > 0
-            ? std::abs(md->sIm[static_cast<std::size_t>(i)] -
-                       md->aIm[static_cast<std::size_t>(i)]) /
-                  md->aIm[static_cast<std::size_t>(i)]
-            : 0.0;
-    const bool warn = dRe > 0.02 || relIm > 0.2;
-    if (shown < 64) {
-      c.printf("    %g%+gj -> %g%+gj%s\n",
-               md->aRe[static_cast<std::size_t>(i)],
-               md->aIm[static_cast<std::size_t>(i)],
-               md->sRe[static_cast<std::size_t>(i)],
-               md->sIm[static_cast<std::size_t>(i)],
-               warn ? "  (large offset)" : "");
-      ++shown;
-    }
-    if (warn && shown <= 64)
-      c.printf("      [warning] m offset is large; sphere cross section is "
-               "taken at a different m (approximation)\n");
-  }
-  if (na > 64) c.printf("    ... (%d more)\n", na - 64);
-
-  double capmin = std::numeric_limits<double>::infinity();
-  for (int i = 0; i < na; ++i) {
-    const Channels chs = loadTableChannels(
-        *md->nonSrc, md->aRe[static_cast<std::size_t>(i)],
-        md->aIm[static_cast<std::size_t>(i)], baseCh, a.tableExtrapolate,
-        a.tableRefWl, md->cbackNon);
-    capmin = std::min(capmin, chs.cap);
-    const Channels chsS = loadTableChannels(
-        *md->sphereSrc, md->sRe[static_cast<std::size_t>(i)],
-        md->sIm[static_cast<std::size_t>(i)], baseCh, a.tableExtrapolate,
-        a.tableRefWl, md->cbackSph);
-    capmin = std::min(capmin, chsS.cap);
-  }
-  md->r1MaxEff = std::min(a.r1Max, capmin);
-  if (md->r1MaxEff < a.r1Min)
-    throw std::runtime_error(
-        "mixture " + a.type + ": table coverage in x limits r1_max = " +
-        formatG6(md->r1MaxEff) + " um < r1_min = " + formatG6(a.r1Min));
-  c.printf("  effective r1_max = %g um (requested: %g)\n", md->r1MaxEff,
-           a.r1Max);
-
+  md->sphInterp.resize(static_cast<std::size_t>(na));
   md->aSphTab.resize(static_cast<std::size_t>(na));
   md->aNonTab.resize(static_cast<std::size_t>(na));
   md->ktsSph.resize(static_cast<std::size_t>(na));
   md->ktsNon.resize(static_cast<std::size_t>(na));
+
+  std::vector<Channels> chsNonV(static_cast<std::size_t>(na));
+  std::vector<Channels> chsSphV(static_cast<std::size_t>(na));
+  std::vector<char> clampedV(static_cast<std::size_t>(na), 0);
+
+  double capmin = std::numeric_limits<double>::infinity();
+  double capLoMax = 0.0;
   for (int i = 0; i < na; ++i) {
-    const Channels chsN = loadTableChannels(
-        *md->nonSrc, md->aRe[static_cast<std::size_t>(i)],
-        md->aIm[static_cast<std::size_t>(i)], baseCh, a.tableExtrapolate,
+    const auto ui = static_cast<std::size_t>(i);
+    const int jn = nearestSphereIdx(sRe, sIm, md->aRe[ui], md->aIm[ui]);
+    md->sRe[ui] = sRe[static_cast<std::size_t>(jn)];
+    md->sIm[ui] = sIm[static_cast<std::size_t>(jn)];
+    const Table& tNear =
+        md->sphereSrc->get(md->sRe[ui], md->sIm[ui], a.tableExtrapolate);
+
+    bool clamped = false;
+    md->sphInterp[ui] = interpolateSphereTable(
+        *md->sphereSrc, sReList, sImList, sSet, md->aRe[ui], md->aIm[ui],
+        a.tableExtrapolate,
+        "interp:sphere(" + formatG6(md->aRe[ui]) + "," +
+            formatG6(md->aIm[ui]) + ")",
+        tNear, clamped);
+    clampedV[ui] = clamped ? 1 : 0;
+    const Table* sphTab = md->sphInterp[ui].get();
+    md->aSphTab[ui] = sphTab;
+
+    Channels chsN = loadTableChannels(
+        *md->nonSrc, md->aRe[ui], md->aIm[ui], baseCh, a.tableExtrapolate,
         a.tableRefWl, md->cbackNon);
-    md->ktsNon[static_cast<std::size_t>(i)] =
-        ktableBuild(chsN, a.r0Min, md->r1MaxEff, a.dxMax);
-    const Channels chsS = loadTableChannels(
-        *md->sphereSrc, md->sRe[static_cast<std::size_t>(i)],
-        md->sIm[static_cast<std::size_t>(i)], baseCh, a.tableExtrapolate,
-        a.tableRefWl, md->cbackSph);
-    md->ktsSph[static_cast<std::size_t>(i)] =
-        ktableBuild(chsS, a.r0Min, md->r1MaxEff, a.dxMax);
-    md->aNonTab[static_cast<std::size_t>(i)] = chsN.ch[0].tab;
-    md->aSphTab[static_cast<std::size_t>(i)] = chsS.ch[0].tab;
+    Channels chsS =
+        channelsForTable(*sphTab, baseCh, a.tableRefWl, md->cbackSph);
+    md->aNonTab[ui] = chsN.ch[0].tab;
+    capmin = std::min(capmin, std::min(chsN.cap, chsS.cap));
+    capLoMax = std::max(capLoMax, std::max(chsN.capLo, chsS.capLo));
+    chsNonV[ui] = std::move(chsN);
+    chsSphV[ui] = std::move(chsS);
+  }
+
+  c.printf("mixture mode: %s (sphere + %s)\n", a.type.c_str(), nonType.c_str());
+  c.printf("  Cback convention: sphere/spheroid = 4pi, agglomerate = dsigma\n");
+  c.printf(
+      "  m interpolation (anchor %s -> sphere grid, bilinear over mre,mim), "
+      "%d points:\n",
+      nonType.c_str(), na);
+  int shown = 0;
+  for (int i = 0; i < na && shown < 64; ++i) {
+    const auto ui = static_cast<std::size_t>(i);
+    const Bracket br = bracketOf(sReList, md->aRe[ui]);
+    const Bracket bi = bracketOf(sImList, md->aIm[ui]);
+    c.printf("    %g%+gj -> re[%g..%g] im[%g..%g]%s\n", md->aRe[ui],
+             md->aIm[ui], sReList[static_cast<std::size_t>(br.i0)],
+             sReList[static_cast<std::size_t>(br.i1)],
+             sImList[static_cast<std::size_t>(bi.i0)],
+             sImList[static_cast<std::size_t>(bi.i1)],
+             clampedV[ui] ? "  (clamped to sphere grid edge)" : "");
+    ++shown;
+  }
+  if (na > shown) c.printf("    ... (%d more)\n", na - shown);
+
+  md->r0MinEff = std::max(a.r0Min, capLoMax);
+  md->r1MaxEff = std::min(a.r1Max, capmin);
+  if (md->r0MinEff > a.r0Max)
+    throw std::runtime_error(
+        "mixture " + a.type + ": table coverage in x limits r0_min = " +
+        formatG6(md->r0MinEff) + " um > r0_max = " + formatG6(a.r0Max));
+  if (md->r1MaxEff < a.r1Min)
+    throw std::runtime_error(
+        "mixture " + a.type + ": table coverage in x limits r1_max = " +
+        formatG6(md->r1MaxEff) + " um < r1_min = " + formatG6(a.r1Min));
+  if (!(md->r0MinEff < md->r1MaxEff))
+    throw std::runtime_error(
+        "mixture " + a.type + ": empty x coverage [" +
+        formatG6(md->r0MinEff) + ", " + formatG6(md->r1MaxEff) + "] um");
+  c.printf("  effective r0_min = %g um (requested: %g)\n", md->r0MinEff,
+           a.r0Min);
+  c.printf("  effective r1_max = %g um (requested: %g)\n", md->r1MaxEff,
+           a.r1Max);
+
+  for (int i = 0; i < na; ++i) {
+    const auto ui = static_cast<std::size_t>(i);
+    md->ktsNon[ui] =
+        ktableBuild(chsNonV[ui], md->r0MinEff, md->r1MaxEff, a.dxMax);
+    md->ktsSph[ui] =
+        ktableBuild(chsSphV[ui], md->r0MinEff, md->r1MaxEff, a.dxMax);
   }
   c.printf("  table: %d r points per m\n", md->ktsNon[0].size());
 

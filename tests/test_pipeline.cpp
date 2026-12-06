@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Шмирко Константин Александрович <kshmirko@dvo.ru>
+#include <algorithm>
 #include <chrono>
 #include <cmath>
 #include <cstdlib>
@@ -128,7 +129,8 @@ CoreResult runCore(const Args& a, const std::string& tables,
   CoreResult result;
   result.sols = scanVariants(design, mi.g1, a.gammaSelect, a.gammaRel,
                              a.gammaMin, a.gammaMax, a.ngamma, a.nonneg,
-                             !a.absolute, con);
+                             !a.absolute, con, nullptr, nullptr, {}, 1,
+                             a.solver);
   result.prof = profileFinalize(a, mi.channels, kts, result.sols, design.geom,
                                 a.r0Min, r1MaxEff, mi.g1, &ds, &src, nullptr,
                                 &mi.depWl, &mi.depVal, &con);
@@ -286,6 +288,66 @@ TEST(SplineEndToEnd) {
   CHECK(r.prof.moments.CovFrac > 0.9);
 }
 
+TEST(SplineSolverEquivalence) {
+  const fs::path dir = makeTempDir();
+  writeSyntheticTables(dir);
+  const fs::path json = writeInputJson(dir);
+  const std::vector<std::string> av = {
+      "--tables",    dir.string(), "--data",   json.string(),
+      "--method",    "spline",     "--n-basis", "6",
+      "--nr0",       "3",          "--nr1",     "3",
+      "--gamma-rel", "0.05",       "--no-plot"};
+  const Args asvd = parseArgs(av);
+  const CoreResult rs = runCore(asvd, dir.string(), json.string());
+
+  double scale = 0.0;
+  for (double v : rs.prof.nAvg)
+    if (isFinite(v)) scale = std::max(scale, std::abs(v));
+  for (const char* solver : {"chol", "qr"}) {
+    std::vector<std::string> a2 = av;
+    a2.push_back("--solver");
+    a2.push_back(solver);
+    const Args a = parseArgs(a2);
+    const CoreResult r = runCore(a, dir.string(), json.string());
+    CHECK(rs.prof.nAvg.size() == r.prof.nAvg.size());
+    for (std::size_t i = 0; i < rs.prof.nAvg.size(); ++i) {
+      if (isFinite(rs.prof.nAvg[i]) && isFinite(r.prof.nAvg[i]))
+        CHECK_CLOSE("spline svd/solver nAvg", r.prof.nAvg[i],
+                    rs.prof.nAvg[i], 1e-6 * scale);
+    }
+  }
+}
+
+TEST(MonotoneSolverEquivalence) {
+  const fs::path dir = makeTempDir();
+  writeSyntheticTables(dir);
+  const fs::path json = writeInputJson(dir);
+  const std::vector<std::string> av = {
+      "--tables", dir.string(),     "--data",  json.string(),
+      "--method", "monotone",       "--v-bins", "6",
+      "--nr0",    "3",              "--nr1",   "3",
+      "--gamma-rel", "0.1",        "--no-plot"};
+  const Args asvd = parseArgs(av);
+  const CoreResult rs = runCore(asvd, dir.string(), json.string());
+
+  double scale = 0.0;
+  for (double v : rs.prof.nAvg)
+    if (isFinite(v)) scale = std::max(scale, std::abs(v));
+  for (const char* solver : {"chol", "qr"}) {
+    std::vector<std::string> a2 = av;
+    a2.push_back("--solver");
+    a2.push_back(solver);
+    const Args a = parseArgs(a2);
+    const CoreResult r = runCore(a, dir.string(), json.string());
+    CHECK(rs.prof.nAvg.size() == r.prof.nAvg.size());
+    for (std::size_t i = 0; i < rs.prof.nAvg.size(); ++i) {
+      if (isFinite(rs.prof.nAvg[i]) && isFinite(r.prof.nAvg[i]))
+        CHECK_CLOSE("monotone svd/solver nAvg", r.prof.nAvg[i],
+                    rs.prof.nAvg[i], 1e-6 * scale);
+    }
+  }
+}
+
 TEST(BatchEndToEnd) {
   const fs::path dir = makeTempDir();
   writeSyntheticTables(dir);
@@ -342,6 +404,45 @@ TEST(BatchEndToEnd) {
   CHECK(!fs::exists(outDir / "sphere_fraction.txt"));
 }
 
+TEST(StyledProfilesSvgIsSingleDocument) {
+  if (!gnuplotAvailable()) {
+    std::printf("SKIP StyledProfilesSvgIsSingleDocument: gnuplot not found\n");
+    return;
+  }
+  const fs::path dir = makeTempDir();
+  const fs::path out = dir / "styled.svg";
+  PlotOptions po;
+  po.format = "svg";
+  const std::vector<double> alt = {100.0, 200.0, 300.0, 400.0};
+  const std::vector<std::vector<double>> vals = {
+      {1.0, 2.0, 3.0, 4.0},
+      {4.0, 3.0, 2.0, 1.0},
+      {1.0, 1.5, 2.0, 2.5},
+  };
+  const std::vector<std::string> names = {"a", "b", "c"};
+  const std::vector<bool> dashed = {false, true, false};
+  CHECK(plotProfilesStyled(po, out.string(), "T", "X", 3, alt, vals, names,
+                           dashed, false));
+
+  std::ifstream in(out, std::ios::binary);
+  std::ostringstream ss;
+  ss << in.rdbuf();
+  const std::string svg = ss.str();
+  auto count = [&](const std::string& needle) {
+    std::size_t n = 0;
+    for (std::size_t pos = 0;
+         (pos = svg.find(needle, pos)) != std::string::npos;
+         pos += needle.size())
+      ++n;
+    return n;
+  };
+  // `replot` used to append a whole new SVG document per series; browsers
+  // then reject the file with "XML declaration allowed only at the start".
+  CHECK(count("<?xml") == 1);
+  CHECK(count("<svg") == 1);
+  CHECK(count("</svg>") == 1);
+}
+
 TEST(MixtureKernels) {
   if (embedded::tables().empty()) {
     std::printf("SKIP MixtureKernels: no embedded data\n");
@@ -367,6 +468,111 @@ TEST(MixtureKernels) {
   for (double s : md->sfrac) CHECK_CLOSE("mixture sfrac", s, 0.5, 1e-12);
   CHECK(ktableKernel(md->kts[0], 0, 0.5) > 0);
   CHECK(ktableKernel(md->ktsSph[0], 0, 0.5) > 0);
+}
+
+TEST(MixtureInterpolationAndCoverage) {
+  if (embedded::tables().empty()) {
+    std::printf("SKIP MixtureInterpolationAndCoverage: no embedded data\n");
+    return;
+  }
+  std::vector<Channel> ch(1);
+  ch[0].kind = ChKind::Beta;
+  ch[0].wlUm = 0.532;
+  ch[0].refWlUm = kTableRefWlUm;
+  ch[0].cbackScale = 1.0;
+  std::ostringstream so, se;
+  Console con(so, se, false);
+
+  // Lower edge of the shared x window must be lifted so both the sphere and
+  // the nonsphere tables stay in range (previously only r1_max was clipped).
+  {
+    Args a;
+    a.type = "sphere+agglomerate";
+    a.sphereFracSet = true;
+    a.sphereFrac = 0.5;
+    a.r0Min = 1e-4;
+    a.r0Max = 0.01;
+    a.r1Min = 0.01;
+    a.r1Max = 0.1;
+    const auto md = buildMixtureKernels(a, con, ch);
+    CHECK(md != nullptr);
+    CHECK(md->r0MinEff > a.r0Min);
+    CHECK(md->r1MaxEff >= a.r1Min);
+    CHECK(md->r0MinEff < md->r1MaxEff);
+    CHECK(static_cast<int>(md->sphInterp.size()) == static_cast<int>(md->aRe.size()));
+    for (const auto& t : md->sphInterp) CHECK(t != nullptr);
+    CHECK(md->sphInterp[0]->hasCext && md->sphInterp[0]->hasCback);
+    CHECK(ktableKernel(md->kts[0], 0, md->r0MinEff) > 0);
+  }
+
+  // Identical sphere/spheroid m grids -> the nearest match is exact, so the
+  // interpolation reduces to the original table.
+  {
+    Args a;
+    a.type = "sphere+spheroid";
+    a.sphereFracSet = true;
+    a.sphereFrac = 0.5;
+    a.r0Min = 0.05;
+    a.r0Max = 0.05;
+    a.r1Min = 0.45;
+    a.r1Max = 0.6;
+    const auto md = buildMixtureKernels(a, con, ch);
+    CHECK(md != nullptr);
+    CHECK(!md->aRe.empty());
+    for (std::size_t i = 0; i < md->aRe.size(); ++i) {
+      CHECK_CLOSE("spheroid nearest re", md->sRe[i], md->aRe[i], 1e-12);
+      CHECK_CLOSE("spheroid nearest im", md->sIm[i], md->aIm[i], 1e-12);
+    }
+  }
+}
+
+TEST(MixtureSphereBilinear) {
+  if (embedded::tables().empty()) {
+    std::printf("SKIP MixtureSphereBilinear: no embedded data\n");
+    return;
+  }
+  std::vector<Channel> ch(1);
+  ch[0].kind = ChKind::Beta;
+  ch[0].wlUm = 0.532;
+  ch[0].refWlUm = kTableRefWlUm;
+  ch[0].cbackScale = 1.0;
+  std::ostringstream so, se;
+  Console con(so, se, false);
+
+  Args a;
+  a.type = "sphere+agglomerate";
+  a.sphereFracSet = true;
+  a.sphereFrac = 0.5;
+  a.r0Min = 0.05;
+  a.r0Max = 0.05;
+  a.r1Min = 0.45;
+  a.r1Max = 0.6;
+  const auto md = buildMixtureKernels(a, con, ch);
+  CHECK(md != nullptr);
+
+  // Anchor 1.30+0.0043j is interior in both mre and mim, and brackets the
+  // sphere nodes re=[1.29,1.31], im=[0.0036,0.00589].
+  int ai = -1;
+  for (std::size_t i = 0; i < md->aRe.size(); ++i)
+    if (std::abs(md->aRe[i] - 1.30) < 1e-9 && std::abs(md->aIm[i] - 0.0043) < 1e-9)
+      ai = static_cast<int>(i);
+  CHECK(ai >= 0);
+  if (ai < 0) return;
+
+  const double re0 = 1.29, re1 = 1.31, im0 = 0.0036, im1 = 0.00589;
+  const double wre = (1.30 - re0) / (re1 - re0);
+  const double wim = (0.0043 - im0) / (im1 - im0);
+  TableSource src = TableSource::builtinType("sphere");
+  const double x = 1.0;
+  const double c00 = tableCrossSection(src.get(re0, im0, false), false, x);
+  const double c10 = tableCrossSection(src.get(re1, im0, false), false, x);
+  const double c01 = tableCrossSection(src.get(re0, im1, false), false, x);
+  const double c11 = tableCrossSection(src.get(re1, im1, false), false, x);
+  const double want = (1 - wre) * (1 - wim) * c00 + wre * (1 - wim) * c10 +
+                      (1 - wre) * wim * c01 + wre * wim * c11;
+  const Table& t = *md->sphInterp[static_cast<std::size_t>(ai)];
+  const double got = std::exp(t.spCext.eval(std::log(x)));
+  CHECK_CLOSE("bilinear sphere Cext", got, want, 1e-5);
 }
 
 TEST(EndToEndEmbedded) {

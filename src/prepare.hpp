@@ -21,6 +21,7 @@ struct RunSetup {
   std::vector<double> mRe, mIm;
   std::vector<KTable> kts;
   DepolSet ds;
+  double r0MinEff = 0.0;
   double r1MaxEff = 0.0;
   std::shared_ptr<MixtureData> mix;
   std::vector<double> sfrac;

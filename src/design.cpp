@@ -9,6 +9,7 @@
 #include "common.hpp"
 #include "linalg.hpp"
 #include "monotone.hpp"
+#include "parallel.hpp"
 
 namespace csolve {
 
@@ -17,7 +18,8 @@ Design designBuild(int nch, const std::vector<KTable>& kts,
                    const std::vector<double>& mIm,
                    const std::vector<double>& r0Grid,
                    const std::vector<double>& r1Grid, double minRatio,
-                   const DesignSpec& spec) {
+                   const DesignSpec& spec, const CancelToken* cancel,
+                   const FractionFn& progress, int jobs) {
   Design d;
   d.nch = nch;
   d.monotone = spec.monotone;
@@ -79,8 +81,12 @@ Design designBuild(int nch, const std::vector<KTable>& kts,
   d.s0.assign(static_cast<std::size_t>(d.nM * d.nW), 0.0);
   d.cond.assign(static_cast<std::size_t>(d.nM * d.nW), 0.0);
 
-  for (int im = 0; im < d.nM; ++im) {
-    for (int w = 0; w < d.nW; ++w) {
+  const int totalVariants = d.nM * d.nW;
+  parallelFor(
+      totalVariants, jobs, cancel,
+      [&](int idx) {
+      const int im = idx / d.nW;
+      const int w = idx % d.nW;
       const Geom& g = d.geom[static_cast<std::size_t>(w)];
       const int nn = g.nNodes();
       const int nunk = g.nUnknown;
@@ -120,8 +126,8 @@ Design designBuild(int nch, const std::vector<KTable>& kts,
       for (int j = 0; j < nch; ++j)
         for (int i = 0; i < nunk; ++i)
           d.A[off + static_cast<std::size_t>(j * nunk + i)] = Ab(j, i);
-    }
-  }
+      },
+      progress, 0.0, 1.0);
   return d;
 }
 
