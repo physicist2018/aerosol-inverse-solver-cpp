@@ -26,4 +26,8 @@ class Spline {
   std::vector<double> x_, y_, b_, c_, d_;
 };
 
+// Cubic spline through (log(xs[i]), log(ys[i])); evaluate it at log(x).
+Spline logLogSpline(const std::vector<double>& xs,
+                    const std::vector<double>& ys);
+
 }  // namespace csolve

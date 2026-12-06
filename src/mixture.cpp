@@ -99,30 +99,14 @@ Bracket bracketOf(const std::vector<double>& g, double v) {
     b.i0 = b.i1 = n - 1;
     return b;
   }
-  int lo = 0, hi = n - 1;
-  while (hi - lo > 1) {
-    const int mid = (lo + hi) / 2;
-    if (g[static_cast<std::size_t>(mid)] <= v)
-      lo = mid;
-    else
-      hi = mid;
-  }
+  const int lo = findInterval(g, v);
+  const int hi = lo + 1;
   const double g0 = g[static_cast<std::size_t>(lo)];
   const double g1 = g[static_cast<std::size_t>(hi)];
   b.i0 = lo;
   b.i1 = hi;
   b.w = (g1 > g0) ? (v - g0) / (g1 - g0) : 0.0;
   return b;
-}
-
-Spline logLogSpline(const std::vector<double>& xs,
-                    const std::vector<double>& ys) {
-  std::vector<double> lx(xs.size()), ly(ys.size());
-  for (std::size_t i = 0; i < xs.size(); ++i) {
-    lx[i] = std::log(xs[i]);
-    ly[i] = std::log(ys[i]);
-  }
-  return Spline(std::move(lx), std::move(ly));
 }
 
 // Bilinear interpolation of the sphere cross-section tables over (mre, mim)

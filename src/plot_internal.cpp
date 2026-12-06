@@ -144,11 +144,6 @@ std::string superscriptInt(int e) {
   return out;
 }
 
-std::string channelLabelInternal(const Channel &c) {
-  const std::string sym = (c.kind == ChKind::Beta) ? "β" : "α";
-  return sym + "_{" + formatG6(c.wlUm * 1e3) + "}";
-}
-
 bool isAsciiLetter(char c) {
   return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
 }
@@ -637,7 +632,7 @@ bool plotResultsInternal(const PlotOptions &po, const std::string &outPath,
       gFitL.marker(x, b, 4);
       yr3.add(b);
     }
-    p3.x.tick(x, sanitizeLabel(channelLabelInternal(ch[j])));
+    p3.x.tick(x, sanitizeLabel(channelLabel(ch[j])));
   }
   const auto yb3 =
       setLinear(p3.y, yr3.any ? yr3.lo : 0.0, yr3.any ? yr3.hi : 1.0);

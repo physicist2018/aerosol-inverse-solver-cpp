@@ -180,13 +180,6 @@ int seriesPoint(int i) {
   return kPts[((i % n) + n) % n];
 }
 
-// Channel tick label as a Greek symbol with a subscript wavelength, e.g.
-// beta at 355 nm -> "β_{355}" (enhanced-text subscript, no units).
-std::string channelLabel(const Channel& c) {
-  const std::string sym = (c.kind == ChKind::Beta) ? "β" : "α";
-  return sym + "_{" + formatG6(c.wlUm * 1e3) + "}";
-}
-
 int fontSizePx(const PlotOptions& po) {
   const double fs = po.fontSize > 0 ? po.fontSize : 12.0;
   return std::max(6, static_cast<int>(std::lround(fs)));

@@ -44,20 +44,26 @@ double trapz(const std::vector<double>& y, const std::vector<double>& x) {
   return sum;
 }
 
+int findInterval(const std::vector<double>& xs, double v) {
+  int lo = 0, hi = static_cast<int>(xs.size()) - 1;
+  while (hi - lo > 1) {
+    const int mid = (lo + hi) / 2;
+    if (v < xs[static_cast<std::size_t>(mid)])
+      hi = mid;
+    else
+      lo = mid;
+  }
+  return lo;
+}
+
 double interpClamped(double x, const std::vector<double>& xs,
                      const std::vector<double>& ys) {
   const int n = static_cast<int>(xs.size());
   if (n <= 0) return std::numeric_limits<double>::quiet_NaN();
   if (x <= xs[0]) return ys[0];
   if (x >= xs[static_cast<std::size_t>(n - 1)]) return ys[static_cast<std::size_t>(n - 1)];
-  int lo = 0, hi = n - 1;
-  while (hi - lo > 1) {
-    const int mid = (lo + hi) / 2;
-    if (x < xs[static_cast<std::size_t>(mid)])
-      hi = mid;
-    else
-      lo = mid;
-  }
+  const int lo = findInterval(xs, x);
+  const int hi = lo + 1;
   const double dx = xs[static_cast<std::size_t>(hi)] - xs[static_cast<std::size_t>(lo)];
   double w = 0.0;
   if (dx > 0) w = (x - xs[static_cast<std::size_t>(lo)]) / dx;

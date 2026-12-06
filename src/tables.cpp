@@ -27,21 +27,19 @@ std::string Channel::name() const {
   return k + "(" + formatG6(wlUm * 1e3) + " nm)";
 }
 
+// Channel tick label as a Greek symbol with a subscript wavelength, e.g.
+// beta at 355 nm -> "β_{355}" (enhanced-text subscript, no units).
+std::string channelLabel(const Channel& c) {
+  const std::string sym = (c.kind == ChKind::Beta) ? "β" : "α";
+  return sym + "_{" + formatG6(c.wlUm * 1e3) + "}";
+}
+
 namespace {
 
 int tokenIndex(const std::vector<std::string>& toks, const std::string& name) {
   for (std::size_t i = 0; i < toks.size(); ++i)
     if (toks[i] == name) return static_cast<int>(i);
   return -1;
-}
-
-Spline logLogSpline(const std::vector<double>& xs, const std::vector<double>& ys) {
-  std::vector<double> lx(xs.size()), ly(ys.size());
-  for (std::size_t i = 0; i < xs.size(); ++i) {
-    lx[i] = std::log(xs[i]);
-    ly[i] = std::log(ys[i]);
-  }
-  return Spline(std::move(lx), std::move(ly));
 }
 
 // Shared tail of the text and binary parsers: validates the columns, builds

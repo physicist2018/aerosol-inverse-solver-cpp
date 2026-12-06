@@ -45,6 +45,10 @@ inline int compareFloats(double a, double b) {
 std::vector<double> linspace(double a, double b, int n);
 std::vector<double> geomspace(double a, double b, int n);
 double trapz(const std::vector<double>& y, const std::vector<double>& x);
+// Binary search in ascending `xs` (requires xs.size() >= 2 and
+// xs.front() <= v <= xs.back()): returns the largest lo in [0, n-2] with
+// xs[lo] <= v, i.e. v lies in [xs[lo], xs[lo+1]]; exact hits resolve right.
+int findInterval(const std::vector<double>& xs, double v);
 double interpClamped(double x, const std::vector<double>& xs,
                      const std::vector<double>& ys);
 

@@ -42,6 +42,9 @@ struct Channel {
   [[nodiscard]] std::string name() const;
 };
 
+// Plot-style label "β_{532}" for a channel.
+std::string channelLabel(const Channel& c);
+
 struct Channels {
   std::vector<Channel> ch;
   // Upper coverage limit: min over channels of x_max*lambda/(2*pi).

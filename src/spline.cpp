@@ -5,6 +5,9 @@
 #include <algorithm>
 #include <cmath>
 #include <limits>
+#include <utility>
+
+#include "common.hpp"
 
 namespace csolve {
 
@@ -113,15 +116,7 @@ double Spline::eval(double t) const {
   } else if (t >= x_[static_cast<std::size_t>(n_ - 1)]) {
     lo = n_ - 2;
   } else {
-    int hi = n_ - 1;
-    lo = 0;
-    while (hi - lo > 1) {
-      const int mid = (lo + hi) / 2;
-      if (t < x_[static_cast<std::size_t>(mid)])
-        hi = mid;
-      else
-        lo = mid;
-    }
+    lo = findInterval(x_, t);
   }
   const double dx = t - x_[static_cast<std::size_t>(lo)];
   return y_[static_cast<std::size_t>(lo)] +
@@ -149,6 +144,16 @@ double Spline::evalHint(double t, int& hint) const {
          dx * (b_[static_cast<std::size_t>(lo)] +
                dx * (c_[static_cast<std::size_t>(lo)] +
                      dx * d_[static_cast<std::size_t>(lo)]));
+}
+
+Spline logLogSpline(const std::vector<double>& xs,
+                    const std::vector<double>& ys) {
+  std::vector<double> lx(xs.size()), ly(ys.size());
+  for (std::size_t i = 0; i < xs.size(); ++i) {
+    lx[i] = std::log(xs[i]);
+    ly[i] = std::log(ys[i]);
+  }
+  return Spline(std::move(lx), std::move(ly));
 }
 
 }  // namespace csolve

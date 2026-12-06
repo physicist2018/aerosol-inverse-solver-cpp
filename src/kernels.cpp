@@ -7,12 +7,9 @@
 #include <stdexcept>
 
 #include "common.hpp"
+#include "stats.hpp"
 
 namespace csolve {
-
-namespace {
-double qDvolLocal(double r) { return 3.0 / (4.0 * kPi * r * r * r * r); }
-}  // namespace
 
 int normalizeKernelOrder(int k) {
   if (k < kKernelNumber || k > kKernelFourth) return kDefaultKernelOrder;
@@ -33,7 +30,7 @@ double kernelScale(int order, double r) {
 }
 
 double kernelWeight(int order, double r) {
-  if (normalizeKernelOrder(order) == kKernelVolume) return qDvolLocal(r);
+  if (normalizeKernelOrder(order) == kKernelVolume) return qDvol(r);
   return 1.0 / (r * kernelScale(order, r));
 }
 

@@ -283,16 +283,7 @@ Geom geomBuildBins(double r0, double r1, int bins, int order,
 int binIndexAt(const std::vector<double>& edges, double r) {
   const int n = static_cast<int>(edges.size());
   if (n < 2 || r < edges[0] || r > edges[static_cast<std::size_t>(n - 1)]) return -1;
-  int lo = 0, hi = n - 1;
-  while (hi - lo > 1) {
-    const int mid = (lo + hi) / 2;
-    if (r < edges[static_cast<std::size_t>(mid)])
-      hi = mid;
-    else
-      lo = mid;
-  }
-  if (lo > n - 2) lo = n - 2;
-  return lo;
+  return findInterval(edges, r);
 }
 
 }  // namespace csolve
