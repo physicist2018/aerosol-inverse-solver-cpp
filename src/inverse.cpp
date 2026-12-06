@@ -341,13 +341,17 @@ Solutions scanVariants(const Design& d, const std::vector<double>& g1,
       if (!nonneg) {
         Vec x;
         if (solveSPD(M, b0, x)) return x;
+        noteCholSvdFallback();
         return solveGamma(A, gam, weights, g1n, false, d.regOrder);
       }
       Mat aug;
       Vec rhs;
       buildAug(A, gam, weights, g1n, d.regOrder, aug, rhs);
       Vec probe;
-      if (!solveSPD(M, b0, probe)) return nnls(aug, rhs);
+      if (!solveSPD(M, b0, probe)) {
+        noteCholSvdFallback();
+        return nnls(aug, rhs);
+      }
       return nnlsNormalEq(aug, rhs, M, b0);
     };
 

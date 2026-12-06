@@ -85,6 +85,14 @@ void formNormalEqWeighted(const Mat& a, const Vec& b, const Vec& w, Mat& M,
 // fall back to the rank-revealing SVD least squares.
 bool solveSPD(const Mat& M, const Vec& rhs, Vec& x);
 
+// Cholesky backend SVD-fallback accounting (thread-safe). The counter is
+// incremented whenever the Cholesky path has to fall back to SVD (ill-conditioned
+// normal matrix, rank-deficient active subset, etc.). Reset once per run and
+// reported to the log/console.
+void resetCholFallbackCount();
+long long cholFallbackCount();
+void noteCholSvdFallback();
+
 // Non-negative least squares (Lawson-Hanson) operating on precomputed normal
 // equations M = a^T a, rhs = a^T b. `a`, `b` are only used to fall back to the
 // SVD least squares on singular active subsets.

@@ -19,6 +19,7 @@
 #include "inverse.hpp"
 #include "json.hpp"
 #include "kernels.hpp"
+#include "linalg.hpp"
 #include "mixture.hpp"
 #include "parallel.hpp"
 #include "plot.hpp"
@@ -1086,6 +1087,7 @@ void runBatch(const Args& a, Console& c, BatchResult* out,
   throwIfCancelled(cancel);
   reportProgress(progress, Stage::Prepare, 0.0);
   const int jobs = resolveJobs(a.jobs);
+  resetCholFallbackCount();
   BatchInput b = parseBatchTxt(a.batch);
   c.printf("batch processing: %s\n", a.batch.c_str());
   if (a.batchThin > 0) b = thinBatchAltitudes(b, a.batchThin, c);
@@ -1369,6 +1371,9 @@ void runBatch(const Args& a, Console& c, BatchResult* out,
                  "Доля сфер по объёму (смесь)");
   }
 
+  if (a.solver == SolveBackend::Cholesky)
+    c.printf("solver chol: SVD fallback count = %lld\n",
+             static_cast<long long>(cholFallbackCount()));
   c.printf("batch processing finished; results: %s\n", outDir.c_str());
 
   if (!a.report.empty() || out != nullptr) {

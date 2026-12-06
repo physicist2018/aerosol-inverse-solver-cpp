@@ -15,6 +15,7 @@
 #include "console.hpp"
 #include "depol.hpp"
 #include "kernels.hpp"
+#include "linalg.hpp"
 #include "mixture.hpp"
 #include "parallel.hpp"
 #include "plot.hpp"
@@ -136,6 +137,7 @@ RunResult computeRun(const RunRequest& req, Console& c,
   const Args& a = req.args;
   throwIfCancelled(cancel);
   const int jobs = resolveJobs(a.jobs);
+  resetCholFallbackCount();
   RunResult r;
   r.demo = req.demo;
   MeasurementInput in = req.input;
@@ -314,6 +316,9 @@ RunResult computeRun(const RunRequest& req, Console& c,
     throw std::runtime_error(
         "no valid window [r0, r1] - check the bounds and min-ratio");
   reportEnsembleSize(a, sols.n, c);
+  if (a.solver == SolveBackend::Cholesky)
+    c.printf("solver chol: SVD fallback count = %lld\n",
+             static_cast<long long>(cholFallbackCount()));
   if (depProj && a.depolRatioMode == DepolMode::Rank)
     rankByDepol(sols, *depProj, depTargets, a.depolRatioW);
 

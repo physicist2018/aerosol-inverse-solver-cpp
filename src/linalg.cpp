@@ -3,6 +3,7 @@
 #include "linalg.hpp"
 
 #include <algorithm>
+#include <atomic>
 #include <cmath>
 #include <limits>
 #include <vector>
@@ -16,6 +17,9 @@ namespace {
 // solution retains ~1e-6 relative accuracy in double precision. Rank-deficient
 // or near-singular windows fall back to the rank-revealing SVD.
 constexpr double kPivotFloor = 1e-5;
+
+// Thread-safe count of SVD fallbacks taken by the Cholesky backend.
+std::atomic<long long> g_cholSvdFallbacks{0};
 
 // Checks the smallest/largest pivot of a factor against a relative floor.
 bool pivotsAcceptable(const Vec& diag, double floorRel) {
@@ -44,6 +48,18 @@ Vec lstsqQrImpl(const Mat& a, const Vec& b) {
 }
 
 }  // namespace
+
+void resetCholFallbackCount() {
+  g_cholSvdFallbacks.store(0, std::memory_order_relaxed);
+}
+
+long long cholFallbackCount() {
+  return g_cholSvdFallbacks.load(std::memory_order_relaxed);
+}
+
+void noteCholSvdFallback() {
+  g_cholSvdFallbacks.fetch_add(1, std::memory_order_relaxed);
+}
 
 NormCond svdNormCond(const Mat& a) {
   const int m = static_cast<int>(a.rows());
@@ -316,6 +332,7 @@ Vec nnlsNormalEq(const Mat& a, const Vec& b, const Mat& M, const Vec& rhs) {
 
       Vec z;
       if (!solveSPD(subM, subR, z)) {
+        noteCholSvdFallback();
         Mat sub(m, np);
         for (int i = 0; i < m; ++i)
           for (int k = 0; k < np; ++k)
@@ -362,6 +379,7 @@ Vec lstsqBackend(const Mat& a, const Vec& b, SolveBackend backend) {
   formNormalEq(a, b, M, rhs);
   Vec x;
   if (solveSPD(M, rhs, x)) return x;
+  noteCholSvdFallback();
   return lstsq(a, b);
 }
 
@@ -378,7 +396,10 @@ Vec nnlsBackend(const Mat& a, const Vec& b, SolveBackend backend) {
   Vec rhs;
   formNormalEq(a, b, M, rhs);
   Vec probe;
-  if (!solveSPD(M, rhs, probe)) return nnls(a, b);
+  if (!solveSPD(M, rhs, probe)) {
+    noteCholSvdFallback();
+    return nnls(a, b);
+  }
   return nnlsNormalEq(a, b, M, rhs);
 }
 
