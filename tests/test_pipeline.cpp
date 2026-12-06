@@ -470,6 +470,111 @@ TEST(MixtureKernels) {
   CHECK(ktableKernel(md->ktsSph[0], 0, 0.5) > 0);
 }
 
+TEST(MixtureInterpolationAndCoverage) {
+  if (embedded::tables().empty()) {
+    std::printf("SKIP MixtureInterpolationAndCoverage: no embedded data\n");
+    return;
+  }
+  std::vector<Channel> ch(1);
+  ch[0].kind = ChKind::Beta;
+  ch[0].wlUm = 0.532;
+  ch[0].refWlUm = kTableRefWlUm;
+  ch[0].cbackScale = 1.0;
+  std::ostringstream so, se;
+  Console con(so, se, false);
+
+  // Lower edge of the shared x window must be lifted so both the sphere and
+  // the nonsphere tables stay in range (previously only r1_max was clipped).
+  {
+    Args a;
+    a.type = "sphere+agglomerate";
+    a.sphereFracSet = true;
+    a.sphereFrac = 0.5;
+    a.r0Min = 1e-4;
+    a.r0Max = 0.01;
+    a.r1Min = 0.01;
+    a.r1Max = 0.1;
+    const auto md = buildMixtureKernels(a, con, ch);
+    CHECK(md != nullptr);
+    CHECK(md->r0MinEff > a.r0Min);
+    CHECK(md->r1MaxEff >= a.r1Min);
+    CHECK(md->r0MinEff < md->r1MaxEff);
+    CHECK(static_cast<int>(md->sphInterp.size()) == static_cast<int>(md->aRe.size()));
+    for (const auto& t : md->sphInterp) CHECK(t != nullptr);
+    CHECK(md->sphInterp[0]->hasCext && md->sphInterp[0]->hasCback);
+    CHECK(ktableKernel(md->kts[0], 0, md->r0MinEff) > 0);
+  }
+
+  // Identical sphere/spheroid m grids -> the nearest match is exact, so the
+  // interpolation reduces to the original table.
+  {
+    Args a;
+    a.type = "sphere+spheroid";
+    a.sphereFracSet = true;
+    a.sphereFrac = 0.5;
+    a.r0Min = 0.05;
+    a.r0Max = 0.05;
+    a.r1Min = 0.45;
+    a.r1Max = 0.6;
+    const auto md = buildMixtureKernels(a, con, ch);
+    CHECK(md != nullptr);
+    CHECK(!md->aRe.empty());
+    for (std::size_t i = 0; i < md->aRe.size(); ++i) {
+      CHECK_CLOSE("spheroid nearest re", md->sRe[i], md->aRe[i], 1e-12);
+      CHECK_CLOSE("spheroid nearest im", md->sIm[i], md->aIm[i], 1e-12);
+    }
+  }
+}
+
+TEST(MixtureSphereBilinear) {
+  if (embedded::tables().empty()) {
+    std::printf("SKIP MixtureSphereBilinear: no embedded data\n");
+    return;
+  }
+  std::vector<Channel> ch(1);
+  ch[0].kind = ChKind::Beta;
+  ch[0].wlUm = 0.532;
+  ch[0].refWlUm = kTableRefWlUm;
+  ch[0].cbackScale = 1.0;
+  std::ostringstream so, se;
+  Console con(so, se, false);
+
+  Args a;
+  a.type = "sphere+agglomerate";
+  a.sphereFracSet = true;
+  a.sphereFrac = 0.5;
+  a.r0Min = 0.05;
+  a.r0Max = 0.05;
+  a.r1Min = 0.45;
+  a.r1Max = 0.6;
+  const auto md = buildMixtureKernels(a, con, ch);
+  CHECK(md != nullptr);
+
+  // Anchor 1.30+0.0043j is interior in both mre and mim, and brackets the
+  // sphere nodes re=[1.29,1.31], im=[0.0036,0.00589].
+  int ai = -1;
+  for (std::size_t i = 0; i < md->aRe.size(); ++i)
+    if (std::abs(md->aRe[i] - 1.30) < 1e-9 && std::abs(md->aIm[i] - 0.0043) < 1e-9)
+      ai = static_cast<int>(i);
+  CHECK(ai >= 0);
+  if (ai < 0) return;
+
+  const double re0 = 1.29, re1 = 1.31, im0 = 0.0036, im1 = 0.00589;
+  const double wre = (1.30 - re0) / (re1 - re0);
+  const double wim = (0.0043 - im0) / (im1 - im0);
+  TableSource src = TableSource::builtinType("sphere");
+  const double x = 1.0;
+  const double c00 = tableCrossSection(src.get(re0, im0, false), false, x);
+  const double c10 = tableCrossSection(src.get(re1, im0, false), false, x);
+  const double c01 = tableCrossSection(src.get(re0, im1, false), false, x);
+  const double c11 = tableCrossSection(src.get(re1, im1, false), false, x);
+  const double want = (1 - wre) * (1 - wim) * c00 + wre * (1 - wim) * c10 +
+                      (1 - wre) * wim * c01 + wre * wim * c11;
+  const Table& t = *md->sphInterp[static_cast<std::size_t>(ai)];
+  const double got = std::exp(t.spCext.eval(std::log(x)));
+  CHECK_CLOSE("bilinear sphere Cext", got, want, 1e-5);
+}
+
 TEST(EndToEndEmbedded) {
   if (embedded::tables().empty()) {
     std::printf("SKIP EndToEndEmbedded: no embedded data\n");

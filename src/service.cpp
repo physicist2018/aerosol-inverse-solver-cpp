@@ -213,12 +213,12 @@ RunResult computeRun(const RunRequest& req, Console& c,
       const KTable* kt = st.mix->demoKernel(st.trueRe, st.trueIm, st.trueSfrac);
       if (kt == nullptr)
         throw std::runtime_error("demo: no combined kernel for the true m");
-      in.g1 = forwardMeasurements(*kt, {a.r0Min, st.r1MaxEff}, 24, 0.05);
+      in.g1 = forwardMeasurements(*kt, {st.r0MinEff, st.r1MaxEff}, 24, 0.05);
     } else {
       const int idx = mIndex(st.mRe, st.mIm, st.trueRe, st.trueIm);
       if (idx < 0) throw std::runtime_error("demo: m index not found");
       in.g1 = forwardMeasurements(st.kts[static_cast<std::size_t>(idx)],
-                                  {a.r0Min, st.r1MaxEff}, 24, 0.05);
+                                  {st.r0MinEff, st.r1MaxEff}, 24, 0.05);
     }
     if (a.noise > 0) {
       XorShift rng(a.seed);
@@ -233,7 +233,7 @@ RunResult computeRun(const RunRequest& req, Console& c,
     c.print(line);
   }
 
-  const std::vector<double> r0Grid = geomspace(a.r0Min, a.r0Max, a.nr0);
+  const std::vector<double> r0Grid = geomspace(st.r0MinEff, a.r0Max, a.nr0);
   const std::vector<double> r1Grid = geomspace(a.r1Min, st.r1MaxEff, a.nr1);
 
   DesignSpec spec;
@@ -320,7 +320,7 @@ RunResult computeRun(const RunRequest& req, Console& c,
   reportProgress(progress, Stage::Output, 0.95);
   const double tOut = nowSec();
   Profile prof =
-      profileFinalize(a, in.channels, st.kts, sols, design.geom, a.r0Min,
+      profileFinalize(a, in.channels, st.kts, sols, design.geom, st.r0MinEff,
                       st.r1MaxEff, in.g1, &st.ds, st.src.get(), st.mix.get(),
                       &in.depWl, &in.depVal, &c);
   r.tOutput = nowSec() - tOut;

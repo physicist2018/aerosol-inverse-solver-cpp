@@ -836,7 +836,7 @@ void emitProfile(const Args& a, const std::string& outDir, double h,
                  const std::vector<KTable>& kts,
                  const std::vector<double>& mre,
                  const std::vector<double>& mim,
-                 const std::vector<Geom>& geom, double r1Max,
+                 const std::vector<Geom>& geom, double r0Min, double r1Max,
                  const std::vector<CommonWl>& common, int nl, bool writeLidar,
                  Metrics& met, int hi, const DepolSet& ds, TableSource& src,
                  const MixtureData* mix,
@@ -848,7 +848,7 @@ void emitProfile(const Args& a, const std::string& outDir, double h,
   if (b.ndep > 0)
     for (int k = 0; k < b.ndep; ++k)
       measVals.push_back(b.dep[static_cast<std::size_t>(hi * b.ndep + k)]);
-  const Profile prof = profileFinalize(a, solveCh, kts, sols, geom, a.r0Min,
+  const Profile prof = profileFinalize(a, solveCh, kts, sols, geom, r0Min,
                                        r1Max, g1, &ds, &src, mix, &b.depWl,
                                        &measVals, &c, scratch);
 
@@ -1123,7 +1123,7 @@ void runBatch(const Args& a, Console& c, BatchResult* out,
 
   RunSetup st = prepareRun(a, c, solveCh, false, 1.45, -0.005, b.depWl);
 
-  const std::vector<double> r0Grid = geomspace(a.r0Min, a.r0Max, a.nr0);
+  const std::vector<double> r0Grid = geomspace(st.r0MinEff, a.r0Max, a.nr0);
   const std::vector<double> r1Grid = geomspace(a.r1Min, st.r1MaxEff, a.nr1);
   DesignSpec spec;
   spec.monotone = (a.method == Method::Monotone);
@@ -1190,7 +1190,7 @@ void runBatch(const Args& a, Console& c, BatchResult* out,
   // Altitude-independent grids and the spectral interpolation cache, built once
   // and reused for every altitude.
   ProfileScratch profileScratch;
-  initProfileScratch(a, a.r0Min, st.r1MaxEff, profileScratch);
+  initProfileScratch(a, st.r0MinEff, st.r1MaxEff, profileScratch);
 
   const bool retain = a.lidarRatioCons && b.nAlt >= 2 && nl > 0;
   if (retain) {
@@ -1248,9 +1248,9 @@ void runBatch(const Args& a, Console& c, BatchResult* out,
           b.data.begin() + static_cast<std::ptrdiff_t>((h + 1) * b.nch));
       emitProfile(a, outDir, b.alt[static_cast<std::size_t>(h)], b, solveCh, g1,
                   per[static_cast<std::size_t>(h)], st.kts, st.mRe, st.mIm,
-                  design.geom, st.r1MaxEff, common, nl, writeLidar, met, h,
-                  st.ds, *st.src, st.mix.get(), altitudeOut, out, c,
-                  &profileScratch);
+                  design.geom, st.r0MinEff, st.r1MaxEff, common, nl,
+                  writeLidar, met, h, st.ds, *st.src, st.mix.get(), altitudeOut,
+                  out, c, &profileScratch);
     }
   } else {
     if (a.lidarRatioCons && b.nAlt < 2)
@@ -1276,8 +1276,8 @@ void runBatch(const Args& a, Console& c, BatchResult* out,
                      0.80 + 0.18 * (static_cast<double>(h) / std::max(1, b.nAlt)),
                      "altitude " + formatG6(b.alt[static_cast<std::size_t>(h)]));
       emitProfile(a, outDir, b.alt[static_cast<std::size_t>(h)], b, solveCh, g1,
-                  sols, st.kts, st.mRe, st.mIm, design.geom, st.r1MaxEff,
-                  common, nl, writeLidar, met, h, st.ds, *st.src,
+                  sols, st.kts, st.mRe, st.mIm, design.geom, st.r0MinEff,
+                  st.r1MaxEff, common, nl, writeLidar, met, h, st.ds, *st.src,
                   st.mix.get(), altitudeOut, out, c, &profileScratch);
     }
   }

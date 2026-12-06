@@ -23,14 +23,17 @@ struct MixtureData {
   double cbackNon = 1.0;
 
   std::vector<double> aRe, aIm;  // anchor grid (nonsphere m)
-  std::vector<double> sRe, sIm;  // nearest sphere m
+  std::vector<double> sRe, sIm;  // nearest sphere m (for display/fallback)
+  // Sphere tables interpolated in (mre, mim) at fixed x for each anchor.
+  std::vector<std::unique_ptr<Table>> sphInterp;
   std::vector<const Table*> aSphTab, aNonTab;
   std::vector<KTable> ktsSph, ktsNon;
 
   int nSf = 1;
   std::vector<double> sfracGrid;
   bool fixed = false;
-  double r1MaxEff = 0.0;
+  double r0MinEff = 0.0;  // lower r bound where both tables cover x
+  double r1MaxEff = 0.0;  // upper r bound where both tables cover x
 
   // Expanded (anchor x sfrac) arrays.
   std::vector<double> mRe, mIm, sfrac;

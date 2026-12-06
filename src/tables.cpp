@@ -487,6 +487,7 @@ Channels loadTableChannels(TableSource& src, double mre, double mim,
           tab.path +
           ": mkbase-format header with columns 'x' and 'Cback' not found");
     out.cap = std::min(out.cap, tab.xMax * ch.wlUm / (2.0 * kPi));
+    out.capLo = std::max(out.capLo, tab.xMin * ch.wlUm / (2.0 * kPi));
     out.ch.push_back(ch);
   }
   return out;

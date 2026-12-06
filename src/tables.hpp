@@ -44,7 +44,10 @@ struct Channel {
 
 struct Channels {
   std::vector<Channel> ch;
+  // Upper coverage limit: min over channels of x_max*lambda/(2*pi).
   double cap = std::numeric_limits<double>::infinity();
+  // Lower coverage limit: max over channels of x_min*lambda/(2*pi).
+  double capLo = 0.0;
 };
 
 struct ParsedTable {

@@ -58,6 +58,7 @@ RunSetup prepareRun(const Args& a, Console& c, const std::vector<Channel>& baseC
   RunSetup st;
   st.trueRe = trueRe;
   st.trueIm = trueIm;
+  st.r0MinEff = a.r0Min;
 
   std::vector<double> depWls;
   depWls.reserve(baseCh.size() + depWl.size());
@@ -71,6 +72,7 @@ RunSetup prepareRun(const Args& a, Console& c, const std::vector<Channel>& baseC
     st.mIm = st.mix->mIm;
     st.kts = st.mix->kts;
     st.sfrac = st.mix->sfrac;
+    st.r0MinEff = st.mix->r0MinEff;
     st.r1MaxEff = st.mix->r1MaxEff;
     if (demo) {
       const auto [re, im] = resolveDemoM(trueRe, trueIm, a, st.mix->aRe,
@@ -83,7 +85,7 @@ RunSetup prepareRun(const Args& a, Console& c, const std::vector<Channel>& baseC
       c.printf("  demo true: m = %g%+gj, sfrac = %g\n", st.trueRe, st.trueIm,
                st.trueSfrac);
 
-    st.ds = depolSetBuildMixed(*st.mix, depWls, a.tableRefWl, a.r0Min,
+    st.ds = depolSetBuildMixed(*st.mix, depWls, a.tableRefWl, st.r0MinEff,
                                st.r1MaxEff, a.dxMax, c);
     depolSetReportMixed(st.ds, *st.mix, c);
     return st;
