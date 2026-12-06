@@ -20,6 +20,8 @@
 
 #include "strutil.hpp"
 
+#include "crc32.hpp"
+
 namespace csolve {
 
 namespace {
@@ -38,23 +40,6 @@ void put32(std::string& out, std::uint32_t v) {
   out.push_back(static_cast<char>((v >> 8) & 0xFFu));
   out.push_back(static_cast<char>((v >> 16) & 0xFFu));
   out.push_back(static_cast<char>((v >> 24) & 0xFFu));
-}
-
-std::uint32_t crc32(const std::string& data) {
-  static const std::array<std::uint32_t, 256> table = [] {
-    std::array<std::uint32_t, 256> t{};
-    for (std::uint32_t i = 0; i < 256; ++i) {
-      std::uint32_t c = i;
-      for (int k = 0; k < 8; ++k)
-        c = (c & 1u) != 0u ? 0xEDB88320u ^ (c >> 1) : c >> 1;
-      t[i] = c;
-    }
-    return t;
-  }();
-  std::uint32_t c = 0xFFFFFFFFu;
-  for (unsigned char b : data)
-    c = table[(c ^ b) & 0xFFu] ^ (c >> 8);
-  return c ^ 0xFFFFFFFFu;
 }
 
 std::tm localTime() {

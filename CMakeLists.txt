@@ -53,6 +53,7 @@ find_package(Threads REQUIRED)
 set(CSOLVE_EMBED_SRC)
 if(CSOLVE_EMBED_BASES)
   add_executable(csolve_embed_gen tools/embed_tables.cpp)
+  target_include_directories(csolve_embed_gen PRIVATE src)
 
   file(GLOB _csolve_base_sets LIST_DIRECTORIES true CONFIGURE_DEPENDS
        "${CMAKE_CURRENT_SOURCE_DIR}/bases/*")

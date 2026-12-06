@@ -14,6 +14,8 @@
 #include <string_view>
 #include <vector>
 
+#include "crc32.hpp"
+
 #ifndef CSOLVE_NO_EMBEDDED_TABLES
 #include "embedded_detail.hpp"
 #endif
@@ -75,16 +77,6 @@ std::vector<std::uint8_t> base64Decode(std::string_view in) {
   if (qn != 0)
     throw std::runtime_error("embedded tables: truncated base64 data");
   return out;
-}
-
-std::uint32_t crc32(const std::uint8_t* data, std::size_t len) {
-  std::uint32_t crc = 0xFFFFFFFFu;
-  for (std::size_t i = 0; i < len; ++i) {
-    crc ^= data[i];
-    for (int k = 0; k < 8; ++k)
-      crc = (crc & 1u) ? (crc >> 1) ^ 0xEDB88320u : (crc >> 1);
-  }
-  return ~crc;
 }
 
 class Reader {
