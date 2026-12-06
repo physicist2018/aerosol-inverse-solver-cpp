@@ -18,6 +18,8 @@
 #include <utility>
 #include <vector>
 
+#include "strutil.hpp"
+
 namespace csolve {
 
 namespace {
@@ -171,28 +173,11 @@ void writeStoredZip(const std::string& path,
 
 // ------------------------------------------------------------ helpers ------
 
-std::string lower(std::string s) {
-  std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
-    return static_cast<char>(std::tolower(c));
-  });
-  return s;
-}
-
+// Like strutil::splitLines, but trailing newlines do not create empty lines.
 std::vector<std::string> splitLines(const std::string& s) {
-  std::string t = s;
-  while (!t.empty() && t.back() == '\n') t.pop_back();
-  std::vector<std::string> out;
-  std::size_t start = 0;
-  for (;;) {
-    const std::size_t pos = t.find('\n', start);
-    if (pos == std::string::npos) {
-      out.push_back(t.substr(start));
-      break;
-    }
-    out.push_back(t.substr(start, pos - start));
-    start = pos + 1;
-  }
-  return out;
+  std::string_view v = s;
+  while (!v.empty() && v.back() == '\n') v.remove_suffix(1);
+  return strutil::splitLines(v);
 }
 
 std::string xmlEscape(const std::string& s) {
@@ -699,7 +684,7 @@ void writeReportDoc(const std::string& dir, const std::string& file,
   }
 
   const std::vector<LoadedSection> sections = loadSections(doc.sections, c);
-  const std::string ext = lower(p.extension().string());
+  const std::string ext = strutil::lower(p.extension().string());
   if (ext == ".odt")
     writeOdt(p.string(), doc, sections);
   else

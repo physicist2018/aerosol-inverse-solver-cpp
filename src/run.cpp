@@ -17,6 +17,7 @@
 #include "json.hpp"
 #include "report_doc.hpp"
 #include "service.hpp"
+#include "strutil.hpp"
 
 #ifndef CSOLVE_VERSION
 #define CSOLVE_VERSION "1.0.0"
@@ -25,12 +26,6 @@
 namespace csolve {
 
 namespace {
-
-std::string lowercase(std::string s) {
-  for (char& ch : s)
-    ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-  return s;
-}
 
 void run(const Args& a, Console& c, double tAll) {
   if (!a.batch.empty()) {
@@ -87,7 +82,7 @@ int runMain(const std::vector<std::string>& argv) {
       a.plotFormat = "svg";
       if (!a.out.empty()) {
         std::filesystem::path outPath(a.out);
-        if (lowercase(outPath.extension().string()) != ".svg") {
+        if (strutil::lower(outPath.extension().string()) != ".svg") {
           outPath.replace_extension(".svg");
           c.warnf("[warning] --plotting=internal: plot output renamed to %s\n",
                   outPath.string().c_str());
@@ -104,7 +99,7 @@ int runMain(const std::vector<std::string>& argv) {
       }
       if (!a.out.empty()) {
         std::filesystem::path outPath(a.out);
-        if (lowercase(outPath.extension().string()) != ".svg") {
+        if (strutil::lower(outPath.extension().string()) != ".svg") {
           outPath.replace_extension(".svg");
           c.warnf("[warning] --report: plot output renamed to %s\n",
                   outPath.string().c_str());

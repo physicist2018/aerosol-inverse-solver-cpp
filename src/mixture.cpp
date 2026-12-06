@@ -125,32 +125,6 @@ Spline logLogSpline(const std::vector<double>& xs,
   return Spline(std::move(lx), std::move(ly));
 }
 
-// Build Channels for a (possibly interpolated) table, mirroring
-// loadTableChannels() but without going through the TableSource lookup.
-Channels channelsForTable(const Table& tab, const std::vector<Channel>& base,
-                          double refWl, double cbackScale) {
-  Channels out;
-  out.ch.reserve(base.size());
-  for (const Channel& b : base) {
-    Channel ch = b;
-    ch.tab = &tab;
-    ch.refWlUm = refWl;
-    ch.cbackScale = (ch.kind == ChKind::Beta) ? cbackScale : 1.0;
-    if (ch.kind == ChKind::Alpha && !tab.hasCext)
-      throw std::runtime_error(
-          tab.path +
-          ": mkbase-format header with columns 'x' and 'Cext' not found");
-    if (ch.kind == ChKind::Beta && !tab.hasCback)
-      throw std::runtime_error(
-          tab.path +
-          ": mkbase-format header with columns 'x' and 'Cback' not found");
-    out.cap = std::min(out.cap, tab.xMax * ch.wlUm / (2.0 * kPi));
-    out.capLo = std::max(out.capLo, tab.xMin * ch.wlUm / (2.0 * kPi));
-    out.ch.push_back(ch);
-  }
-  return out;
-}
-
 // Bilinear interpolation of the sphere cross-section tables over (mre, mim)
 // at fixed x. The result is a synthetic Table on the sphere x grid, so all
 // downstream consumers (kernels, S11/S22, spectra) evaluate sphere and

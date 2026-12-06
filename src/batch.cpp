@@ -23,6 +23,7 @@
 #include "mixture.hpp"
 #include "parallel.hpp"
 #include "plot.hpp"
+#include "strutil.hpp"
 #include "prepare.hpp"
 #include "profile.hpp"
 #include "report.hpp"
@@ -36,35 +37,6 @@ namespace fs = std::filesystem;
 
 namespace {
 
-std::string trim(const std::string& s) {
-  const auto b = s.find_first_not_of(" \t\r\n\v\f");
-  if (b == std::string::npos) return {};
-  const auto e = s.find_last_not_of(" \t\r\n\v\f");
-  return s.substr(b, e - b + 1);
-}
-
-std::vector<std::string> fields(const std::string& s) {
-  std::vector<std::string> out;
-  std::size_t i = 0;
-  while (i < s.size()) {
-    while (i < s.size() && std::isspace(static_cast<unsigned char>(s[i]))) ++i;
-    if (i >= s.size()) break;
-    const std::size_t j = i;
-    while (i < s.size() && !std::isspace(static_cast<unsigned char>(s[i]))) ++i;
-    out.push_back(s.substr(j, i - j));
-  }
-  return out;
-}
-
-bool parseDouble(const std::string& s, double& out) {
-  if (s.empty()) return false;
-  char* end = nullptr;
-  const double v = std::strtod(s.c_str(), &end);
-  if (end != s.c_str() + s.size()) return false;
-  out = v;
-  return true;
-}
-
 struct ColSpec {
   bool dep = false;
   ChKind kind = ChKind::Alpha;
@@ -74,9 +46,7 @@ struct ColSpec {
 
 bool parseBatchColumnName(const std::string& nm, ColSpec& spec) {
   if (nm.size() < 2) return false;
-  std::string low = nm;
-  std::transform(low.begin(), low.end(), low.begin(),
-                 [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+  const std::string low = strutil::lower(nm);
   if (low.rfind("dep", 0) == 0) {
     const std::string digits = nm.substr(3);
     if (digits.empty()) return false;
@@ -599,14 +569,12 @@ BatchInput parseBatchText(const std::string& text, const std::string& disp) {
   bool haveHeader = false, haveRow = false;
   std::string line;
   while (std::getline(in, line)) {
-    const std::string s = trim(line);
+    const std::string s(strutil::trim(line));
     if (s.empty() || s[0] == '#') continue;
-    const std::vector<std::string> toks = fields(s);
+    const std::vector<std::string> toks = strutil::fields(s);
     if (toks.empty()) continue;
     if (!haveHeader) {
-      std::string low = toks[0];
-      std::transform(low.begin(), low.end(), low.begin(),
-                     [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+      const std::string low = strutil::lower(toks[0]);
       if (low != "altitude" && low != "alt" && low != "h")
         throw std::runtime_error("first header field must be 'Altitude', got '" +
                                  toks[0] + "'");
@@ -638,18 +606,18 @@ BatchInput parseBatchText(const std::string& text, const std::string& disp) {
       throw std::runtime_error("expected " + std::to_string(specs.size()) +
                                " values per row, got " +
                                std::to_string(toks.size() - 1) + ": '" + s + "'");
-    double hv = 0.0;
-    if (!parseDouble(toks[0], hv))
+    const auto hv = strutil::parseDouble(toks[0]);
+    if (!hv)
       throw std::runtime_error("failed to parse line '" + s + "'");
-    b.alt.push_back(hv);
+    b.alt.push_back(*hv);
     for (std::size_t i = 0; i < specs.size(); ++i) {
-      double v = 0.0;
-      if (!parseDouble(toks[i + 1], v))
+      const auto v = strutil::parseDouble(toks[i + 1]);
+      if (!v)
         throw std::runtime_error("failed to parse line '" + s + "'");
       if (specs[i].dep)
-        b.dep.push_back(v);
+        b.dep.push_back(*v);
       else
-        b.data.push_back(v);
+        b.data.push_back(*v);
     }
     haveRow = true;
   }

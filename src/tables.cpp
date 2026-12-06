@@ -15,6 +15,7 @@
 #include <string_view>
 
 #include "common.hpp"
+#include "strutil.hpp"
 #include "embedded.hpp"
 
 namespace csolve {
@@ -27,55 +28,6 @@ std::string Channel::name() const {
 }
 
 namespace {
-
-std::string trimLeft(const std::string& s) {
-  std::size_t i = 0;
-  while (i < s.size() && std::isspace(static_cast<unsigned char>(s[i]))) ++i;
-  return s.substr(i);
-}
-
-std::string trimRight(const std::string& s) {
-  std::size_t i = s.size();
-  while (i > 0 && std::isspace(static_cast<unsigned char>(s[i - 1]))) --i;
-  return s.substr(0, i);
-}
-
-std::vector<std::string> fields(const std::string& s) {
-  std::vector<std::string> out;
-  std::size_t i = 0;
-  while (i < s.size()) {
-    while (i < s.size() && std::isspace(static_cast<unsigned char>(s[i]))) ++i;
-    if (i >= s.size()) break;
-    const std::size_t j = i;
-    while (i < s.size() && !std::isspace(static_cast<unsigned char>(s[i]))) ++i;
-    out.push_back(s.substr(j, i - j));
-  }
-  return out;
-}
-
-std::vector<std::string> splitLines(const std::string& data) {
-  std::vector<std::string> out;
-  std::size_t i = 0;
-  while (i <= data.size()) {
-    const std::size_t j = data.find('\n', i);
-    if (j == std::string::npos) {
-      out.push_back(data.substr(i));
-      break;
-    }
-    out.push_back(data.substr(i, j - i));
-    i = j + 1;
-  }
-  return out;
-}
-
-std::optional<double> parseDouble(const std::string& s) {
-  if (s.empty()) return std::nullopt;
-  errno = 0;
-  char* end = nullptr;
-  const double v = std::strtod(s.c_str(), &end);
-  if (end != s.c_str() + s.size()) return std::nullopt;
-  return v;
-}
 
 int tokenIndex(const std::vector<std::string>& toks, const std::string& name) {
   for (std::size_t i = 0; i < toks.size(); ++i)
@@ -173,10 +125,10 @@ TableColumns scanTableHeader(const std::string& data, const std::string& disp) {
     tc.ics[n] = -1;
     tc.ixs[n] = -1;
   }
-  for (const std::string& raw : splitLines(data)) {
-    const std::string s = trimLeft(raw);
+  for (const std::string& raw : strutil::splitLines(data)) {
+    const std::string s(strutil::trimLeft(raw));
     if (s.empty() || s[0] != '#') continue;
-    const std::vector<std::string> toks = fields(s.substr(1));
+    const std::vector<std::string> toks = strutil::fields(s.substr(1));
     if (toks.empty() || toks[0] != "x") continue;
     const int ix = tokenIndex(toks, "x");
     for (const auto& n : names) {
@@ -234,8 +186,8 @@ bool parseMDirname(const std::string& name, double& re, double& im) {
   const std::string rest = name.substr(prefix.size());
   const std::size_t p = rest.find("_mim_");
   if (p == std::string::npos) return false;
-  const auto r = parseDouble(trimLeft(rest.substr(0, p)));
-  const auto m = parseDouble(trimLeft(rest.substr(p + 5)));
+  const auto r = strutil::parseDouble(strutil::trimLeft(rest.substr(0, p)));
+  const auto m = strutil::parseDouble(strutil::trimLeft(rest.substr(p + 5)));
   if (!r || !m) return false;
   re = *r;
   im = *m;
@@ -249,21 +201,21 @@ ParsedTable parseTable(const std::string& data, const std::string& disp,
 
   std::vector<double> xs;
   std::map<std::string, std::vector<double>> cols;
-  for (const std::string& raw : splitLines(data)) {
-    const std::string s0 = trimLeft(raw);
+  for (const std::string& raw : strutil::splitLines(data)) {
+    const std::string s0(strutil::trimLeft(raw));
     if (s0.empty() || s0[0] == '#') continue;
-    const std::string s = trimRight(s0);
-    const std::vector<std::string> toks = fields(s);
+    const std::string s(strutil::trimRight(s0));
+    const std::vector<std::string> toks = strutil::fields(s);
     if (static_cast<int>(toks.size()) < tc.need)
       throw std::runtime_error(disp + ": no required column in row: '" + s + "'");
-    const auto xv = parseDouble(toks[static_cast<std::size_t>(tc.ix)]);
+    const auto xv = strutil::parseDouble(toks[static_cast<std::size_t>(tc.ix)]);
     if (!xv)
       throw std::runtime_error(disp + ": failed to parse column x in row: '" + s + "'");
     xs.push_back(*xv);
     for (const auto& n : names) {
       const int ic = tc.ics.at(n);
       if (ic < 0) continue;
-      const auto v = parseDouble(toks[static_cast<std::size_t>(ic)]);
+      const auto v = strutil::parseDouble(toks[static_cast<std::size_t>(ic)]);
       if (!v)
         throw std::runtime_error(disp + ": failed to parse " + n + " in row: '" + s + "'");
       cols[n].push_back(*v);
@@ -467,10 +419,8 @@ const Table& TableSource::get(double re, double im, bool extrapolate) {
   return cache_.emplace(key, std::move(pt.table)).first->second;
 }
 
-Channels loadTableChannels(TableSource& src, double mre, double mim,
-                           const std::vector<Channel>& base, bool extrapolate,
-                           double refWl, double cbackScale) {
-  const Table& tab = src.get(mre, mim, extrapolate);
+Channels channelsForTable(const Table& tab, const std::vector<Channel>& base,
+                          double refWl, double cbackScale) {
   Channels out;
   out.ch.reserve(base.size());
   for (const Channel& b : base) {
@@ -491,6 +441,13 @@ Channels loadTableChannels(TableSource& src, double mre, double mim,
     out.ch.push_back(ch);
   }
   return out;
+}
+
+Channels loadTableChannels(TableSource& src, double mre, double mim,
+                           const std::vector<Channel>& base, bool extrapolate,
+                           double refWl, double cbackScale) {
+  return channelsForTable(src.get(mre, mim, extrapolate), base, refWl,
+                          cbackScale);
 }
 
 }  // namespace csolve

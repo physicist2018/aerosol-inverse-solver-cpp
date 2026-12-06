@@ -98,6 +98,11 @@ class TableSource {
   std::map<std::tuple<double, double, bool>, Table> cache_;
 };
 
+// Build Channels bound to `tab`; throws when a requested channel column is
+// missing from the table header.
+Channels channelsForTable(const Table& tab, const std::vector<Channel>& base,
+                          double refWl, double cbackScale);
+
 Channels loadTableChannels(TableSource& src, double mre, double mim,
                            const std::vector<Channel>& base, bool extrapolate,
                            double refWl, double cbackScale);
