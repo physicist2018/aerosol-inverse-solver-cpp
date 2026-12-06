@@ -606,7 +606,9 @@ void App::drawParameters() {
   } else {
     ImGui::InputInt("Бинов (0 = авто)", &args_.vBins);
   }
+  ImGui::BeginDisabled(args_.method == csolve::Method::Spline);
   ImGui::InputInt("Порядок регуляризации", &args_.regOrder);
+  ImGui::EndDisabled();
   ImGui::InputInt("Порядок ядра", &args_.kernelOrder);
   int sv = static_cast<int>(args_.solver);
   const char* solvers[] = {"svd", "chol", "qr"};
