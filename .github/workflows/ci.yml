@@ -1,12 +1,12 @@
 name: CI
 
-# Сборка и тесты на каждый push/PR: матрица gcc/clang/macOS/MinGW плюс
-# отдельная задача с санитайзерами ASan/UBSan (Linux, clang).
+# Сборка, тесты и Windows-архив GUI по тегам вида v1.2.3 (MAJOR.MINOR.PATCH):
+# матрица gcc/clang/macOS/MinGW плюс отдельная задача с санитайзерами
+# ASan/UBSan (Linux, clang).
 on:
   push:
-    branches: [develop, master]
-  pull_request:
-    branches: [develop, master]
+    tags:
+      - 'v[0-9]+.[0-9]+.[0-9]+'
 
 permissions:
   contents: read
