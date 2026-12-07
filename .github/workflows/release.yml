@@ -161,18 +161,23 @@ jobs:
           # --norsrc/--noextattr it injects AppleDouble ._ files inside the app.
           ditto --norsrc --noextattr -c -k --keepParent dist/csolve "${{ matrix.archive }}"
 
+      # Static binaries need no MinGW DLLs; the script still resolves the import
+      # closure and runs csolve.exe with PATH restricted to System32, so the
+      # archive cannot ship a binary that fails to start on a clean machine.
       - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          .github/scripts/package-windows.sh \
+            --build build \
+            --stage dist/csolve \
+            --extra README.md \
+            --extra LICENSE
+
+      - name: Compress Windows archive
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist/csolve | Out-Null
-          Copy-Item build/csolve.exe dist/csolve/
-          if ("${{ matrix.gui }}" -eq "ON") {
-            Copy-Item build/gui/csolve-gui.exe dist/csolve/
-            New-Item -ItemType Directory -Force -Path dist/csolve/fonts | Out-Null
-            Copy-Item build/gui/fonts/* dist/csolve/fonts/
-          }
-          Copy-Item README.md, LICENSE dist/csolve/
           Compress-Archive -Path dist/csolve -DestinationPath "${{ matrix.archive }}" -Force
 
       - name: Upload artifact

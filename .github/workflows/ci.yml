@@ -75,6 +75,8 @@ jobs:
         if: runner.os == 'Windows'
         shell: msys2 {0}
         run: |
+          # Deliberately dynamic: the archive below ships the MinGW runtime
+          # DLLs, and package-windows.sh proves they are all collected.
           cmake -S . -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCSOLVE_BUILD_GUI=ON
@@ -98,39 +100,18 @@ jobs:
         run: ctest --test-dir build --output-on-failure
 
       # Windows-архив: csolve-gui.exe + csolve.exe + шрифты + все несистемные
-      # DLL (MinGW runtime и прочие) из транзитивного замыкания зависимостей,
-      # чтобы бинарники запускались без установленного MSYS2.
+      # DLL (MinGW runtime) из транзитивного замыкания зависимостей.
+      # Скрипт падает, если хоть одна DLL не найдена, и проверяет запуск
+      # csolve.exe с PATH без MSYS2 — битый архив больше не уедет в артефакт.
       - name: Package csolve-gui (exe + runtime DLLs)
         if: runner.os == 'Windows'
         shell: msys2 {0}
         run: |
-          set -eu
-          stage=dist/csolve-gui
-          mkdir -p "$stage"
-          cp build/csolve.exe build/gui/csolve-gui.exe "$stage/"
-          if [ -d build/gui/fonts ]; then
-            cp -r build/gui/fonts "$stage/"
-          fi
-
-          # Замыкание DLL общее для CLI и GUI — сканируем оба бинарника.
-          ldd "$stage/csolve-gui.exe" > ldd.txt
-          ldd "$stage/csolve.exe" >> ldd.txt
-          if grep -qi 'not found' ldd.txt; then
-            echo 'unresolved DLL dependencies:' >&2
-            grep -i 'not found' ldd.txt >&2
-            exit 1
-          fi
-          # Извлекаем пути после '=>' и копируем всё, что не из каталога Windows.
-          sed -n 's/.*=>[[:space:]]*//p' ldd.txt |
-            sed 's/[[:space:]]*(0x[0-9a-fA-F]*)$//' |
-          while read -r dll; do
-            case "$dll" in
-              *[Ww][Ii][Nn][Dd][Oo][Ww][Ss]*) continue ;;
-            esac
-            cp "$(cygpath -u "$dll")" "$stage/"
-          done
-          echo 'packaged files:'
-          ls -l "$stage"
+          .github/scripts/package-windows.sh \
+            --build build \
+            --stage dist/csolve-gui \
+            --extra README.md \
+            --extra LICENSE
 
       - name: Upload csolve-gui Windows archive
         if: runner.os == 'Windows'

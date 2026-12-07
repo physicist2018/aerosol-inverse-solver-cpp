@@ -1,0 +1,5 @@
+# Shell scripts and workflow files must keep LF endings: CRLF breaks the
+# interpreter line and token parsing on the Windows runners.
+*.sh            text eol=lf
+*.yml           text eol=lf
+.github/**      text eol=lf

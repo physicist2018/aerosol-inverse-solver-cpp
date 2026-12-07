@@ -1,0 +1,193 @@
+#!/usr/bin/env bash
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 Шмирко Константин Александрович <kshmirko@dvo.ru>
+#
+# Stage a self-contained Windows archive and prove that it starts without
+# MSYS2 in PATH.
+#
+#   1. copy csolve.exe, csolve-gui.exe, fonts/ and any --extra files;
+#   2. walk the PE import tables (objdump -p) of the staged binaries and copy
+#      the transitive closure of non-system DLLs from the MinGW runtime;
+#   3. fail loudly on any unresolved import (no silent empty copy, which is how
+#      earlier archives ended up without their runtime DLLs);
+#   4. run the staged CLI with PATH reduced to System32, so a DLL that is only
+#      reachable through /mingw64/bin cannot mask a missing file.
+#
+# Usage (inside an MSYS2 MINGW64 shell):
+#   package-windows.sh --build <build-dir> --stage <stage-dir> \
+#                      [--extra <file>]...
+#
+# Environment:
+#   CSOLVE_DLL_DIRS  search dirs for runtime DLLs (default: /mingw64/bin)
+
+set -eu
+
+build_dir=
+stage_dir=
+extras=
+
+while [ $# -gt 0 ]; do
+  case "$1" in
+    --build)
+      [ $# -ge 2 ] || { echo 'error: --build needs a value' >&2; exit 2; }
+      build_dir=$2
+      shift 2
+      ;;
+    --stage)
+      [ $# -ge 2 ] || { echo 'error: --stage needs a value' >&2; exit 2; }
+      stage_dir=$2
+      shift 2
+      ;;
+    --extra)
+      [ $# -ge 2 ] || { echo 'error: --extra needs a value' >&2; exit 2; }
+      extras="$extras $2"
+      shift 2
+      ;;
+    -h|--help)
+      sed -n '5,21p' "$0" | sed 's/^# \{0,1\}//'
+      exit 0
+      ;;
+    *)
+      echo "error: unknown argument: $1" >&2
+      exit 2
+      ;;
+  esac
+done
+
+if [ -z "$build_dir" ] || [ -z "$stage_dir" ]; then
+  echo 'error: both --build and --stage are required' >&2
+  exit 2
+fi
+
+work=$(mktemp -d)
+trap 'rm -rf "$work"' EXIT
+
+for tool in objdump cygpath awk; do
+  if ! command -v "$tool" > /dev/null 2>&1; then
+    echo "error: required tool not found: $tool" >&2
+    exit 1
+  fi
+done
+
+queue="$work/queue"
+seen="$work/seen"
+
+lower() {
+  printf '%s' "$1" | tr 'A-Z' 'a-z'
+}
+
+# index_dir <out-file> <dir>... — one "lowercase-name<TAB>path" line per file,
+# so lookups cost a single awk run instead of rescanning the directory.
+index_dir() {
+  _out=$1
+  shift
+  : > "$_out"
+  for _dir in "$@"; do
+    [ -d "$_dir" ] || continue
+    for _file in "$_dir"/*; do
+      [ -f "$_file" ] || continue
+      printf '%s\t%s\n' "$(lower "${_file##*/}")" "$_file" >> "$_out"
+    done
+  done
+}
+
+# lookup <index> <name> — prints the matching path (case-insensitive).
+lookup() {
+  awk -F '\t' -v want="$(lower "$2")" '$1 == want { print $2; exit }' "$1"
+}
+
+# Print the DLL names imported by a PE binary, one per line.
+imports_of() {
+  objdump -p "$1" 2>/dev/null |
+    sed -n 's/^[[:space:]]*DLL Name:[[:space:]]*//p' |
+    tr -d '\r'
+}
+
+# --- stage binaries ------------------------------------------------------
+
+if [ ! -f "$build_dir/csolve.exe" ]; then
+  echo "error: $build_dir/csolve.exe not found" >&2
+  exit 1
+fi
+
+# csolve-gui.exe is optional: it exists only when the GUI was built.
+mkdir -p "$stage_dir"
+cp -f "$build_dir/csolve.exe" "$stage_dir/"
+if [ -f "$build_dir/gui/csolve-gui.exe" ]; then
+  cp -f "$build_dir/gui/csolve-gui.exe" "$stage_dir/"
+fi
+if [ -d "$build_dir/gui/fonts" ]; then
+  cp -R "$build_dir/gui/fonts" "$stage_dir/"
+fi
+for extra in $extras; do
+  [ -f "$extra" ] || { echo "error: --extra $extra not found" >&2; exit 1; }
+  cp -f "$extra" "$stage_dir/"
+done
+
+# --- resolve the DLL closure --------------------------------------------
+
+runtime_dirs=${CSOLVE_DLL_DIRS:-/mingw64/bin}
+sys_root=$(cygpath -u "${SYSTEMROOT:-C:\\Windows}")
+sys32="$sys_root/System32"
+
+index_dir "$work/runtime.idx" $runtime_dirs
+index_dir "$work/system.idx" "$sys32" "$sys_root"
+
+: > "$queue"
+: > "$seen"
+
+for exe in "$stage_dir"/*.exe; do
+  imports_of "$exe" >> "$queue"
+done
+
+echo 'resolving DLL dependencies:'
+missing=
+while :; do
+  name=
+  while IFS= read -r candidate; do
+    if [ -n "$candidate" ] && ! grep -qxF "$candidate" "$seen"; then
+      name=$candidate
+      break
+    fi
+  done < "$queue"
+  [ -n "$name" ] || break
+  printf '%s\n' "$name" >> "$seen"
+
+  if src=$(lookup "$work/runtime.idx" "$name") && [ -n "$src" ]; then
+    cp -f "$src" "$stage_dir/"
+    imports_of "$src" >> "$queue"
+    printf '  + %s\n' "${src##*/}"
+  elif [ -n "$(lookup "$work/system.idx" "$name")" ]; then
+    printf '  = %s (system)\n' "$name"
+  else
+    printf '  ! %s (not found)\n' "$name"
+    missing="$missing $name"
+  fi
+done
+
+if [ -n "$missing" ]; then
+  echo "error: unresolved DLL imports:$missing" >&2
+  echo "       searched: $runtime_dirs" >&2
+  exit 1
+fi
+
+# --- verify the result starts cleanly -----------------------------------
+
+echo 'staged files:'
+ls -l "$stage_dir"
+
+echo 'verifying staged CLI with PATH restricted to System32:'
+version_output=
+version_output=$(cd "$stage_dir" && env PATH="$sys32" ./csolve.exe --version) || {
+  echo 'error: staged csolve.exe failed to start (missing DLL or bad binary)' >&2
+  exit 1
+}
+case "$version_output" in
+  csolve*) printf '  %s\n' "$version_output" ;;
+  *)
+    echo "error: unexpected csolve.exe --version output: $version_output" >&2
+    exit 1
+    ;;
+esac
+
+echo 'windows staging complete.'
