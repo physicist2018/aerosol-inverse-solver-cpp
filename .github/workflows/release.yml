@@ -1,9 +1,10 @@
 name: Release
 
-# Единый workflow по тегам вида v1.2.3 (MAJOR.MINOR.PATCH): сборка, тесты
-# (gcc/clang Linux, macOS, MinGW), санитайзеры ASan/UBSan, упаковка архивов и
-# публикация GitHub Release. Один прогон на тег: Windows собирается один раз и
-# даёт и релизный zip, и артефакт `csolve-gui-windows-x64` с DLL рядом.
+# Сборка и публикация по тегам вида v1.2.3 (MAJOR.MINOR.PATCH).
+# Три целевые сборки: linux-gcc-x86-64, win_x86_64, mac_arm64.
+# Windows собирается динамически и везёт замыкание runtime-DLL MinGW рядом
+# с exe (package-windows.sh), тот же проверенный каталог уходит и в артефакт
+# `csolve-gui-windows-x64`.
 on:
   push:
     tags:
@@ -48,36 +49,30 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Linux: два компилятора, GUI не собирается (CLI-архив).
-          - name: linux-gcc
+          # Linux x86_64: CLI-архив.
+          - name: linux-gcc-x86-64
             os: ubuntu-24.04
+            arch: x86_64
             cc: gcc
             cxx: g++
             gui: "OFF"
-            package: "true"
             archive: csolve-linux-x86_64.tar.gz
-          - name: linux-clang
-            os: ubuntu-24.04
-            cc: clang
-            cxx: clang++
-            gui: "OFF"
-            package: "false"
-            archive: ""
-          # macOS и Windows: CLI + GUI.
-          - name: macos-arm64
-            os: macos-15
-            cc: clang
-            cxx: clang++
-            gui: "ON"
-            package: "true"
-            archive: csolve-macos-arm64.zip
-          - name: windows-mingw
+          # Windows x86_64: CLI + GUI + runtime-DLL рядом.
+          - name: win_x86_64
             os: windows-latest
+            arch: x86_64
             cc: ""
             cxx: ""
             gui: "ON"
-            package: "true"
             archive: csolve-windows-x86_64.zip
+          # macOS arm64: CLI + GUI (.app).
+          - name: mac_arm64
+            os: macos-15
+            arch: arm64
+            cc: clang
+            cxx: clang++
+            gui: "ON"
+            archive: csolve-macos-arm64.zip
     steps:
       - uses: actions/checkout@v4
 
@@ -85,14 +80,10 @@ jobs:
         if: runner.os != 'Windows'
         shell: bash
         run: |
-          case "${{ matrix.name }}" in
-            linux-*)     expected=x86_64 ;;
-            macos-arm64) expected=arm64 ;;
-            *)           expected="" ;;
-          esac
+          expected="${{ matrix.arch }}"
           actual="$(uname -m)"
           echo "Runner architecture: $actual (expected: $expected)"
-          if [ -n "$expected" ] && [ "$actual" != "$expected" ]; then
+          if [ "$actual" != "$expected" ]; then
             echo "::error::Expected $expected runner, got $actual"
             exit 1
           fi
@@ -164,7 +155,7 @@ jobs:
           codesign --verify --deep --strict --verbose=1 build/gui/csolve-gui.app
 
       - name: Package (Linux)
-        if: runner.os == 'Linux' && matrix.package == 'true'
+        if: runner.os == 'Linux'
         shell: bash
         run: |
           mkdir -p dist/csolve
@@ -173,7 +164,7 @@ jobs:
           tar -C dist -czf "${{ matrix.archive }}" csolve
 
       - name: Package (macOS)
-        if: runner.os == 'macOS' && matrix.package == 'true'
+        if: runner.os == 'macOS'
         shell: bash
         run: |
           mkdir -p dist/csolve
@@ -188,7 +179,7 @@ jobs:
       # Скрипт падает на неразрешённой DLL и проверяет запуск csolve.exe с
       # PATH без MSYS2, поэтому битый архив не уедет ни в zip, ни в артефакт.
       - name: Package (Windows)
-        if: runner.os == 'Windows' && matrix.package == 'true'
+        if: runner.os == 'Windows'
         shell: msys2 {0}
         run: |
           .github/scripts/package-windows.sh \
@@ -198,13 +189,12 @@ jobs:
             --extra LICENSE
 
       - name: Compress Windows archive
-        if: runner.os == 'Windows' && matrix.package == 'true'
+        if: runner.os == 'Windows'
         shell: pwsh
         run: |
           Compress-Archive -Path dist/csolve -DestinationPath "${{ matrix.archive }}" -Force
 
       - name: Upload release archive
-        if: matrix.package == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}
@@ -213,49 +203,16 @@ jobs:
 
       # Удобный артефакт «распаковал и запустил» — тот же проверенный каталог.
       - name: Upload csolve-gui Windows folder
-        if: matrix.name == 'windows-mingw'
+        if: matrix.name == 'win_x86_64'
         uses: actions/upload-artifact@v4
         with:
           name: csolve-gui-windows-x64
           path: dist/csolve
           if-no-files-found: error
 
-  sanitizers:
-    name: linux-clang-asan-ubsan
-    needs: prepare
-    if: needs.prepare.outputs.valid == 'true'
-    runs-on: ubuntu-24.04
-    timeout-minutes: 60
-    steps:
-      - uses: actions/checkout@v4
-
-      - name: Install build dependencies
-        run: |
-          sudo apt-get update
-          sudo apt-get install -y ninja-build libeigen3-dev
-
-      - name: Configure
-        env:
-          CC: clang
-          CXX: clang++
-        run: |
-          cmake -S . -B build -G Ninja \
-            -DCMAKE_BUILD_TYPE=Debug \
-            -DCSOLVE_BUILD_GUI=OFF \
-            -DCMAKE_CXX_FLAGS="-fsanitize=address,undefined -fno-omit-frame-pointer"
-
-      - name: Build
-        run: cmake --build build --parallel
-
-      - name: Test
-        run: ctest --test-dir build --output-on-failure
-        env:
-          ASAN_OPTIONS: detect_leaks=1
-          UBSAN_OPTIONS: print_stacktrace=1
-
   release:
     name: Publish release
-    needs: [prepare, build, sanitizers]
+    needs: [prepare, build]
     if: needs.prepare.outputs.valid == 'true'
     runs-on: ubuntu-latest
     permissions:

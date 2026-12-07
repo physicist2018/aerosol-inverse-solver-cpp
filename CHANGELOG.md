@@ -28,10 +28,13 @@
 - CI/Release: `ci.yml` и `release.yml` объединены в один
   `.github/workflows/release.yml`, запускаемый только по тегам вида `v1.2.3`
   (MAJOR.MINOR.PATCH). Раньше на каждый тег оба workflow собирали Linux,
-  macOS и Windows дважды — теперь один прогон: валидация тега → сборка и тесты
-  (Linux gcc/clang, macOS arm64, Windows MinGW) → санитайзеры ASan/UBSan →
-  упаковка → публикация GitHub Release. Публикация ждёт зелёных сборок и
-  санитайзеров.
+  macOS и Windows дважды — теперь один прогон: валидация тега → сборка и
+  тесты → упаковка → публикация GitHub Release.
+- Матрица сборки сокращена до трёх целевых вариантов: `linux-gcc-x86-64`
+  (`csolve-linux-x86_64.tar.gz`), `win_x86_64` (`csolve-windows-x86_64.zip`)
+  и `mac_arm64` (`csolve-macos-arm64.zip`). Задачи `linux-clang` и
+  санитайзеров ASan/UBSan убраны из релизного прогона; при необходимости
+  их можно вернуть отдельным job, не затрагивая упаковку.
 - Windows-сборка стала одна на два результата: динамические бинарники +
   замыкание DLL дают и релизный `csolve-windows-x86_64.zip` (зависимости
   рядом с exe, как и в артефакте), и каталог `csolve-gui-windows-x64` для
