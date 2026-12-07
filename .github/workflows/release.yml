@@ -49,13 +49,13 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Linux x86_64: CLI-архив.
+          # Linux x86_64: CLI + GUI (нужны заголовки X11/OpenGL для GLFW).
           - name: linux-gcc-x86-64
             os: ubuntu-24.04
             arch: x86_64
             cc: gcc
             cxx: g++
-            gui: "OFF"
+            gui: "ON"
             archive: csolve-linux-x86_64.tar.gz
           # Windows x86_64: CLI + GUI + runtime-DLL рядом.
           - name: win_x86_64
@@ -92,7 +92,10 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build libeigen3-dev
+          sudo apt-get install -y \
+            ninja-build libeigen3-dev \
+            libgl1-mesa-dev libx11-dev libxext-dev libxrandr-dev \
+            libxinerama-dev libxcursor-dev libxi-dev
 
       - name: Configure (Linux/macOS)
         if: runner.os != 'Windows'
@@ -154,12 +157,31 @@ jobs:
           plutil -lint build/gui/csolve-gui.app/Contents/Info.plist
           codesign --verify --deep --strict --verbose=1 build/gui/csolve-gui.app
 
+      # Все разделяемые библиотеки (X11, OpenGL, libstdc++) должны
+      # разрешаться — иначе архив уедет с неработающим GUI.
+      - name: Verify Linux binaries
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          status=0
+          for exe in build/csolve build/gui/csolve-gui; do
+            if ldd "$exe" | grep -q 'not found'; then
+              echo "::error::$exe has unresolved shared libraries"
+              ldd "$exe"
+              status=1
+            fi
+          done
+          exit "$status"
+
       - name: Package (Linux)
         if: runner.os == 'Linux'
         shell: bash
         run: |
           mkdir -p dist/csolve
-          cp build/csolve dist/csolve/
+          cp build/csolve build/gui/csolve-gui dist/csolve/
+          if [ -d build/gui/fonts ]; then
+            cp -R build/gui/fonts dist/csolve/
+          fi
           cp README.md LICENSE dist/csolve/
           tar -C dist -czf "${{ matrix.archive }}" csolve
 

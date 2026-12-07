@@ -156,8 +156,9 @@ open build/gui/csolve-gui.app
 
 При первой конфигурации CMake скачивает GLFW 3.5.1, Dear ImGui 1.91.9-docking
 и ImPlot 0.16 через FetchContent (нужен доступ в сеть). Linux: нужны заголовки
-OpenGL и X11 (`libgl1-mesa-dev libx11-dev libxrandr-dev libxinerama-dev
-libxcursor-dev libxi-dev`); Wayland в этой сборке отключён. macOS: OpenGL 3.2
+OpenGL и X11 (`libgl1-mesa-dev libx11-dev libxext-dev libxrandr-dev
+libxinerama-dev libxcursor-dev libxi-dev`); Wayland в этой сборке отключён.
+macOS: OpenGL 3.2
 (фреймворк OpenGL, deprecated, но работает); Windows: MinGW-w64.
 
 Вместе с приложением кладётся `fonts/NotoSans-Regular.ttf` (Noto Sans, SIL OFL
@@ -183,7 +184,7 @@ Workflow `release.yml` запускается по тегам вида `v1.2.3` 
 
 | сборка | архив | содержимое |
 |---|---|---|
-| `linux-gcc-x86-64` | `csolve-linux-x86_64.tar.gz` | CLI |
+| `linux-gcc-x86-64` | `csolve-linux-x86_64.tar.gz` | CLI + GUI |
 | `win_x86_64` | `csolve-windows-x86_64.zip` | CLI + GUI + DLL |
 | `mac_arm64` | `csolve-macos-arm64.zip` | CLI + `csolve-gui.app` |
 
@@ -213,9 +214,10 @@ Windows собирается один раз и даёт два результа
 
 GUI и CLI используют один и тот же `csolve_core`: расчёт (`computeRun`),
 прогресс/отмена и экспорт вынесены в `src/service.*` и `src/progress.hpp`.
-Релизные архивы macOS arm64 (`csolve-macos-arm64.zip`) и Windows x86_64
-содержат оба приложения (`csolve` и `csolve-gui.app` / `csolve-gui.exe`);
-Linux x86_64 пока содержит CLI. Пакет macOS подписан ad-hoc и не нотаризован,
+Все релизные архивы содержат оба приложения: Linux x86_64 —
+`csolve` и `csolve-gui` (плюс `fonts/`), macOS arm64 — `csolve` и
+`csolve-gui.app`, Windows x86_64 — `csolve.exe`, `csolve-gui.exe` и DLL
+рядом. Пакет macOS подписан ad-hoc и не нотаризован,
 поэтому после скачивания Gatekeeper может потребовать первый запуск через
 правый клик → «Открыть» (либо снять quarantine:
 `xattr -dr com.apple.quarantine csolve-gui.app`).
