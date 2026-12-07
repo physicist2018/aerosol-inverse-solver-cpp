@@ -4,10 +4,11 @@
 [Keep a Changelog](https://keepachangelog.com/ru/1.0.0/); версии следуют
 семантическому версионированию.
 
-## [Не выпущено]
+## [1.1.8] — 2026-12-07
 
 Защита от неверных чисел и тихой порчи данных; CI на push/PR; честный учёт
-пропущенных тестов.
+пропущенных тестов; устранено дублирование внутренних помощников; готовый
+Windows-архив CLI и GUI.
 
 ### Исправлено
 
@@ -41,6 +42,18 @@
 - CI (`.github/workflows/ci.yml`): сборка и тесты на каждый push/PR
   (Linux gcc/clang, macOS, Windows MinGW) плюс задача с санитайзерами
   ASan/UBSan. Раньше тесты гонялись только при создании релиза.
+- CI (Windows): артефакт `csolve-gui-windows-x64` — `csolve-gui.exe`,
+  `csolve.exe`, `fonts/` и все несистемные DLL (MinGW runtime) из
+  транзитивного замыкания; архив запускается без установленного MSYS2.
+
+### Изменено
+
+- Рефакторинг без изменения поведения: частные копии общих помощников
+  заменены единственными реализациями — `src/strutil.hpp` (trim, поля,
+  строки, `parseDouble`), `src/crc32.hpp` (CRC-32), `findInterval`
+  (`src/common.*`, бинарный поиск по сетке), `logLogSpline` (`src/spline.*`),
+  `qDvol` (`src/stats.*`), `channelLabel` и `channelsForTable`
+  (`src/tables.*`).
 
 ### Тесты
 
@@ -50,6 +63,10 @@
 - Новые тесты: `BandCholeskySingular`, `SmoothingDegenerateReturnsNaN`,
   `VolumeFractionMatchesNumberFraction`, отказ `--n-basis` сверх лимита в
   `ArgsRejections`.
+- Characterization-тесты: золотой текст всех семи консольных отчётов
+  (`tests/test_report_text.cpp`), `distAt`/`ensembleAverage`
+  (`tests/test_ensemble.cpp`), сверка `result.json` по значениям массивов
+  (`tests/test_pipeline.cpp`). Всего 85 тестов.
 
 ## [1.1.7] — 2026-12-06
 
