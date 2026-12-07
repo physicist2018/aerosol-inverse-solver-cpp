@@ -77,7 +77,7 @@ jobs:
         run: |
           cmake -S . -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
-            -DCSOLVE_BUILD_GUI=OFF
+            -DCSOLVE_BUILD_GUI=ON
 
       - name: Build (Linux/macOS)
         if: runner.os != 'Windows'
@@ -96,6 +96,49 @@ jobs:
         if: runner.os == 'Windows'
         shell: msys2 {0}
         run: ctest --test-dir build --output-on-failure
+
+      # Windows-архив: csolve-gui.exe + csolve.exe + шрифты + все несистемные
+      # DLL (MinGW runtime и прочие) из транзитивного замыкания зависимостей,
+      # чтобы бинарники запускались без установленного MSYS2.
+      - name: Package csolve-gui (exe + runtime DLLs)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          set -eu
+          stage=dist/csolve-gui
+          mkdir -p "$stage"
+          cp build/csolve.exe build/gui/csolve-gui.exe "$stage/"
+          if [ -d build/gui/fonts ]; then
+            cp -r build/gui/fonts "$stage/"
+          fi
+
+          # Замыкание DLL общее для CLI и GUI — сканируем оба бинарника.
+          ldd "$stage/csolve-gui.exe" > ldd.txt
+          ldd "$stage/csolve.exe" >> ldd.txt
+          if grep -qi 'not found' ldd.txt; then
+            echo 'unresolved DLL dependencies:' >&2
+            grep -i 'not found' ldd.txt >&2
+            exit 1
+          fi
+          # Извлекаем пути после '=>' и копируем всё, что не из каталога Windows.
+          sed -n 's/.*=>[[:space:]]*//p' ldd.txt |
+            sed 's/[[:space:]]*(0x[0-9a-fA-F]*)$//' |
+          while read -r dll; do
+            case "$dll" in
+              *[Ww][Ii][Nn][Dd][Oo][Ww][Ss]*) continue ;;
+            esac
+            cp "$(cygpath -u "$dll")" "$stage/"
+          done
+          echo 'packaged files:'
+          ls -l "$stage"
+
+      - name: Upload csolve-gui Windows archive
+        if: runner.os == 'Windows'
+        uses: actions/upload-artifact@v4
+        with:
+          name: csolve-gui-windows-x64
+          path: dist/csolve-gui
+          if-no-files-found: error
 
   sanitizers:
     name: linux-clang-asan-ubsan
