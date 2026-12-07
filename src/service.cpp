@@ -172,22 +172,22 @@ RunResult computeRun(const RunRequest& req, Console& c,
       throw std::runtime_error("no channels in input data");
     if (in.hasMRe) trueRe = in.mRe;
     if (in.hasMIm) trueIm = in.mIm;
-    c.printf("data: %s; channels: %d\n",
+    c.printf("data: {}; channels: {}\n",
              a.data.empty() ? "<editor>" : a.data.c_str(),
              static_cast<int>(in.channels.size()));
   }
   for (const Channel& ch : in.channels)
-    c.printf("  channel: %s\n", ch.name().c_str());
+    c.printf("  channel: {}\n", ch.name().c_str());
   c.printf("input units: beta [1/(m sr)], alpha [1/m]\n");
-  c.printf("kernel order: %d (%s; result converted to dV/dln r)\n",
+  c.printf("kernel order: {} ({}; result converted to dV/dln r)\n",
            normalizeKernelOrder(a.kernelOrder),
            kernelOrderLabel(a.kernelOrder).c_str());
   if (a.method == Method::Monotone)
     c.printf("method: monotone functions (V(r) from non-negative bin "
              "increments)\n");
   else
-    c.printf("method: B-splines (degree %d)\n", a.degree);
-  c.printf("smoothing of the mean: %s (rel-lam=%g)\n",
+    c.printf("method: B-splines (degree {})\n", a.degree);
+  c.printf("smoothing of the mean: {} (rel-lam={:g})\n",
            a.noSmooth ? "disabled" : "enabled", a.smoothLam);
   const char* solverName =
       a.solver == SolveBackend::Cholesky
@@ -195,7 +195,7 @@ RunResult computeRun(const RunRequest& req, Console& c,
           : (a.solver == SolveBackend::ColPivQR
                  ? "column-pivoting Householder QR (SVD fallback)"
                  : "SVD");
-  c.printf("linear solver: %s\n", solverName);
+  c.printf("linear solver: {}\n", solverName);
 
   if (a.depolRatioCons && in.depWl.empty() && a.depolRatioExplicit)
     throw std::runtime_error(
@@ -288,7 +288,7 @@ RunResult computeRun(const RunRequest& req, Console& c,
           for (std::size_t k = 0; k < col.size(); ++k)
             depTargets[k] = in.depVal[static_cast<std::size_t>(col[k])];
           c.printf("depolarization ratio constraint delta_l: enabled (weight "
-                   "%g, mode %s)\n",
+                   "{:g}, mode {})\n",
                    a.depolRatioW,
                    a.depolRatioMode == DepolMode::Func ? "func" : "rank");
           if (a.depolRatioMode == DepolMode::Func) {
@@ -317,7 +317,7 @@ RunResult computeRun(const RunRequest& req, Console& c,
         "no valid window [r0, r1] - check the bounds and min-ratio");
   reportEnsembleSize(a, sols.n, c);
   if (a.solver == SolveBackend::Cholesky)
-    c.printf("solver chol: SVD fallback count = %lld\n",
+    c.printf("solver chol: SVD fallback count = {}\n",
              static_cast<long long>(cholFallbackCount()));
   if (depProj && a.depolRatioMode == DepolMode::Rank)
     rankByDepol(sols, *depProj, depTargets, a.depolRatioW);
@@ -362,7 +362,7 @@ void exportJson(const RunResult& r, const Args& a, Console& c) {
   ensureParentDir(path);
   writeJsonResult(path, r.sols, r.profile, r.channels, r.g1, r.nonType,
                   a.sphereFracSet);
-  c.printf("results saved: %s\n", path.c_str());
+  c.printf("results saved: {}\n", path.c_str());
 }
 
 std::vector<ReportFigure> exportPlots(const RunResult& r, const Args& a,

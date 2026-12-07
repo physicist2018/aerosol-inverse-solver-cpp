@@ -289,7 +289,7 @@ Solutions scanVariants(const Design& d, const std::vector<double>& g1,
   nonneg = nonneg || d.monotone;
   if (d.nu > nch && !d.monotone)
     con.warnf(
-        "[warning] unknowns per window (%d) exceed measurements (%d): the "
+        "[warning] unknowns per window ({}) exceed measurements ({}): the "
         "solution relies mainly on regularization\n",
         d.nu, nch);
 

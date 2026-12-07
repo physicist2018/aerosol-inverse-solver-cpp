@@ -7,10 +7,9 @@
 #include <stdexcept>
 #include <string>
 
-namespace csolve {
+#include "types.hpp"
 
-// Stages reported to the GUI / progress listeners.
-enum class Stage { Prepare, Design, Scan, Output, Spectra, Done };
+namespace csolve {
 
 struct Progress {
   Stage stage = Stage::Prepare;

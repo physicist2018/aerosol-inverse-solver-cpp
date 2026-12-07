@@ -236,19 +236,19 @@ bool runGnuplot(PlotRun& pr, const std::string& script, const PlotOptions& po,
   if (rc != 0) {
     if (po.con)
       po.con->warnf(
-          "[warning] gnuplot failed (is it installed?); plot not written: %s\n",
+          "[warning] gnuplot failed (is it installed?); plot not written: {}\n",
           outPath.c_str());
     return false;
   }
   std::error_code ec;
   if (!fs::exists(outPath, ec)) {
     if (po.con)
-      po.con->warnf("[warning] gnuplot did not create %s\n", outPath.c_str());
+      po.con->warnf("[warning] gnuplot did not create {}\n", outPath.c_str());
     return false;
   }
-  if (po.con) po.con->printf("plot saved: %s\n", outPath.c_str());
+  if (po.con) po.con->printf("plot saved: {}\n", outPath.c_str());
   if (po.keepFiles && po.con)
-    po.con->printf("plot files kept: %s\n", pr.dir.string().c_str());
+    po.con->printf("plot files kept: {}\n", pr.dir.string().c_str());
   return true;
 }
 

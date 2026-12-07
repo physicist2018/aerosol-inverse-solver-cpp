@@ -343,18 +343,18 @@ std::shared_ptr<MixtureData> buildMixtureKernels(
     chsSphV[ui] = std::move(chsS);
   }
 
-  c.printf("mixture mode: %s (sphere + %s)\n", a.type.c_str(), nonType.c_str());
+  c.printf("mixture mode: {} (sphere + {})\n", a.type.c_str(), nonType.c_str());
   c.printf("  Cback convention: sphere/spheroid = 4pi, agglomerate = dsigma\n");
   c.printf(
-      "  m interpolation (anchor %s -> sphere grid, bilinear over mre,mim), "
-      "%d points:\n",
+      "  m interpolation (anchor {} -> sphere grid, bilinear over mre,mim), "
+      "{} points:\n",
       nonType.c_str(), na);
   int shown = 0;
   for (int i = 0; i < na && shown < 64; ++i) {
     const auto ui = static_cast<std::size_t>(i);
     const Bracket br = bracketOf(sReList, md->aRe[ui]);
     const Bracket bi = bracketOf(sImList, md->aIm[ui]);
-    c.printf("    %g%+gj -> re[%g..%g] im[%g..%g]%s\n", md->aRe[ui],
+    c.printf("    {:g}{:+g}j -> re[{:g}..{:g}] im[{:g}..{:g}]{}\n", md->aRe[ui],
              md->aIm[ui], sReList[static_cast<std::size_t>(br.i0)],
              sReList[static_cast<std::size_t>(br.i1)],
              sImList[static_cast<std::size_t>(bi.i0)],
@@ -362,7 +362,7 @@ std::shared_ptr<MixtureData> buildMixtureKernels(
              clampedV[ui] ? "  (clamped to sphere grid edge)" : "");
     ++shown;
   }
-  if (na > shown) c.printf("    ... (%d more)\n", na - shown);
+  if (na > shown) c.printf("    ... ({} more)\n", na - shown);
 
   md->r0MinEff = std::max(a.r0Min, capLoMax);
   md->r1MaxEff = std::min(a.r1Max, capmin);
@@ -378,9 +378,9 @@ std::shared_ptr<MixtureData> buildMixtureKernels(
     throw std::runtime_error(
         "mixture " + a.type + ": empty x coverage [" +
         formatG6(md->r0MinEff) + ", " + formatG6(md->r1MaxEff) + "] um");
-  c.printf("  effective r0_min = %g um (requested: %g)\n", md->r0MinEff,
+  c.printf("  effective r0_min = {:g} um (requested: {:g})\n", md->r0MinEff,
            a.r0Min);
-  c.printf("  effective r1_max = %g um (requested: %g)\n", md->r1MaxEff,
+  c.printf("  effective r1_max = {:g} um (requested: {:g})\n", md->r1MaxEff,
            a.r1Max);
 
   for (int i = 0; i < na; ++i) {
@@ -390,7 +390,7 @@ std::shared_ptr<MixtureData> buildMixtureKernels(
     md->ktsSph[ui] =
         ktableBuild(chsSphV[ui], md->r0MinEff, md->r1MaxEff, a.dxMax);
   }
-  c.printf("  table: %d r points per m\n", md->ktsNon[0].size());
+  c.printf("  table: {} r points per m\n", md->ktsNon[0].size());
 
   const auto [grid, fixed] = sfracGridFromArgs(a);
   md->sfracGrid = grid;
@@ -421,9 +421,9 @@ std::shared_ptr<MixtureData> buildMixtureKernels(
     }
   }
   if (fixed)
-    c.printf("  sphere fraction sfrac: fixed at %g\n", grid[0]);
+    c.printf("  sphere fraction sfrac: fixed at {:g}\n", grid[0]);
   else
-    c.printf("  sphere fraction sfrac: scanned over [%g, %g] (%d values)\n",
+    c.printf("  sphere fraction sfrac: scanned over [{:g}, {:g}] ({} values)\n",
              grid.front(), grid.back(), md->nSf);
   return md;
 }
@@ -482,12 +482,12 @@ void depolSetReportMixed(const DepolSet& ds, const MixtureData& md,
   if (ds.wl.empty()) return;
   if (ds.nOK == 0) {
     c.warnf(
-        "[warning] mixture %s: tables have no valid S11/S22 columns (or they "
+        "[warning] mixture {}: tables have no valid S11/S22 columns (or they "
         "contain nan) - linear depolarization is not computed\n",
         md.nonType.c_str());
     return;
   }
-  c.printf("  linear depolarization delta_l: from mixed S11/S22 (%d of %d m "
+  c.printf("  linear depolarization delta_l: from mixed S11/S22 ({} of {} m "
            "values)\n",
            ds.nOK, static_cast<int>(md.aRe.size()));
 }

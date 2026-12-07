@@ -7,14 +7,9 @@
 
 #include "spline.hpp"
 #include "tables.hpp"
+#include "types.hpp"
 
 namespace csolve {
-
-// --kernel-order: the distribution y_k = dX_k/dln r the inverse problem is
-// solved for (1=dN/dlnr, 2=dS/dlnr, 3=dV/dlnr, 4=d(r^4 N)/dlnr).
-enum KernelOrder { kKernelNumber = 1, kKernelSurface = 2, kKernelVolume = 3,
-                   kKernelFourth = 4 };
-inline constexpr int kDefaultKernelOrder = kKernelVolume;
 
 int normalizeKernelOrder(int k);
 double kernelScale(int order, double r);

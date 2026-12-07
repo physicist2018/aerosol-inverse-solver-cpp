@@ -77,14 +77,14 @@ int runMain(const std::vector<std::string>& argv) {
     if (a.plotting == "internal" && a.plotFormat != "svg") {
       c.warnf(
           "[warning] --plotting=internal renders SVG; plot format switched "
-          "from %s to svg\n",
+          "from {} to svg\n",
           a.plotFormat.c_str());
       a.plotFormat = "svg";
       if (!a.out.empty()) {
         std::filesystem::path outPath(a.out);
         if (strutil::lower(outPath.extension().string()) != ".svg") {
           outPath.replace_extension(".svg");
-          c.warnf("[warning] --plotting=internal: plot output renamed to %s\n",
+          c.warnf("[warning] --plotting=internal: plot output renamed to {}\n",
                   outPath.string().c_str());
           a.out = outPath.string();
         }
@@ -93,7 +93,7 @@ int runMain(const std::vector<std::string>& argv) {
 #endif
     if (!a.report.empty() && !a.noPlot) {
       if (a.plotFormat != "svg") {
-        c.warnf("[warning] --report: plot format switched from %s to svg\n",
+        c.warnf("[warning] --report: plot format switched from {} to svg\n",
                 a.plotFormat.c_str());
         a.plotFormat = "svg";
       }
@@ -101,7 +101,7 @@ int runMain(const std::vector<std::string>& argv) {
         std::filesystem::path outPath(a.out);
         if (strutil::lower(outPath.extension().string()) != ".svg") {
           outPath.replace_extension(".svg");
-          c.warnf("[warning] --report: plot output renamed to %s\n",
+          c.warnf("[warning] --report: plot output renamed to {}\n",
                   outPath.string().c_str());
           a.out = outPath.string();
         }

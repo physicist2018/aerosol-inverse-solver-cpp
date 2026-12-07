@@ -16,12 +16,17 @@ double distAt(const Solution& s, const Geom& g, double r) {
     if (k < 0 || k >= static_cast<int>(s.C.size())) return 0.0;
     return s.C[static_cast<std::size_t>(k)] * g.invBinW[static_cast<std::size_t>(k)];
   }
-  const std::vector<double> full = bsplineValues(g.knots, g.degree, r);
+  double N[17] = {0.0};
+  const int span = bsplineLocalSpan(g.knots, g.degree, r, N);
+  if (span < 0) return 0.0;
+  const int p = g.degree;
   const int off = g.interiorOnly ? 1 : 0;
   double sum = 0.0;
-  for (int i = 0; i < g.nUnknown; ++i)
-    sum += s.C[static_cast<std::size_t>(i)] *
-           full[static_cast<std::size_t>(off + i)];
+  for (int i = 0; i < g.nUnknown; ++i) {
+    const int j = off + i - (span - p);  // position within the local span
+    const double val = (j >= 0 && j <= p) ? N[j] : 0.0;
+    sum += s.C[static_cast<std::size_t>(i)] * val;
+  }
   return sum;
 }
 

@@ -400,10 +400,10 @@ bool writeFigure(Figure &fig, const std::string &path,
   }
   if (ec || !fs::exists(path, ec) || fs::file_size(path, ec) == 0) {
     if (po.con)
-      po.con->warnf("[warning] internal plot not written: %s\n", path.c_str());
+      po.con->warnf("[warning] internal plot not written: {}\n", path.c_str());
     return false;
   }
-  if (po.con) po.con->printf("plot saved: %s\n", path.c_str());
+  if (po.con) po.con->printf("plot saved: {}\n", path.c_str());
   return true;
 }
 

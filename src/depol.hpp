@@ -12,13 +12,12 @@
 #include "inverse.hpp"
 #include "kernels.hpp"
 #include "tables.hpp"
+#include "types.hpp"
 
 namespace csolve {
 
 inline constexpr double kDepolWl355 = 0.355;
 inline constexpr double kDepolWl532 = 0.532;
-
-enum class DepolMode { Func, Rank };
 
 std::vector<double> depolWavelengths(const std::vector<double>& wl);
 

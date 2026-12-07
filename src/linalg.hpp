@@ -8,18 +8,9 @@
 #include <Eigen/Dense>
 
 #include "common.hpp"
+#include "types.hpp"
 
 namespace csolve {
-
-// Linear solver used for the per-window least-squares systems.
-//   Svd      - JacobiSVD least squares (rank revealing, safe default).
-//   Cholesky - normal equations a^T a x = a^T b solved with Cholesky, with a
-//              deterministic SVD fallback whenever the normal matrix is not
-//              numerically positive definite (e.g. rank-deficient windows).
-//   ColPivQR - column-pivoting Householder QR on the (augmented) system,
-//              without forming normal equations; SVD fallback when rank
-//              deficient.
-enum class SolveBackend { Svd, Cholesky, ColPivQR };
 
 struct NormCond {
   double norm = 0.0;

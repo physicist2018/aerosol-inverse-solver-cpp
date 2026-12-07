@@ -37,8 +37,8 @@ double tableSColumn(const Table& t, const Spline& sp, double x, double wl,
   if (xc != x && !t.sClampWarned) {
     t.sClampWarned = true;
     c.warnf(
-        "[warning] %s: S11/S22 requested at x = %g outside [%g, %g] for "
-        "lambda = %g nm - x is clamped; delta_l may be biased\n",
+        "[warning] {}: S11/S22 requested at x = {:g} outside [{:g}, {:g}] for "
+        "lambda = {:g} nm - x is clamped; delta_l may be biased\n",
         t.path.c_str(), x, t.xMin, t.xMax, wl * 1e3);
   }
   return std::exp(sp.eval(std::log(xc)));
@@ -97,7 +97,7 @@ DepolSet depolSetBuild(TableSource& src, const std::vector<double>& mre,
         ds.kt[i][iw] = depolKtableBuild(tab, ds.wl[iw], refWl, r, c);
       } catch (const std::exception& e) {
         c.warnf(
-            "[warning] %s: delta_l kernel at %.6g nm is not built: %s; "
+            "[warning] {}: delta_l kernel at {:.6g} nm is not built: {}; "
             "wavelength skipped\n",
             tab.path.c_str(), ds.wl[iw] * 1e3, e.what());
       }
@@ -133,8 +133,8 @@ void depolColumnMatch(const DepolSet& ds, const std::vector<double>& wl,
         list += formatG6(ds.wl[i] * 1e3) + " nm";
       }
       c.warnf(
-          "[warning] %s: measured depolarization at %.6g nm does not match "
-          "S11/S22 wavelengths (%s) - ignored\n",
+          "[warning] {}: measured depolarization at {:.6g} nm does not match "
+          "S11/S22 wavelengths ({}) - ignored\n",
           label.c_str(), w * 1e3, list.c_str());
       continue;
     }
@@ -332,7 +332,7 @@ void depolSetReport(const DepolSet& ds, const std::string& label, int nm,
   if (ds.wl.empty()) return;
   if (ds.nOK == 0) {
     c.warnf(
-        "[warning] tables in %s have no valid S11/S22 columns (or they "
+        "[warning] tables in {} have no valid S11/S22 columns (or they "
         "contain nan) - linear depolarization is not computed\n",
         label.c_str());
     return;
@@ -342,12 +342,12 @@ void depolSetReport(const DepolSet& ds, const std::string& label, int nm,
     if (i) list += ", ";
     list += formatG6(ds.wl[i] * 1e3) + " nm";
   }
-  c.printf("  linear depolarization delta_l at %s: from tables S11/S22 "
-           "(%d of %d m values)\n",
+  c.printf("  linear depolarization delta_l at {}: from tables S11/S22 "
+           "({} of {} m values)\n",
            list.c_str(), ds.nOK, nm);
   if (ds.nOK < nm)
     c.warnf(
-        "[warning] tables in %s: S11/S22 available only for %d of %d m "
+        "[warning] tables in {}: S11/S22 available only for {} of {} m "
         "values - delta_l is averaged over the available ones\n",
         label.c_str(), ds.nOK, nm);
 }

@@ -8,10 +8,9 @@
 #include "console.hpp"
 #include "spectra.hpp"
 #include "tables.hpp"
+#include "types.hpp"
 
 namespace csolve {
-
-enum class PlotBackend { Gnuplot, Internal };
 
 struct PlotOptions {
   std::string format = "pdf";

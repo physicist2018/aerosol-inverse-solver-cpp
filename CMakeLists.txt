@@ -25,6 +25,16 @@ option(CSOLVE_EMBED_BASES "Embed built-in tables into the binary" ON)
 option(CSOLVE_PLOT_INTERNAL "Native SVG plotting backend (Signalsmith plot)" ON)
 option(CSOLVE_BUILD_GUI "Build the Dear ImGui desktop application" OFF)
 
+# --- compiler warnings (shared by all first-party targets) ---------------
+# An INTERFACE target keeps the flags in one place; every first-party target
+# links it so the CLI, tests, the embed tool and the GUI are checked alike.
+add_library(csolve_warnings INTERFACE)
+if(MSVC)
+  target_compile_options(csolve_warnings INTERFACE /W4 /permissive- /utf-8)
+else()
+  target_compile_options(csolve_warnings INTERFACE -Wall -Wextra -Wpedantic)
+endif()
+
 # --- Eigen ---------------------------------------------------------------
 find_package(Eigen3 3.3 QUIET NO_MODULE)
 if(NOT Eigen3_FOUND)
@@ -38,6 +48,7 @@ if(NOT Eigen3_FOUND)
   FetchContent_Declare(
     eigen
     URL https://gitlab.com/libeigen/eigen/-/archive/3.4.0/eigen-3.4.0.tar.gz
+    URL_HASH SHA256=8586084f71f9bde545ee7fa6d00288b264a2b7ac3607b974e54d13e7162c1c72
     SOURCE_SUBDIR cmake/do-not-configure
   )
   FetchContent_MakeAvailable(eigen)
@@ -54,6 +65,7 @@ set(CSOLVE_EMBED_SRC)
 if(CSOLVE_EMBED_BASES)
   add_executable(csolve_embed_gen tools/embed_tables.cpp)
   target_include_directories(csolve_embed_gen PRIVATE src)
+  target_link_libraries(csolve_embed_gen PRIVATE csolve_warnings)
 
   file(GLOB _csolve_base_sets LIST_DIRECTORIES true CONFIGURE_DEPENDS
        "${CMAKE_CURRENT_SOURCE_DIR}/bases/*")
@@ -105,6 +117,10 @@ add_library(csolve_core
   src/plot.cpp
   ${CSOLVE_PLOT_SRC}
   src/batch.cpp
+  src/batch_io.cpp
+  src/batch_thin.cpp
+  src/batch_lidar.cpp
+  src/batch_output.cpp
   src/profile.cpp
   src/json.cpp
   src/args.cpp
@@ -131,15 +147,11 @@ if(NOT CSOLVE_EMBED_BASES)
   target_compile_definitions(csolve_core PRIVATE CSOLVE_NO_EMBEDDED_TABLES)
 endif()
 
-if(MSVC)
-  target_compile_options(csolve_core PRIVATE /W4 /permissive- /utf-8)
-else()
-  target_compile_options(csolve_core PRIVATE -Wall -Wextra -Wpedantic)
-endif()
+target_link_libraries(csolve_core PRIVATE csolve_warnings)
 
 # --- binary --------------------------------------------------------------
 add_executable(csolve src/main.cpp)
-target_link_libraries(csolve PRIVATE csolve_core)
+target_link_libraries(csolve PRIVATE csolve_core csolve_warnings)
 
 # --- tests ---------------------------------------------------------------
 if(CSOLVE_BUILD_TESTS)
@@ -156,15 +168,12 @@ if(CSOLVE_BUILD_TESTS)
     tests/test_settings.cpp
     gui/settings.cpp
   )
-  target_link_libraries(csolve_tests PRIVATE csolve_core)
+  target_link_libraries(csolve_tests PRIVATE csolve_core csolve_warnings)
   target_include_directories(csolve_tests PRIVATE tests gui)
   target_compile_definitions(csolve_tests PRIVATE
     CSOLVE_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   if(CSOLVE_PLOT_INTERNAL)
     target_compile_definitions(csolve_tests PRIVATE CSOLVE_PLOT_INTERNAL)
-  endif()
-  if(MSVC)
-    target_compile_options(csolve_tests PRIVATE /utf-8)
   endif()
   add_test(NAME csolve_tests COMMAND csolve_tests)
 endif()

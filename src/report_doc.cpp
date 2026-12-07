@@ -308,7 +308,7 @@ std::vector<LoadedSection> loadSections(const std::vector<ReportSection>& in,
     for (const ReportFigure& f : s.figures) {
       std::string svg;
       if (!readFileBytes(f.path, svg) || svg.empty()) {
-        c.warnf("[warning] report: figure not found: %s\n", f.path.c_str());
+        c.warnf("[warning] report: figure not found: {}\n", f.path.c_str());
         continue;
       }
       LoadedFigure lf;
@@ -675,7 +675,7 @@ void writeReportDoc(const std::string& dir, const std::string& file,
   else
     writeDocx(p.string(), doc, sections);
 
-  c.printf("report saved: %s\n", p.string().c_str());
+  c.printf("report saved: {}\n", p.string().c_str());
 }
 
 }  // namespace csolve

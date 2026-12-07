@@ -9,10 +9,9 @@
 #include "design.hpp"
 #include "linalg.hpp"
 #include "progress.hpp"
+#include "types.hpp"
 
 namespace csolve {
-
-enum class GammaSelect { Fixed, CV, Err };
 
 struct Solution {
   double mRe = 0.0, mIm = 0.0;

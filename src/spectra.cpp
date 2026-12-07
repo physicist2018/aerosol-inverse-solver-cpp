@@ -276,8 +276,8 @@ double spectrumColumn(const Table& t, const Spline& sp, double x, double wlUm,
     t.specClampWarned = true;
     if (c != nullptr)
       c->warnf(
-          "[warning] %s: spectrum requested at x = %g outside [%g, %g] for "
-          "lambda = %g nm - x is clamped\n",
+          "[warning] {}: spectrum requested at x = {:g} outside [{:g}, {:g}] for "
+          "lambda = {:g} nm - x is clamped\n",
           t.path.c_str(), x, t.xMin, t.xMax, wlUm * 1e3);
   }
   return std::exp(sp.eval(std::log(xc)));

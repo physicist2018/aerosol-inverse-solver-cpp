@@ -11,14 +11,13 @@
 #include <vector>
 
 #include "spline.hpp"
+#include "types.hpp"
 
 namespace csolve::embedded {
 struct Entry;
 }
 
 namespace csolve {
-
-enum class ChKind { Alpha, Beta };
 
 // Cross-section table in mkbase / mkbase_spheres format.
 struct Table {

@@ -63,6 +63,8 @@ endif()
 # --- application ---------------------------------------------------------
 add_library(csolve_gui_lib STATIC
   app.cpp
+  app_views.cpp
+  app_actions.cpp
   job.cpp
   plot_views.cpp
   file_dialog.cpp
@@ -76,11 +78,7 @@ if(WIN32)
   target_link_libraries(csolve_gui_lib PUBLIC psapi)
 endif()
 
-if(MSVC)
-  target_compile_options(csolve_gui_lib PRIVATE /W4 /permissive- /utf-8)
-else()
-  target_compile_options(csolve_gui_lib PRIVATE -Wall -Wextra -Wpedantic)
-endif()
+target_link_libraries(csolve_gui_lib PRIVATE csolve_warnings)
 
 if(APPLE)
   add_executable(csolve-gui MACOSX_BUNDLE main_gui.cpp)
@@ -89,7 +87,7 @@ elseif(WIN32)
 else()
   add_executable(csolve-gui main_gui.cpp)
 endif()
-target_link_libraries(csolve-gui PRIVATE csolve_gui_lib)
+target_link_libraries(csolve-gui PRIVATE csolve_gui_lib csolve_warnings)
 
 if(APPLE)
   set(CSOLVE_MACOS_BUNDLE_IDENTIFIER "ru.dvo.csolve" CACHE STRING
