@@ -4,6 +4,37 @@
 [Keep a Changelog](https://keepachangelog.com/ru/1.0.0/); версии следуют
 семантическому версионированию.
 
+## [1.1.12] — 2026-12-07
+
+Рефакторинг по итогам код-ревью: централизация enum'ов, безопасный вывод
+через `std::format`, разбор крупных файлов и CMake-гигиена. Поведение и
+численные результаты не меняются.
+
+### Изменено
+
+- Ядро: enum'ы опций/режимов (`ChKind`, `BasisKind`, `KernelOrder`, `Method`,
+  `ModesKind`, `GammaSelect`, `DepolMode`, `PlotBackend`, `SolveBackend`,
+  `Stage`) вынесены в общий `src/types.hpp`.
+- Вывод: `Console::printf/warnf` переведены с printf-varargs на
+  `std::format_string` (проверка формата на этапе компиляции); обновлены все
+  места вызова.
+- Разбор `batch.cpp` (1409 → 418 строк): парсинг, прореживание по высоте,
+  лидарное ограничение и запись файлов вынесены в `batch_io`, `batch_thin`,
+  `batch_lidar`, `batch_output` (+ внутренний `batch_detail.hpp`).
+- Разбор `gui/app.cpp` (1606 → 527 строк): отрисовка/редакторы и действия
+  вынесены в `app_views.cpp` и `app_actions.cpp` (+ `app_detail.hpp`).
+
+### Производительность
+
+- `distAt` больше не аллоцирует вектор на каждый вызов: ненулевые значения
+  B-сплайна считаются на стеке (`bsplineLocalSpan`).
+
+### Сборка
+
+- Единый интерфейсный таргет `csolve_warnings` (`-Wall -Wextra -Wpedantic`,
+  MSVC: `/W4 /permissive- /utf-8`) подключён ко всем first-party целям.
+- Для архива Eigen в `FetchContent` добавлен `URL_HASH` (SHA256).
+
 ## [1.1.11] — 2026-12-07
 
 Linux-архив теперь содержит GUI рядом с CLI, как архивы Windows и macOS.
