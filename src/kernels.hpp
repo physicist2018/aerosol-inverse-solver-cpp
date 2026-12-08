@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Шмирко Константин Александрович <kshmirko@dvo.ru>
 #pragma once
 
+#include <cmath>
 #include <string>
 #include <vector>
 
