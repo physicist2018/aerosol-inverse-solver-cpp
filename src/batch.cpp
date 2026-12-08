@@ -116,7 +116,8 @@ void runBatch(const Args& a, Console& c, BatchResult* out,
   spec.kernelOrder = a.kernelOrder;
   spec.sfrac = st.sfrac;
   const Design design = designBuild(
-      b.nch, st.kts, st.mRe, st.mIm, r0Grid, r1Grid, a.minRatio, spec, cancel,
+      b.nch, st.kernels(), st.mRe, st.mIm, r0Grid, r1Grid, a.minRatio, spec,
+      cancel,
       [&](double f) { reportProgress(progress, Stage::Design, 0.55 * f); },
       jobs);
   throwIfCancelled(cancel);
@@ -226,7 +227,7 @@ void runBatch(const Args& a, Console& c, BatchResult* out,
           b.data.begin() + static_cast<std::ptrdiff_t>(h * b.nch),
           b.data.begin() + static_cast<std::ptrdiff_t>((h + 1) * b.nch));
       emitProfile(a, outDir, b.alt[static_cast<std::size_t>(h)], b, solveCh, g1,
-                  per[static_cast<std::size_t>(h)], st.kts, st.mRe, st.mIm,
+                  per[static_cast<std::size_t>(h)], st.kernels(), st.mRe, st.mIm,
                   design.geom, st.r0MinEff, st.r1MaxEff, common, nl,
                   writeLidar, met, h, st.ds, *st.src, st.mix.get(), altitudeOut,
                   out, c, &profileScratch);
@@ -255,7 +256,7 @@ void runBatch(const Args& a, Console& c, BatchResult* out,
                      0.80 + 0.18 * (static_cast<double>(h) / std::max(1, b.nAlt)),
                      "altitude " + formatG6(b.alt[static_cast<std::size_t>(h)]));
       emitProfile(a, outDir, b.alt[static_cast<std::size_t>(h)], b, solveCh, g1,
-                  sols, st.kts, st.mRe, st.mIm, design.geom, st.r0MinEff,
+                  sols, st.kernels(), st.mRe, st.mIm, design.geom, st.r0MinEff,
                   st.r1MaxEff, common, nl, writeLidar, met, h, st.ds, *st.src,
                   st.mix.get(), altitudeOut, out, c, &profileScratch);
     }

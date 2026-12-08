@@ -163,7 +163,23 @@ KTable ktableBuild(const Channels& chs, double rMin, double rMax, double dxMax) 
 
 double ktableKernel(const KTable& kt, int j, double r) {
   const double rc = std::clamp(r, kt.rMin, kt.rMax);
-  return std::exp(kt.sp[static_cast<std::size_t>(j)].eval(std::log(rc)));
+  int hint = -1;
+  return kt.evalK(j, std::log(rc), hint);
+}
+
+KTable ktableBlend(const KTable& a, const KTable& b, double sfrac) {
+  // Blend views share the r grid of `a` (both inputs must be built on it);
+  // KTable::r stays empty and size() reads through to `a`.
+  KTable kt;
+  kt.rMin = std::max(a.rMin, b.rMin);
+  kt.rMax = std::min(a.rMax, b.rMax);
+  if (!(kt.rMax > kt.rMin)) {
+    kt.rMin = a.rMin;
+    kt.rMax = a.rMax;
+  }
+  kt.nch = std::min(a.nch, b.nch);
+  kt.blend = KTableBlend{&a, &b, sfrac};
+  return kt;
 }
 
 }  // namespace csolve

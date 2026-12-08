@@ -70,7 +70,6 @@ RunSetup prepareRun(const Args& a, Console& c, const std::vector<Channel>& baseC
     st.src = st.mix->nonSrc;
     st.mRe = st.mix->mRe;
     st.mIm = st.mix->mIm;
-    st.kts = st.mix->kts;
     st.sfrac = st.mix->sfrac;
     st.r0MinEff = st.mix->r0MinEff;
     st.r1MaxEff = st.mix->r1MaxEff;

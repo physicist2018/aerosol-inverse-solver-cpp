@@ -368,52 +368,42 @@ std::optional<Spectra> buildSpectra(const Args& a, const Solutions& sols,
   }
   const int nu = static_cast<int>(uniqTabs.size());
   const int nrq = static_cast<int>(rq.size());
-  auto ext = newMatrix(nu, nrq);
-  auto back = newMatrix(nu, nrq);
-  auto s11 = newMatrix(nu, nrq);
-  auto s22 = newMatrix(nu, nrq);
 
   const int nw = static_cast<int>(wlNm.size());
   auto alphaV = newMatrix(G, nw);
   auto betaV = newMatrix(G, nw);
   auto lidarV = newMatrix(G, nw);
   auto deltaV = newMatrix(G, nw);
-  const bool useDepol = depolSetAvailable(ds);
+
+  // Raw columns are NaN for absent components (see rawTableColumns), so the
+  // weighted sums below can consume them directly instead of materialising the
+  // scale-multiplied ext/back/s11/s22 matrices first. This removes
+  // 4 * nu * nrq temporary writes per wavelength while producing the exact same
+  // per-element order of operations and therefore the same results.
+  std::vector<const SpectraColumnsCache::Raw*> rawByUi(
+      static_cast<std::size_t>(nu), nullptr);
 
   for (int iw = 0; iw < nw; ++iw) {
     const double wlUm = wlNm[static_cast<std::size_t>(iw)] * 1e-3;
     const double sc = kUm2ToM2 * std::pow(wlUm / a.tableRefWl, 2.0);
-    for (int ui = 0; ui < nu; ++ui) {
-      const Table& tab = *uniqTabs[static_cast<std::size_t>(ui)];
-      const bool canExt = tab.hasCext && !tab.spCext.empty();
-      const bool canBack = tab.hasCback && !tab.spCback.empty();
-      const bool canS = useDepol && tab.hasS11 && tab.hasS22 &&
-                        !tab.spS11.empty() && !tab.spS22.empty();
-      const SpectraColumnsCache::Raw& raw =
-          rawTableColumns(tab, wlUm, rq, con, *cache);
-      for (int k = 0; k < nrq; ++k) {
-        const std::size_t kk = static_cast<std::size_t>(k);
-        const std::size_t uu = static_cast<std::size_t>(ui);
-        if (canExt) ext[uu][kk] = sc * raw.ext[kk];
-        if (canBack) back[uu][kk] = sc * cbackScale * raw.back[kk];
-        if (canS) {
-          s11[uu][kk] = sc * raw.s11[kk];
-          s22[uu][kk] = sc * raw.s22[kk];
-        }
-      }
-    }
+    const double scBack = sc * cbackScale;
+    for (int ui = 0; ui < nu; ++ui)
+      rawByUi[static_cast<std::size_t>(ui)] = &rawTableColumns(
+          *uniqTabs[static_cast<std::size_t>(ui)], wlUm, rq, con, *cache);
     for (int t = 0; t < G; ++t) {
-      const int ui = tabOf[static_cast<std::size_t>(t)];
+      const std::size_t uu =
+          static_cast<std::size_t>(tabOf[static_cast<std::size_t>(t)]);
+      const SpectraColumnsCache::Raw& raw = *rawByUi[uu];
       double sumE = 0.0, sumB = 0.0, sum11 = 0.0, sum22 = 0.0;
       for (int k = 0; k < nrq; ++k) {
-        const double w = wq[static_cast<std::size_t>(k)] *
-                         qDvol(rq[static_cast<std::size_t>(k)]) *
-                         vol[static_cast<std::size_t>(t)][static_cast<std::size_t>(k)];
+        const std::size_t kk = static_cast<std::size_t>(k);
+        const double w = wq[kk] * qDvol(rq[kk]) *
+                         vol[static_cast<std::size_t>(t)][kk];
         if (w == 0) continue;
-        sumE += w * ext[static_cast<std::size_t>(ui)][static_cast<std::size_t>(k)];
-        sumB += w * back[static_cast<std::size_t>(ui)][static_cast<std::size_t>(k)];
-        sum11 += w * s11[static_cast<std::size_t>(ui)][static_cast<std::size_t>(k)];
-        sum22 += w * s22[static_cast<std::size_t>(ui)][static_cast<std::size_t>(k)];
+        sumE += w * (sc * raw.ext[kk]);
+        sumB += w * (scBack * raw.back[kk]);
+        sum11 += w * (sc * raw.s11[kk]);
+        sum22 += w * (sc * raw.s22[kk]);
       }
       alphaV[static_cast<std::size_t>(t)][static_cast<std::size_t>(iw)] = sumE;
       betaV[static_cast<std::size_t>(t)][static_cast<std::size_t>(iw)] = sumB;

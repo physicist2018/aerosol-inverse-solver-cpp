@@ -628,6 +628,53 @@ TEST(MixtureSphereBilinear) {
   CHECK_CLOSE("bilinear sphere Cext", got, want, 1e-5);
 }
 
+TEST(MixtureLazyBlend) {
+  if (embedded::tables().empty()) {
+    SKIP("no embedded data");
+  }
+  std::vector<Channel> ch(1);
+  ch[0].kind = ChKind::Beta;
+  ch[0].wlUm = 0.532;
+  ch[0].refWlUm = kTableRefWlUm;
+  ch[0].cbackScale = 1.0;
+  std::ostringstream so, se;
+  Console con(so, se, false);
+
+  Args a;
+  a.type = "sphere+agglomerate";
+  a.r0Min = 0.05;
+  a.r1Min = 0.45;
+  a.r1Max = 1.0;
+  a.nSfrac = 3;
+  a.sfracMin = 0.25;
+  a.sfracMax = 0.75;
+  const auto md = buildMixtureKernels(a, con, ch);
+  CHECK(md != nullptr);
+  CHECK(md->nM() == static_cast<int>(md->aRe.size()) * 3);
+
+  // Lazy blend must match the materialized mix at the grid points (the
+  // historical mixKtable built the same sfrac*Ka + (1-sfrac)*Kb spline).
+  const int na = static_cast<int>(md->aRe.size());
+  for (int i = 0; i < na; ++i) {
+    const KTable& ka = md->ktsSph[static_cast<std::size_t>(i)];
+    const KTable& kb = md->ktsNon[static_cast<std::size_t>(i)];
+    for (int si = 0; si < md->nSf; ++si) {
+      const KTable& mixK = md->kts[static_cast<std::size_t>(i * md->nSf + si)];
+      const double s = md->sfracGrid[static_cast<std::size_t>(si)];
+      CHECK(mixK.isBlend());
+      for (std::size_t iq = 0; iq < ka.r.size(); ++iq) {
+        const double lr = std::log(ka.r[iq]);
+        int hint = -1;
+        const double got = mixK.evalK(0, lr, hint);
+        const double k1 = ktableKernel(ka, 0, ka.r[iq]);
+        const double k2 = ktableKernel(kb, 0, ka.r[iq]);
+        const double want = s * k1 + (1.0 - s) * k2;
+        CHECK_CLOSE("lazy mix K", got, want, 1e-10 * std::max(want, 1e-300));
+      }
+    }
+  }
+}
+
 TEST(EndToEndEmbedded) {
   if (embedded::tables().empty()) {
     SKIP("no embedded data");

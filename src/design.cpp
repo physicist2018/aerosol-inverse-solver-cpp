@@ -111,9 +111,8 @@ Design designBuild(int nch, const std::vector<KTable>& kts,
       for (int j = 0; j < nch; ++j) {
         int hint = -1;
         for (int q = 0; q < nn; ++q) {
-          const double kk = std::exp(
-              kts[static_cast<std::size_t>(im)].sp[static_cast<std::size_t>(j)].evalHint(
-                  logr[static_cast<std::size_t>(q)], hint));
+          const double kk =
+              kts[static_cast<std::size_t>(im)].evalK(j, logr[static_cast<std::size_t>(q)], hint);
           const double wgt = kk * kernelWeight(d.kernelOrder,
                                                g.nodes[static_cast<std::size_t>(q)]) *
                              g.weights[static_cast<std::size_t>(q)];

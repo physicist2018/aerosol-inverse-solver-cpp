@@ -219,7 +219,7 @@ RunResult computeRun(const RunRequest& req, Console& c,
     } else {
       const int idx = mIndex(st.mRe, st.mIm, st.trueRe, st.trueIm);
       if (idx < 0) throw std::runtime_error("demo: m index not found");
-      in.g1 = forwardMeasurements(st.kts[static_cast<std::size_t>(idx)],
+      in.g1 = forwardMeasurements(st.kernels()[static_cast<std::size_t>(idx)],
                                   {st.r0MinEff, st.r1MaxEff}, 24, 0.05);
     }
     if (a.noise > 0) {
@@ -253,7 +253,7 @@ RunResult computeRun(const RunRequest& req, Console& c,
   c.printf("scan (m, r0, r1, degree)...\n");
   const double tDesign = nowSec();
   Design design = designBuild(
-      static_cast<int>(in.channels.size()), st.kts, st.mRe, st.mIm, r0Grid,
+      static_cast<int>(in.channels.size()), st.kernels(), st.mRe, st.mIm, r0Grid,
       r1Grid, a.minRatio, spec, cancel, [&](double f) {
         reportProgress(progress, Stage::Design, 0.15 + 0.45 * f);
       }, jobs);
@@ -325,7 +325,7 @@ RunResult computeRun(const RunRequest& req, Console& c,
   reportProgress(progress, Stage::Output, 0.95);
   const double tOut = nowSec();
   Profile prof =
-      profileFinalize(a, in.channels, st.kts, sols, design.geom, st.r0MinEff,
+      profileFinalize(a, in.channels, st.kernels(), sols, design.geom, st.r0MinEff,
                       st.r1MaxEff, in.g1, &st.ds, st.src.get(), st.mix.get(),
                       &in.depWl, &in.depVal, &c);
   r.tOutput = nowSec() - tOut;

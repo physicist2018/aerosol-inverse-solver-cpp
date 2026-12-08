@@ -16,50 +16,6 @@ namespace csolve {
 
 namespace {
 
-KTable mixKtable(const KTable& a, const KTable& b, double sfrac) {
-  KTable kt = a;
-  const int n = static_cast<int>(a.r.size());
-  std::vector<double> lr(static_cast<std::size_t>(n));
-  for (int i = 0; i < n; ++i) lr[static_cast<std::size_t>(i)] = std::log(a.r[static_cast<std::size_t>(i)]);
-  std::vector<double> val(static_cast<std::size_t>(n));
-  for (int j = 0; j < a.nch; ++j) {
-    for (int i = 0; i < n; ++i) {
-      const double k1 = std::exp(a.sp[static_cast<std::size_t>(j)].eval(lr[static_cast<std::size_t>(i)]));
-      const double k2 = std::exp(b.sp[static_cast<std::size_t>(j)].eval(lr[static_cast<std::size_t>(i)]));
-      double km = sfrac * k1 + (1.0 - sfrac) * k2;
-      if (!(km > 0)) km = 1e-300;
-      val[static_cast<std::size_t>(i)] = std::log(km);
-    }
-    kt.sp[static_cast<std::size_t>(j)] = Spline(lr, val);
-  }
-  return kt;
-}
-
-KTable blendDepolKt(const KTable& a, const KTable& b, double sfrac,
-                    const std::vector<double>& r) {
-  KTable kt;
-  kt.r = r;
-  kt.rMin = r.front();
-  kt.rMax = r.back();
-  kt.nch = 2;
-  kt.sp.resize(2);
-  const int n = static_cast<int>(r.size());
-  std::vector<double> lr(static_cast<std::size_t>(n));
-  for (int i = 0; i < n; ++i) lr[static_cast<std::size_t>(i)] = std::log(r[static_cast<std::size_t>(i)]);
-  std::vector<double> val(static_cast<std::size_t>(n));
-  for (int j = 0; j < 2; ++j) {
-    for (int i = 0; i < n; ++i) {
-      const double k1 = std::exp(a.sp[static_cast<std::size_t>(j)].eval(lr[static_cast<std::size_t>(i)]));
-      const double k2 = std::exp(b.sp[static_cast<std::size_t>(j)].eval(lr[static_cast<std::size_t>(i)]));
-      double km = sfrac * k1 + (1.0 - sfrac) * k2;
-      if (!(km > 0)) km = 1e-300;
-      val[static_cast<std::size_t>(i)] = std::log(km);
-    }
-    kt.sp[static_cast<std::size_t>(j)] = Spline(lr, val);
-  }
-  return kt;
-}
-
 int nearestSphereIdx(const std::vector<double>& sre,
                      const std::vector<double>& sim, double re, double im) {
   int best = 0;
@@ -412,7 +368,10 @@ std::shared_ptr<MixtureData> buildMixtureKernels(
       md->mIm[static_cast<std::size_t>(cidx)] = md->aIm[static_cast<std::size_t>(i)];
       md->sfrac[static_cast<std::size_t>(cidx)] = s;
       md->anchor[static_cast<std::size_t>(cidx)] = i;
-      md->kts[static_cast<std::size_t>(cidx)] = mixKtable(
+      // Blend view over the per-anchor tables: no na*nSf materialization.
+      // ktsSph/ktsNon are filled before this loop and never resize, so the
+      // borrowed pointers stay valid for the lifetime of this MixtureData.
+      md->kts[static_cast<std::size_t>(cidx)] = ktableBlend(
           md->ktsSph[static_cast<std::size_t>(i)],
           md->ktsNon[static_cast<std::size_t>(i)], s);
       md->sphTab[static_cast<std::size_t>(cidx)] = md->aSphTab[static_cast<std::size_t>(i)];
@@ -428,7 +387,7 @@ std::shared_ptr<MixtureData> buildMixtureKernels(
   return md;
 }
 
-DepolSet depolSetBuildMixed(const MixtureData& md,
+DepolSet depolSetBuildMixed(MixtureData& md,
                             const std::vector<double>& wl, double refWl,
                             double rMin, double rMax, double dxMax,
                             Console& c) {
@@ -436,6 +395,8 @@ DepolSet depolSetBuildMixed(const MixtureData& md,
   ds.wl = depolWavelengths(wl);
   ds.kt.resize(static_cast<std::size_t>(md.nM()));
   for (auto& v : ds.kt) v.resize(ds.wl.size());
+  md.depSph.assign(static_cast<std::size_t>(md.aRe.size()), {});
+  md.depNon.assign(static_cast<std::size_t>(md.aRe.size()), {});
   if (!(rMax > rMin) || md.nM() == 0) return ds;
 
   double lamMin = ds.wl[0];
@@ -463,13 +424,19 @@ DepolSet depolSetBuildMixed(const MixtureData& md,
       }
     }
     if (!okAny) continue;
+    // Keep the per-anchor bases inside `md`; the sfrac variants below are
+    // blend views borrowing them (no na*nSf*nwl materialization).
+    md.depSph[static_cast<std::size_t>(i)] = std::move(sphKt);
+    md.depNon[static_cast<std::size_t>(i)] = std::move(nonKt);
+    const auto& sphBase = md.depSph[static_cast<std::size_t>(i)];
+    const auto& nonBase = md.depNon[static_cast<std::size_t>(i)];
     for (int si = 0; si < md.nSf; ++si) {
       const int cidx = i * md.nSf + si;
       const double s = md.sfracGrid[static_cast<std::size_t>(si)];
       for (std::size_t iw = 0; iw < ds.wl.size(); ++iw) {
-        if (!sphKt[iw] || !nonKt[iw]) continue;
+        if (!sphBase[iw] || !nonBase[iw]) continue;
         ds.kt[static_cast<std::size_t>(cidx)][iw] =
-            blendDepolKt(*sphKt[iw], *nonKt[iw], s, r);
+            ktableBlend(*sphBase[iw], *nonBase[iw], s);
       }
     }
     ++ds.nOK;
