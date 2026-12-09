@@ -61,19 +61,15 @@ function spectraToPanels(sp) {
     data.push({ x: p.wlNm, y: p.mean, mode: 'lines', name: 'Среднее', line: { color: '#2f6fb0', width: 2 } });
     if (p.meas.length) data.push({ x: p.meas.map(q => q.x), y: p.meas.map(q => q.y), mode: 'markers', name: 'Измерено', marker: { color: '#c0392b', size: 7 } });
     if (p.computed.length) data.push({ x: p.computed.map(q => q.x), y: p.computed.map(q => q.y), mode: 'markers', name: 'Расчёт', marker: { color: '#2b4a63', size: 7, symbol: 'square' } });
-    // δ_l uses plotly's native <sub> markup: the bundled plotly build has no
-    // MathJax engine, so LaTeX stays literal. The depol title is drawn inside
-    // the chart (not the <h2>) so the markup is processed.
+    // δ_l uses plotly's native <sub> markup; the depol title is an <h2> above
+    // the chart, same as the other spectra panels (rendered with v-html).
     const isDepol = p.suffix === 'depol';
     const layout = {
       xaxis: { title: 'λ, нм' },
       yaxis: { title: isDepol ? 'δ<sub>l</sub>, %' : p.ylabel, type: p.sciY ? 'log' : 'linear' },
     };
-    if (isDepol) {
-      layout.title = { text: 'Linear depolarization δ<sub>l</sub>(λ)', font: { size: 13 } };
-      layout.margin = { l: 62, r: 18, t: 40, b: 52 };
-    }
-    return { title: isDepol ? '' : p.title, data, layout };
+    const title = isDepol ? 'Linear depolarization δ<sub>l</sub>(λ)' : p.title;
+    return { title, data, layout };
   });
 }
 
@@ -314,9 +310,9 @@ export default defineComponent({
       const out = [];
       const vs = (title, xlabel, series, logX) => {
         out.push({
-          title,
+          heading: title,
           data: series.map(x => ({ x: x.values, y: alt, mode: 'lines+markers', name: x.name })),
-          layout: { title: { text: title, font: { size: 12 } }, xaxis: { title: xlabel, type: logX ? 'log' : 'linear' }, yaxis: { title: 'H, м' } },
+          layout: { xaxis: { title: xlabel, type: logX ? 'log' : 'linear' }, yaxis: { title: 'H, м' } },
         });
       };
       vs('Средняя относительная ошибка, %', 'Err, %', [{ name: 'Err', values: s.errPct }], true);
@@ -327,6 +323,24 @@ export default defineComponent({
       if (s.S && s.S.length) vs('Лидарное отношение S = α/β', 'S, ср', s.S, true);
       if (s.dpol && s.dpol.length) vs('Линейная деполяризация δ<sub>l</sub>', 'δ<sub>l</sub>, %', s.dpol, false);
       if (s.sfrac) vs('Доля сфер по объёму', 'sfrac', [{ name: 'sfrac', values: s.sfrac.mean }, { name: 'низ', values: s.sfrac.low }, { name: 'верх', values: s.sfrac.high }], false);
+      // Refractive index vs height: real part on the bottom X axis, |imag|
+      // on the top X axis, sharing the height Y axis.
+      if (batchRows.value.length) {
+        const refrAlt = batchRows.value.map(r => r.alt);
+        out.push({
+          heading: 'Показатель преломления',
+          data: [
+            { x: batchRows.value.map(r => r.mRe), y: refrAlt, xaxis: 'x', yaxis: 'y', mode: 'lines+markers', name: 'Действительная часть' },
+            { x: batchRows.value.map(r => Math.abs(r.mIm)), y: refrAlt, xaxis: 'x2', yaxis: 'y', mode: 'lines+markers', name: 'Мнимая часть' },
+          ],
+          layout: {
+            margin: { l: 64, r: 22, t: 64, b: 64 },
+            xaxis: { title: 'Действительная часть' },
+            xaxis2: { title: 'Мнимая часть', overlaying: 'x', side: 'top', anchor: 'y' },
+            yaxis: { title: 'H, м' },
+          },
+        });
+      }
       return out;
     });
 
@@ -411,7 +425,7 @@ export default defineComponent({
         <p v-if="!spectraAvailable" class="muted">Спектры не рассчитывались.</p>
         <template v-if="spectraAvailable">
           <div v-for="(p, i) in spectraPanels" :key="i">
-            <h2 v-if="p.title">{{ p.title }}</h2>
+            <h2 v-if="p.title" v-html="p.title"></h2>
             <plotly-chart :data="p.data" :layout="p.layout"></plotly-chart>
           </div>
         </template>
@@ -472,13 +486,16 @@ export default defineComponent({
           <plotly-chart :data="batchDistData" :layout="batchDistLayoutV"></plotly-chart>
           <plotly-chart :data="batchCoefData" :layout="batchCoefLayoutV"></plotly-chart>
           <div v-for="(p, i) in batchSpectraPanels" :key="i">
-            <h2 v-if="p.title">{{ p.title }}</h2>
+            <h2 v-if="p.title" v-html="p.title"></h2>
             <plotly-chart :data="p.data" :layout="p.layout"></plotly-chart>
           </div>
         </template>
         <template v-if="batchSummaryPlots.length">
         <h2>Сводные профили</h2>
-        <plotly-chart v-for="(p, i) in batchSummaryPlots" :key="i" :data="p.data" :layout="p.layout"></plotly-chart>
+        <div v-for="(p, i) in batchSummaryPlots" :key="i">
+          <h2 v-if="p.heading" v-html="p.heading"></h2>
+          <plotly-chart :data="p.data" :layout="p.layout"></plotly-chart>
+        </div>
         </template>
       </div>
 

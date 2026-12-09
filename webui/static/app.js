@@ -665,9 +665,9 @@ async function renderSpectra() {
     if (!d.available) { $('#tab-content').innerHTML = '<p class="muted">Спектры не рассчитывались.</p>'; return; }
     let h = '';
     d.panels.forEach((p, i) => {
-      // Depol panel: LaTeX title lives inside the Plotly chart (MathJax),
-      // so skip the surrounding <h2> for it.
-      const head = p.suffix === 'depol' ? '' : `<h2>${p.title}</h2>`;
+      const head = p.suffix === 'depol'
+        ? '<h2>Linear depolarization δ<sub>l</sub>(λ)</h2>'
+        : `<h2>${p.title}</h2>`;
       h += `${head}<div id="sp-${i}" class="plot sm"></div>`;
     });
     $('#tab-content').innerHTML = h || '<p class="muted">Нет панелей спектров.</p>';
@@ -687,10 +687,6 @@ async function renderSpectra() {
         xaxis: { title: 'λ, нм' },
         yaxis: { title: isDepol ? 'δ<sub>l</sub>, %' : p.ylabel, type: p.sciY ? 'log' : 'linear' },
       };
-      if (isDepol) {
-        layout.title = { text: 'Linear depolarization δ<sub>l</sub>(λ)', font: { size: 13 } };
-        layout.margin = { l: 62, r: 18, t: 40, b: 52 };
-      }
       plot($('#sp-' + i), data, layout);
     });
   } catch (e) { noResult('#tab-content', e); }
@@ -792,10 +788,15 @@ async function renderBatch() {
     if (a.spectra && a.spectra.available) plotSpectraInto('#ba-spectra', a.spectra);
 
     const s = await get('/api/batch/summary');
-    $('#b-summary').innerHTML = '<h2>Сводные профили</h2><div id="bs-err" class="plot sm"></div><div id="bs-vol" class="plot sm"></div><div id="bs-rad" class="plot sm"></div><div id="bs-n" class="plot sm"></div><div id="bs-sigma" class="plot sm"></div><div id="bs-S" class="plot sm"></div><div id="bs-dpol" class="plot sm"></div><div id="bs-sfrac" class="plot sm"></div>';
+    $('#b-summary').innerHTML = '<h2>Сводные профили</h2><div id="bs-err" class="plot sm"></div><div id="bs-vol" class="plot sm"></div><div id="bs-rad" class="plot sm"></div><div id="bs-n" class="plot sm"></div><div id="bs-sigma" class="plot sm"></div><div id="bs-S" class="plot sm"></div><div id="bs-dpol" class="plot sm"></div><div id="bs-sfrac" class="plot sm"></div><h2>Показатель преломления по высоте</h2><div id="bs-refr" class="plot sm"></div>';
     const vs = (id, title, xlabel, series, logX) => {
+      const el = $(id);
+      if (!el) return;
+      const head = document.createElement('h2');
+      head.innerHTML = title;
+      el.parentNode.insertBefore(head, el);
       const data = series.map(x => ({ x: x.values, y: s.alt, mode: 'lines+markers', name: x.name }));
-      plot($(id), data, { xaxis: { title: xlabel, type: logX ? 'log' : 'linear' }, yaxis: { title: 'H, м' }, title: { text: title, font: { size: 12 } } });
+      plot(el, data, { xaxis: { title: xlabel, type: logX ? 'log' : 'linear' }, yaxis: { title: 'H, м' } });
     };
     vs('#bs-err', 'Средняя относительная ошибка, %', 'Err, %', [{ name: 'Err', values: s.errPct }], true);
     vs('#bs-vol', 'Объёмная концентрация мод', 'V, µm³/см³', [{ name: 'V', values: s.V }, { name: 'Vc', values: s.Vc }, { name: 'Vf', values: s.Vf }], true);
@@ -805,6 +806,19 @@ async function renderBatch() {
     if (s.S && s.S.length) vs('#bs-S', 'Лидарное отношение S = α/β', 'S, ср', s.S, true);
     if (s.dpol && s.dpol.length) vs('#bs-dpol', 'Линейная деполяризация δ<sub>l</sub>', 'δ<sub>l</sub>, %', s.dpol, false);
     if (s.sfrac) vs('#bs-sfrac', 'Доля сфер по объёму', 'sfrac', [{ name: 'sfrac', values: s.sfrac.mean }, { name: 'низ', values: s.sfrac.low }, { name: 'верх', values: s.sfrac.high }], false);
+    // Refractive index vs height: real part on the bottom X axis, |imag| on
+    // the top X axis, sharing the height Y axis.
+    if (t.rows && t.rows.length) {
+      plot($('#bs-refr'), [
+        { x: t.rows.map(r => r.mRe), y: t.rows.map(r => r.alt), xaxis: 'x', yaxis: 'y', mode: 'lines+markers', name: 'Действительная часть' },
+        { x: t.rows.map(r => Math.abs(r.mIm)), y: t.rows.map(r => r.alt), xaxis: 'x2', yaxis: 'y', mode: 'lines+markers', name: 'Мнимая часть' },
+      ], {
+        margin: { l: 64, r: 22, t: 64, b: 64 },
+        xaxis: { title: 'Действительная часть' },
+        xaxis2: { title: 'Мнимая часть', overlaying: 'x', side: 'top', anchor: 'y' },
+        yaxis: { title: 'H, м' },
+      });
+    }
   } catch (e) { noResult('#tab-content', e); }
 }
 
@@ -831,7 +845,9 @@ function plotSpectraInto(sel, sp) {
   if (!sp.available) { $(sel).innerHTML = '<p class="muted">Спектры не рассчитывались.</p>'; return; }
   let h = '';
   sp.panels.forEach((p, i) => {
-    const head = p.suffix === 'depol' ? '' : `<h2>${p.title}</h2>`;
+    const head = p.suffix === 'depol'
+      ? '<h2>Linear depolarization δ<sub>l</sub>(λ)</h2>'
+      : `<h2>${p.title}</h2>`;
     h += `${head}<div id="bsp-${i}" class="plot sm"></div>`;
   });
   $(sel).innerHTML = h;
@@ -849,10 +865,6 @@ function plotSpectraInto(sel, sp) {
       xaxis: { title: 'λ, нм' },
       yaxis: { title: isDepol ? 'δ<sub>l</sub>, %' : p.ylabel, type: p.sciY ? 'log' : 'linear' },
     };
-    if (isDepol) {
-      layout.title = { text: 'Linear depolarization δ<sub>l</sub>(λ)', font: { size: 13 } };
-      layout.margin = { l: 62, r: 18, t: 40, b: 52 };
-    }
     plot($('#bsp-' + i), data, layout);
   });
 }
