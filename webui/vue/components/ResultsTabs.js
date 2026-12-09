@@ -24,13 +24,42 @@ function fmt(x, d = 6) {
 }
 function mfmt(re, im) { return `${fmt(re)}${im >= 0 ? '+' : ''}${fmt(im)}j`; }
 
+// Confidence band (low..high around a mean curve) as one filled polygon.
+// The WebGL scattergl engine does not implement `fill: 'tonexty'` the way SVG
+// does (it fills toward the next trace, not the previous one), so the band is
+// built explicitly: upper edge forward, lower edge back, one closed polygon
+// per gap-free run. That renders identically in SVG and WebGL.
+function bandTrace(x, low, high, fillcolor, name) {
+  const num = v => typeof v === 'number' && isFinite(v);
+  const px = [];
+  const py = [];
+  let run = [];
+  const flush = () => {
+    if (run.length > 1) {
+      run.forEach(i => { px.push(x[i]); py.push(high[i]); });
+      for (let k = run.length - 1; k >= 0; k--) { px.push(x[run[k]]); py.push(low[run[k]]); }
+      px.push(null); py.push(null); // closes the polygon / starts the next one
+    }
+    run = [];
+  };
+  for (let i = 0; i < x.length; i++) {
+    if (num(x[i]) && num(low[i]) && num(high[i])) run.push(i);
+    else flush();
+  }
+  flush();
+  return {
+    x: px, y: py, mode: 'lines',
+    line: { width: 0, color: 'rgba(0,0,0,0)' },
+    fill: 'toself', fillcolor, name, hoverinfo: 'skip',
+  };
+}
+
 // Build Plotly band + mean traces for a distribution-like object.
 function distTraces(d, logY) {
   if (!d || d.empty || !d.n) return [];
   const out = [];
   if (d.low && d.high) {
-    out.push({ x: d.rGrid, y: d.low, mode: 'lines', line: { width: 0 }, hoverinfo: 'skip', showlegend: false });
-    out.push({ x: d.rGrid, y: d.high, mode: 'lines', line: { width: 0 }, fill: 'tonexty', fillcolor: 'rgba(90,130,180,0.35)', name: 'огибающая' });
+    out.push(bandTrace(d.rGrid, d.low, d.high, 'rgba(90,130,180,0.35)', 'огибающая'));
   }
   (d.best || []).forEach(c => out.push({
     x: d.rGrid, y: c, mode: 'lines',
@@ -55,8 +84,7 @@ function spectraToPanels(sp) {
   return sp.panels.map(p => {
     const data = [];
     if (p.low && p.high) {
-      data.push({ x: p.wlNm, y: p.low, mode: 'lines', line: { width: 0 }, hoverinfo: 'skip', showlegend: false });
-      data.push({ x: p.wlNm, y: p.high, mode: 'lines', line: { width: 0 }, fill: 'tonexty', fillcolor: 'rgba(90,130,180,0.30)', name: 'огибающая' });
+      data.push(bandTrace(p.wlNm, p.low, p.high, 'rgba(90,130,180,0.30)', 'огибающая'));
     }
     data.push({ x: p.wlNm, y: p.mean, mode: 'lines', name: 'Среднее', line: { color: '#2f6fb0', width: 2 } });
     if (p.meas.length) data.push({ x: p.meas.map(q => q.x), y: p.meas.map(q => q.y), mode: 'markers', name: 'Измерено', marker: { color: '#c0392b', size: 7 } });
@@ -113,6 +141,18 @@ export default defineComponent({
     }
     watch(() => store.runStartKey, clearResults);
     watch(() => store.status.running, (now, prev) => { if (now && !prev) clearResults(); });
+
+    // A finished run switches to its own results (single -> distribution,
+    // batch -> batch tab), but never pulls the user out of an editor. The
+    // trigger is the status text, not `running`: the worker clears `running`
+    // before the session has drained the result, so switching on it would
+    // show an empty tab.
+    const EDITOR_TABS = ['json', 'batchfile'];
+    watch(() => store.status.status, (s) => {
+      const target = s === 'Расчёт завершён' ? 'dist' : (s === 'Batch завершён' ? 'batch' : '');
+      if (!target || EDITOR_TABS.includes(tab.value)) return;
+      if (tab.value !== target) select(target);
+    });
 
     async function loadDist() {
       try { err.value = ''; dist.value = await api.getDistribution({ logY: logY.value, showBest: showBest.value, maxBest: maxBest.value }); }

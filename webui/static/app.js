@@ -15,7 +15,14 @@ let JSON_RAW = false; // "Текстовый режим" for the JSON tab
 let BATCH_RAW = false;// "Текстовый режим" for the batch tab
 let logSeq = 0;
 let wasRunning = false;
+let lastStatusText = null; // for detecting a finished run (see updateStatus)
 let currentTab = 'dist';
+
+// Result tabs (they all read /api/result/*), and the editor tabs a finished
+// run must not pull the user out of.
+const RESULT_TABS = ['dist', 'coef', 'moments', 'depol', 'spectra', 'ensemble',
+  'diag', 'batch'];
+const EDITOR_TABS = ['json', 'batchfile'];
 
 const TOG = {
   distLogY: false, showBest: true, maxBest: 20,
@@ -64,6 +71,74 @@ function waitPlotly() {
   });
 }
 
+// ---- WebGL renderer -----------------------------------------------------
+// Plotly has no global "renderer" switch: 2-D Cartesian traces go to SVG
+// unless the trace type ends in "gl" (scattergl, heatmapgl, ...), which draws
+// through WebGL on the GPU. Plain scatter traces are converted here, which
+// keeps pan/zoom/hover smooth on dense series. `heatmap` stays SVG on purpose:
+// `heatmapgl` is deprecated in Plotly 2.x (removal planned) and the diagnostics
+// grid is small enough that SVG is not a bottleneck.
+let WEBGL_OK = null;
+function webglAvailable() {
+  if (WEBGL_OK !== null) return WEBGL_OK;
+  try {
+    const c = document.createElement('canvas');
+    WEBGL_OK = !!(window.WebGLRenderingContext &&
+      (c.getContext('webgl') || c.getContext('experimental-webgl')));
+  } catch (e) { WEBGL_OK = false; }
+  return WEBGL_OK;
+}
+function glTraces(data) {
+  if (!Array.isArray(data) || !webglAvailable()) return data;
+  return data.map(tr => {
+    if (!tr || (tr.type || 'scatter') !== 'scatter') return tr;
+    // scattergl works in numeric coordinates only; the coefficient chart puts
+    // channel names on a category axis, so such traces stay on SVG.
+    if (!numericCoords(tr.x) || !numericCoords(tr.y)) return tr;
+    return Object.assign({}, tr, { type: 'scattergl' });
+  });
+}
+function numericCoords(v) {
+  if (!Array.isArray(v)) return false;
+  for (let i = 0; i < v.length; i++) if (typeof v[i] === 'string') return false;
+  return true;
+}
+// GL canvases default to 1 device pixel per CSS pixel; match the screen so
+// WebGL lines and markers stay sharp on HiDPI displays.
+function glPixelRatio() {
+  return Math.min(window.devicePixelRatio || 1, 2);
+}
+
+// Confidence band (low..high around a mean curve) as one filled polygon.
+// The WebGL scattergl engine does not implement `fill: 'tonexty'` the way SVG
+// does (it fills toward the next trace, not the previous one), so the band is
+// built explicitly: upper edge forward, lower edge back, one closed polygon
+// per gap-free run. That renders identically in SVG and WebGL.
+function bandTrace(x, low, high, fillcolor, name) {
+  const num = v => typeof v === 'number' && isFinite(v);
+  const px = [];
+  const py = [];
+  let run = [];
+  const flush = () => {
+    if (run.length > 1) {
+      run.forEach(i => { px.push(x[i]); py.push(high[i]); });
+      for (let k = run.length - 1; k >= 0; k--) { px.push(x[run[k]]); py.push(low[run[k]]); }
+      px.push(null); py.push(null); // closes the polygon / starts the next one
+    }
+    run = [];
+  };
+  for (let i = 0; i < x.length; i++) {
+    if (num(x[i]) && num(low[i]) && num(high[i])) run.push(i);
+    else flush();
+  }
+  flush();
+  return {
+    x: px, y: py, mode: 'lines',
+    line: { width: 0, color: 'rgba(0,0,0,0)' },
+    fill: 'toself', fillcolor, name, hoverinfo: 'skip',
+  };
+}
+
 function plot(div, data, layout) {
   if (!div || !window.Plotly) return;
   const base = {
@@ -74,8 +149,8 @@ function plot(div, data, layout) {
     xaxis: { gridcolor: '#333', zerolinecolor: '#333' },
     yaxis: { gridcolor: '#333', zerolinecolor: '#333' },
   };
-  Plotly.react(div, data, Object.assign(base, layout || {}),
-    { responsive: true, displaylogo: false });
+  Plotly.react(div, glTraces(data), Object.assign(base, layout || {}),
+    { responsive: true, displaylogo: false, plotGlPixelRatio: glPixelRatio() });
 }
 
 // ========================================================================
@@ -589,9 +664,7 @@ async function renderDist() {
     if (d.empty || !d.n) { $('#p-dist').innerHTML = '<p class="muted">Нет данных. Выполните расчёт.</p>'; return; }
     const data = [];
     if (d.low && d.high) {
-      data.push({ x: d.rGrid, y: d.low, mode: 'lines', line: { width: 0 }, hoverinfo: 'skip', showlegend: false });
-      data.push({ x: d.rGrid, y: d.high, mode: 'lines', line: { width: 0 }, fill: 'tonexty',
-        fillcolor: 'rgba(90,130,180,0.35)', name: 'огибающая' });
+      data.push(bandTrace(d.rGrid, d.low, d.high, 'rgba(90,130,180,0.35)', 'огибающая'));
     }
     (d.best || []).forEach(c => data.push({ x: d.rGrid, y: c, mode: 'lines',
       line: { color: 'rgba(140,140,140,0.35)', width: 1 }, showlegend: false, hoverinfo: 'skip' }));
@@ -674,8 +747,7 @@ async function renderSpectra() {
     d.panels.forEach((p, i) => {
       const data = [];
       if (p.low && p.high) {
-        data.push({ x: p.wlNm, y: p.low, mode: 'lines', line: { width: 0 }, hoverinfo: 'skip', showlegend: false });
-        data.push({ x: p.wlNm, y: p.high, mode: 'lines', line: { width: 0 }, fill: 'tonexty', fillcolor: 'rgba(90,130,180,0.30)', name: 'огибающая' });
+        data.push(bandTrace(p.wlNm, p.low, p.high, 'rgba(90,130,180,0.30)', 'огибающая'));
       }
       data.push({ x: p.wlNm, y: p.mean, mode: 'lines', name: 'Среднее', line: { color: '#2f6fb0', width: 2 } });
       if (p.meas.length) data.push({ x: p.meas.map(q => q.x), y: p.meas.map(q => q.y), mode: 'markers', name: 'Измерено', marker: { color: '#c0392b', size: 7 } });
@@ -826,8 +898,7 @@ function plotDistribution(div, d, logY) {
   if (!d || d.empty || !d.n) { div.innerHTML = '<p class="muted">Нет данных распределения.</p>'; return; }
   const data = [];
   if (d.low && d.high) {
-    data.push({ x: d.rGrid, y: d.low, mode: 'lines', line: { width: 0 }, hoverinfo: 'skip', showlegend: false });
-    data.push({ x: d.rGrid, y: d.high, mode: 'lines', line: { width: 0 }, fill: 'tonexty', fillcolor: 'rgba(90,130,180,0.35)', name: 'огибающая' });
+    data.push(bandTrace(d.rGrid, d.low, d.high, 'rgba(90,130,180,0.35)', 'огибающая'));
   }
   (d.best || []).forEach(c => data.push({ x: d.rGrid, y: c, mode: 'lines', line: { color: 'rgba(140,140,140,0.35)', width: 1 }, showlegend: false, hoverinfo: 'skip' }));
   data.push({ x: d.rGrid, y: d.mean, mode: 'lines', name: 'Среднее', line: { color: '#2f6fb0', width: 2.2 } });
@@ -854,8 +925,7 @@ function plotSpectraInto(sel, sp) {
   sp.panels.forEach((p, i) => {
     const data = [];
     if (p.low && p.high) {
-      data.push({ x: p.wlNm, y: p.low, mode: 'lines', line: { width: 0 }, hoverinfo: 'skip', showlegend: false });
-      data.push({ x: p.wlNm, y: p.high, mode: 'lines', line: { width: 0 }, fill: 'tonexty', fillcolor: 'rgba(90,130,180,0.30)', name: 'огибающая' });
+      data.push(bandTrace(p.wlNm, p.low, p.high, 'rgba(90,130,180,0.30)', 'огибающая'));
     }
     data.push({ x: p.wlNm, y: p.mean, mode: 'lines', name: 'Среднее', line: { color: '#2f6fb0', width: 2 } });
     if (p.meas.length) data.push({ x: p.meas.map(q => q.x), y: p.meas.map(q => q.y), mode: 'markers', name: 'Измерено', marker: { color: '#c0392b', size: 7 } });
@@ -1091,9 +1161,20 @@ function updateStatus(s) {
   $('#btn-run').disabled = s.running;
   $('#btn-batch').disabled = s.running;
   $('#btn-cancel').disabled = !s.running;
-  if (wasRunning && !s.running) {
-    if (['dist', 'coef', 'moments', 'depol', 'spectra', 'ensemble', 'diag', 'batch'].includes(currentTab))
-      renderTab();
+  // A finished run opens its results: single -> distribution, batch -> the
+  // batch tab. The trigger is the status text, not `running`: the worker
+  // clears `running` before the session has drained the result, so switching
+  // on it would show an empty tab. Editors are left alone.
+  const finished = (lastStatusText !== null && s.status !== lastStatusText)
+    ? s.status : '';
+  lastStatusText = s.status;
+  const target = finished === 'Расчёт завершён' ? 'dist'
+    : (finished === 'Batch завершён' ? 'batch' : '');
+  if (target && !EDITOR_TABS.includes(currentTab)) {
+    currentTab = target;
+    renderTab();
+  } else if (wasRunning && !s.running && RESULT_TABS.includes(currentTab)) {
+    renderTab();
   }
   wasRunning = s.running;
 }
@@ -1154,13 +1235,13 @@ async function init() {
   $('#btn-run').onclick = async () => {
     try {
       FORM.batchMode = false; await flushState(); await postJ('/api/run?mode=single', {}); pollStatus();
-      if (['dist', 'coef', 'moments', 'depol', 'spectra', 'ensemble', 'diag', 'batch'].includes(currentTab)) renderTab();
+      if (RESULT_TABS.includes(currentTab)) renderTab();
     } catch (e) { toast(e.message); }
   };
   $('#btn-batch').onclick = async () => {
     try {
       FORM.batchMode = true; renderParams(); await flushState(); await postJ('/api/run?mode=batch', {}); pollStatus();
-      if (['dist', 'coef', 'moments', 'depol', 'spectra', 'ensemble', 'diag', 'batch'].includes(currentTab)) renderTab();
+      if (RESULT_TABS.includes(currentTab)) renderTab();
     } catch (e) { toast(e.message); }
   };
   $('#btn-cancel').onclick = async () => {
