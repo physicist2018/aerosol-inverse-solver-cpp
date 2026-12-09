@@ -27,3 +27,8 @@ bases/large_aggl_100/shape02/
 bases/large_aggl_100_cs/shape01/
 bases/large_aggl_100_cs/shape02/
 bases/large_aggl_100cs.zip
+
+# docs / LaTeX build artifacts
+docs/*.aux
+docs/*.log
+docs/*.out
