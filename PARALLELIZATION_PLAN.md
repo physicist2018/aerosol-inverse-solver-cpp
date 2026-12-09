@@ -1,4 +1,4 @@
-# План распараллеливания `csolve`
+# План распараллеливания `aerosol-inverse-solver-cpp`
 
 > Оба «горячих» цикла — `designBuild` (сборка матриц `A`) и `scanVariants`
 > (перебор решений) — это классический *embarrassingly parallel* по индексу

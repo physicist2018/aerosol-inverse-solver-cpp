@@ -425,7 +425,7 @@ void App::drawModals() {
   }
   if (ImGui::BeginPopupModal("О программе", nullptr,
                              ImGuiWindowFlags_AlwaysAutoResize)) {
-    ImGui::TextUnformatted("csolve — восстановление распределения частиц");
+    ImGui::TextUnformatted("Aerosol Inverse Solver — восстановление распределения частиц");
     ImGui::Separator();
     ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + 460.0f);
     ImGui::TextUnformatted(

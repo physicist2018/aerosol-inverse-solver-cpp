@@ -31,6 +31,8 @@ if(WIN32)
 endif()
 
 add_executable(csolve-web main_web.cpp)
+set_target_properties(csolve-web PROPERTIES
+  OUTPUT_NAME "aerosol-inverse-solver-cpp-web")
 target_link_libraries(csolve-web PRIVATE
   csolve_webui_lib csolve_applib csolve_core csolve_warnings)
 

@@ -5,7 +5,8 @@
 # Stage a self-contained Windows archive and prove that it starts without
 # MSYS2 in PATH.
 #
-#   1. copy csolve.exe, csolve-gui.exe, fonts/ and any --extra files;
+#   1. copy aerosol-inverse-solver-cpp.exe, aerosol-inverse-solver-cpp-gui.exe,
+#      fonts/ and any --extra files;
 #   2. walk the PE import tables (objdump -p) of the staged binaries and copy
 #      the transitive closure of non-system DLLs from the MinGW runtime;
 #   3. fail loudly on any unresolved import (no silent empty copy, which is how
@@ -105,16 +106,16 @@ imports_of() {
 
 # --- stage binaries ------------------------------------------------------
 
-if [ ! -f "$build_dir/csolve.exe" ]; then
-  echo "error: $build_dir/csolve.exe not found" >&2
+if [ ! -f "$build_dir/aerosol-inverse-solver-cpp.exe" ]; then
+  echo "error: $build_dir/aerosol-inverse-solver-cpp.exe not found" >&2
   exit 1
 fi
 
-# csolve-gui.exe is optional: it exists only when the GUI was built.
+# aerosol-inverse-solver-cpp-gui.exe is optional: it exists only when the GUI was built.
 mkdir -p "$stage_dir"
-cp -f "$build_dir/csolve.exe" "$stage_dir/"
-if [ -f "$build_dir/gui/csolve-gui.exe" ]; then
-  cp -f "$build_dir/gui/csolve-gui.exe" "$stage_dir/"
+cp -f "$build_dir/aerosol-inverse-solver-cpp.exe" "$stage_dir/"
+if [ -f "$build_dir/gui/aerosol-inverse-solver-cpp-gui.exe" ]; then
+  cp -f "$build_dir/gui/aerosol-inverse-solver-cpp-gui.exe" "$stage_dir/"
 fi
 if [ -d "$build_dir/gui/fonts" ]; then
   cp -R "$build_dir/gui/fonts" "$stage_dir/"
@@ -178,14 +179,14 @@ ls -l "$stage_dir"
 
 echo 'verifying staged CLI with PATH restricted to System32:'
 version_output=
-version_output=$(cd "$stage_dir" && env PATH="$sys32" ./csolve.exe --version) || {
-  echo 'error: staged csolve.exe failed to start (missing DLL or bad binary)' >&2
+version_output=$(cd "$stage_dir" && env PATH="$sys32" ./aerosol-inverse-solver-cpp.exe --version) || {
+  echo 'error: staged aerosol-inverse-solver-cpp.exe failed to start (missing DLL or bad binary)' >&2
   exit 1
 }
 case "$version_output" in
-  csolve*) printf '  %s\n' "$version_output" ;;
+  aerosol-inverse-solver-cpp*) printf '  %s\n' "$version_output" ;;
   *)
-    echo "error: unexpected csolve.exe --version output: $version_output" >&2
+    echo "error: unexpected aerosol-inverse-solver-cpp.exe --version output: $version_output" >&2
     exit 1
     ;;
 esac

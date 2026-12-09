@@ -97,7 +97,7 @@ int main(int argc, char** argv) {
 #endif
 
   GLFWwindow* window =
-      glfwCreateWindow(1440, 900, "csolve — восстановление распределения",
+      glfwCreateWindow(1440, 900, "Aerosol Inverse Solver — восстановление распределения",
                        nullptr, nullptr);
   if (window == nullptr) {
     glfwTerminate();

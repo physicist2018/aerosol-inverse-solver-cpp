@@ -4,7 +4,7 @@ name: Release
 # Три целевые сборки: linux-gcc-x86-64, win_x86_64, mac_arm64.
 # Windows собирается динамически и везёт замыкание runtime-DLL MinGW рядом
 # с exe (package-windows.sh), тот же проверенный каталог уходит и в артефакт
-# `csolve-gui-windows-x64`.
+# `aerosol-inverse-solver-cpp-gui-windows-x64`.
 on:
   push:
     tags:
@@ -56,7 +56,7 @@ jobs:
             cc: gcc
             cxx: g++
             gui: "ON"
-            archive: csolve-linux-x86_64.tar.gz
+            archive: aerosol-inverse-solver-cpp-linux-x86_64.tar.gz
           # Windows x86_64: CLI + GUI + runtime-DLL рядом.
           - name: win_x86_64
             os: windows-latest
@@ -64,7 +64,7 @@ jobs:
             cc: ""
             cxx: ""
             gui: "ON"
-            archive: csolve-windows-x86_64.zip
+            archive: aerosol-inverse-solver-cpp-windows-x86_64.zip
           # macOS arm64: CLI + GUI (.app).
           - name: mac_arm64
             os: macos-15
@@ -72,7 +72,7 @@ jobs:
             cc: clang
             cxx: clang++
             gui: "ON"
-            archive: csolve-macos-arm64.zip
+            archive: aerosol-inverse-solver-cpp-macos-arm64.zip
     steps:
       - uses: actions/checkout@v4
 
@@ -154,8 +154,8 @@ jobs:
       - name: Verify macOS application bundle
         if: runner.os == 'macOS'
         run: |
-          plutil -lint build/gui/csolve-gui.app/Contents/Info.plist
-          codesign --verify --deep --strict --verbose=1 build/gui/csolve-gui.app
+          plutil -lint build/gui/aerosol-inverse-solver-cpp-gui.app/Contents/Info.plist
+          codesign --verify --deep --strict --verbose=1 build/gui/aerosol-inverse-solver-cpp-gui.app
 
       # Все разделяемые библиотеки (X11, OpenGL, libstdc++) должны
       # разрешаться — иначе архив уедет с неработающим GUI.
@@ -164,7 +164,7 @@ jobs:
         shell: bash
         run: |
           status=0
-          for exe in build/csolve build/gui/csolve-gui; do
+          for exe in build/aerosol-inverse-solver-cpp build/gui/aerosol-inverse-solver-cpp-gui; do
             if ldd "$exe" | grep -q 'not found'; then
               echo "::error::$exe has unresolved shared libraries"
               ldd "$exe"
@@ -177,36 +177,37 @@ jobs:
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          mkdir -p dist/csolve
-          cp build/csolve build/gui/csolve-gui dist/csolve/
+          mkdir -p dist/aerosol-inverse-solver-cpp
+          cp build/aerosol-inverse-solver-cpp build/gui/aerosol-inverse-solver-cpp-gui dist/aerosol-inverse-solver-cpp/
           if [ -d build/gui/fonts ]; then
-            cp -R build/gui/fonts dist/csolve/
+            cp -R build/gui/fonts dist/aerosol-inverse-solver-cpp/
           fi
-          cp README.md LICENSE dist/csolve/
-          tar -C dist -czf "${{ matrix.archive }}" csolve
+          cp README.md LICENSE dist/aerosol-inverse-solver-cpp/
+          tar -C dist -czf "${{ matrix.archive }}" aerosol-inverse-solver-cpp
 
       - name: Package (macOS)
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          mkdir -p dist/csolve
-          cp build/csolve dist/csolve/
-          cp -R build/gui/csolve-gui.app dist/csolve/
-          cp README.md LICENSE dist/csolve/
+          mkdir -p dist/aerosol-inverse-solver-cpp
+          cp build/aerosol-inverse-solver-cpp dist/aerosol-inverse-solver-cpp/
+          cp -R build/gui/aerosol-inverse-solver-cpp-gui.app dist/aerosol-inverse-solver-cpp/
+          cp README.md LICENSE dist/aerosol-inverse-solver-cpp/
           # ditto preserves the bundle layout and code signature; without
           # --norsrc/--noextattr it injects AppleDouble ._ files inside the app.
-          ditto --norsrc --noextattr -c -k --keepParent dist/csolve "${{ matrix.archive }}"
+          ditto --norsrc --noextattr -c -k --keepParent dist/aerosol-inverse-solver-cpp "${{ matrix.archive }}"
 
       # exe + fonts + README/LICENSE + транзитивное замыкание MinGW-DLL.
-      # Скрипт падает на неразрешённой DLL и проверяет запуск csolve.exe с
-      # PATH без MSYS2, поэтому битый архив не уедет ни в zip, ни в артефакт.
+      # Скрипт падает на неразрешённой DLL и проверяет запуск
+      # aerosol-inverse-solver-cpp.exe с PATH без MSYS2, поэтому битый архив
+      # не уедет ни в zip, ни в артефакт.
       - name: Package (Windows)
         if: runner.os == 'Windows'
         shell: msys2 {0}
         run: |
           .github/scripts/package-windows.sh \
             --build build \
-            --stage dist/csolve \
+            --stage dist/aerosol-inverse-solver-cpp \
             --extra README.md \
             --extra LICENSE
 
@@ -214,7 +215,7 @@ jobs:
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          Compress-Archive -Path dist/csolve -DestinationPath "${{ matrix.archive }}" -Force
+          Compress-Archive -Path dist/aerosol-inverse-solver-cpp -DestinationPath "${{ matrix.archive }}" -Force
 
       - name: Upload release archive
         uses: actions/upload-artifact@v4
@@ -224,12 +225,12 @@ jobs:
           if-no-files-found: error
 
       # Удобный артефакт «распаковал и запустил» — тот же проверенный каталог.
-      - name: Upload csolve-gui Windows folder
+      - name: Upload aerosol-inverse-solver-cpp-gui Windows folder
         if: matrix.name == 'win_x86_64'
         uses: actions/upload-artifact@v4
         with:
-          name: csolve-gui-windows-x64
-          path: dist/csolve
+          name: aerosol-inverse-solver-cpp-gui-windows-x64
+          path: dist/aerosol-inverse-solver-cpp
           if-no-files-found: error
 
   release:

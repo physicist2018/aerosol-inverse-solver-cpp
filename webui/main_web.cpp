@@ -126,7 +126,7 @@ int main(int argc, char** argv) {
       opts.selftest = true;
     else if (a == "--help" || a == "-h") {
       std::printf(
-          "csolve-web [--ui vue|legacy] [--host 127.0.0.1] [--port 8765]\n"
+          "aerosol-inverse-solver-cpp-web [--ui vue|legacy] [--host 127.0.0.1] [--port 8765]\n"
           "           [--static-dir DIR] [--open] [--selftest]\n");
       return 0;
     }
@@ -136,7 +136,7 @@ int main(int argc, char** argv) {
 
   if (opts.ui != "vue" && opts.ui != "legacy") {
     std::fprintf(stderr,
-                 "csolve-web: unknown --ui '%s' (expected vue|legacy)\n",
+                 "aerosol-inverse-solver-cpp-web: unknown --ui '%s' (expected vue|legacy)\n",
                  opts.ui.c_str());
     return 2;
   }
@@ -165,7 +165,7 @@ int main(int argc, char** argv) {
   so.staticDir = opts.staticDir;
   std::string err;
   if (!webui::runServer(session, so, err)) {
-    std::fprintf(stderr, "csolve-web: %s\n", err.c_str());
+    std::fprintf(stderr, "aerosol-inverse-solver-cpp-web: %s\n", err.c_str());
     return 1;
   }
   return 0;

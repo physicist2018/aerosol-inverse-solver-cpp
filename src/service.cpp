@@ -97,7 +97,7 @@ ReportDoc singleReportDoc(const Args& a, const RunResult& r,
                           const std::string& consoleOut,
                           const std::string& warnings) {
   ReportDoc doc;
-  doc.title = "csolve: результат восстановления";
+  doc.title = "aerosol-inverse-solver-cpp: результат восстановления";
   doc.meta = "Дата: " + reportTimestamp() +
              "; входные данные: " +
              (r.demo ? "демо-данные"

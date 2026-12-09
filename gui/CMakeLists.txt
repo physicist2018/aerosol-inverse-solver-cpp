@@ -87,6 +87,8 @@ elseif(WIN32)
 else()
   add_executable(csolve-gui main_gui.cpp)
 endif()
+set_target_properties(csolve-gui PROPERTIES
+  OUTPUT_NAME "aerosol-inverse-solver-cpp-gui")
 target_link_libraries(csolve-gui PRIVATE csolve_gui_lib csolve_warnings)
 # Reuse the GUI PCH (STL + Eigen + ImGui/ImPlot) for the executable too.
 # main_gui.cpp pulls Eigen transitively (app.hpp -> args.hpp -> inverse.hpp),
@@ -97,10 +99,10 @@ target_precompile_headers(csolve-gui PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/pch.hpp")
 
 if(APPLE)
-  set(CSOLVE_MACOS_BUNDLE_IDENTIFIER "ru.dvo.csolve" CACHE STRING
+  set(CSOLVE_MACOS_BUNDLE_IDENTIFIER "ru.dvo.aerosol-inverse-solver-cpp" CACHE STRING
       "CFBundleIdentifier of the macOS application bundle")
   set(CSOLVE_MACOS_CODESIGN_IDENTITY "-" CACHE STRING
-      "Codesign identity for csolve-gui.app ('-' = ad-hoc, empty = skip)")
+      "Codesign identity for the GUI .app bundle ('-' = ad-hoc, empty = skip)")
 
   if(CMAKE_OSX_DEPLOYMENT_TARGET)
     set(CSOLVE_MACOS_MIN_VERSION "${CMAKE_OSX_DEPLOYMENT_TARGET}")
@@ -122,7 +124,7 @@ if(APPLE)
     MACOSX_PACKAGE_LOCATION "Resources")
   set_target_properties(csolve-gui PROPERTIES
     MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in"
-    MACOSX_BUNDLE_BUNDLE_NAME "csolve"
+    MACOSX_BUNDLE_BUNDLE_NAME "aerosol-inverse-solver-cpp"
     MACOSX_BUNDLE_GUI_IDENTIFIER "${CSOLVE_MACOS_BUNDLE_IDENTIFIER}"
     MACOSX_BUNDLE_BUNDLE_VERSION "${CSOLVE_VERSION_STRING}"
     MACOSX_BUNDLE_SHORT_VERSION_STRING "${CSOLVE_VERSION_STRING}"
@@ -168,7 +170,7 @@ if(APPLE AND NOT CSOLVE_MACOS_CODESIGN_IDENTITY STREQUAL "")
               --sign "${CSOLVE_MACOS_CODESIGN_IDENTITY}"
               "$<TARGET_BUNDLE_DIR:csolve-gui>"
       DEPENDS csolve-gui
-      COMMENT "Signing csolve-gui.app (${CSOLVE_MACOS_CODESIGN_IDENTITY})"
+      COMMENT "Signing aerosol-inverse-solver-cpp-gui.app (${CSOLVE_MACOS_CODESIGN_IDENTITY})"
       VERBATIM)
   endif()
 endif()

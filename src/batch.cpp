@@ -356,7 +356,7 @@ void runBatch(const Args& a, Console& c, BatchResult* out,
 
   if (!a.report.empty() || out != nullptr) {
     ReportDoc doc;
-    doc.title = "csolve: пакетный отчёт по высотам";
+    doc.title = "aerosol-inverse-solver-cpp: пакетный отчёт по высотам";
     const std::string srcLabel =
         st.src ? st.src->label() : std::string("встроенные таблицы");
     doc.meta = "Дата: " + reportTimestamp() +

@@ -47,7 +47,7 @@ const App = defineComponent({
   template: `
     <div id="app-root">
       <header id="menubar">
-        <span class="brand">csolve</span>
+        <span class="brand">Aerosol Inverse Solver</span>
         <button @click="runSingle">Запустить расчёт</button>
         <button @click="runBatch">Batch-расчёт</button>
         <button @click="cancel" :disabled="!store.status.running">Отмена</button>

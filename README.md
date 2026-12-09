@@ -1,9 +1,5 @@
-# csolve (C++ / Eigen)
+# Aerosol Inverse Solver (C++ / Eigen)
 
-Переписывание [`csolve-go`](../Go/csolve-go) на C++23 с Eigen и CMake.
-Сохранены численные алгоритмы, форматы входных/выходных данных и структура
-отчётов. GUI реализован отдельным приложением `csolve-gui` на Dear ImGui +
-ImPlot; TUI не переносился.
 
 ## Что реализовано
 
@@ -74,7 +70,7 @@ ImPlot; TUI не переносился.
 - **Параллельный расчёт**: сборка матриц `A` и перебор решений распараллелены
   по независимым окнам `(m, r0, r1)`; число потоков — `--jobs N` (0 = авто)
   или `CSOLVE_JOBS`; результат детерминирован и не зависит от числа потоков.
-- **GUI (`csolve-gui`, опционально)**: Dear ImGui + ImPlot, docking-раскладка,
+- **GUI (`aerosol-inverse-solver-cpp-gui`, опционально)**: Dear ImGui + ImPlot, docking-раскладка,
   формы всех параметров, интерактивные графики (распределение, огибающие,
   коэффициенты, моменты, δ_l, спектры, ансамбль, диагностика `cond`/`||A||`),
   batch-таблица и сводные профили по высотам, автосохранение результатов в
@@ -86,7 +82,7 @@ ImPlot; TUI не переносился.
 
 ## Не портировано
 
-- `--tui` (GUI доступен отдельным бинарником `csolve-gui`, а не флагом CLI);
+- `--tui` (GUI доступен отдельным бинарником `aerosol-inverse-solver-cpp-gui`, а не флагом CLI);
 - растровый/PDF-вывод во внутреннем бэкенде: `--plotting internal` умеет
   только SVG; для `pdf|png` используйте `--plotting gnuplot`;
 - чтение сжатых таблиц `.gz` (поддерживается только несжатый `data.txt`).
@@ -128,7 +124,7 @@ cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
-Бинарник: `build/csolve` (`build\csolve.exe`).
+Бинарник: `build/aerosol-inverse-solver-cpp` (`build\aerosol-inverse-solver-cpp.exe`).
 
 ### GUI
 
@@ -144,12 +140,12 @@ cmake --build build -j
 
 ```bash
 # macOS — обычное приложение в формате .app
-open build/gui/csolve-gui.app
+open build/gui/aerosol-inverse-solver-cpp-gui.app
 # Linux / Windows
-./build/gui/csolve-gui
+./build/gui/aerosol-inverse-solver-cpp-gui
 ```
 
-На macOS GUI собирается как приложение `csolve-gui.app` (Info.plist,
+На macOS GUI собирается как приложение `aerosol-inverse-solver-cpp-gui.app` (Info.plist,
 иконка, ad-hoc подпись). Идентификатор подписи задаётся переменной
 `CSOLVE_MACOS_CODESIGN_IDENTITY` (по умолчанию `-`, то есть ad-hoc; пустое
 значение отключает подпись).
@@ -163,7 +159,7 @@ macOS: OpenGL 3.2
 
 Вместе с приложением кладётся `fonts/NotoSans-Regular.ttf` (Noto Sans, SIL OFL
 1.1; CMake копирует его из `third_party/fonts/`). На macOS шрифт лежит в
-`csolve-gui.app/Contents/Resources/fonts/`, на Linux и Windows — рядом с
+`aerosol-inverse-solver-cpp-gui.app/Contents/Resources/fonts/`, на Linux и Windows — рядом с
 бинарником. GUI сначала ищет этот файл, затем `CSOLVE_GUI_FONT`, затем
 системные шрифты. Если ни один не найден, GUI запускается со стандартным
 ASCII-шрифтом ImGui и предупреждает об этом в логе.
@@ -184,18 +180,19 @@ Workflow `release.yml` запускается по тегам вида `v1.2.3` 
 
 | сборка | архив | содержимое |
 |---|---|---|
-| `linux-gcc-x86-64` | `csolve-linux-x86_64.tar.gz` | CLI + GUI |
-| `win_x86_64` | `csolve-windows-x86_64.zip` | CLI + GUI + DLL |
-| `mac_arm64` | `csolve-macos-arm64.zip` | CLI + `csolve-gui.app` |
+| `linux-gcc-x86-64` | `aerosol-inverse-solver-cpp-linux-x86_64.tar.gz` | CLI + GUI |
+| `win_x86_64` | `aerosol-inverse-solver-cpp-windows-x86_64.zip` | CLI + GUI + DLL |
+| `mac_arm64` | `aerosol-inverse-solver-cpp-macos-arm64.zip` | CLI + `aerosol-inverse-solver-cpp-gui.app` |
 
 Windows собирается один раз и даёт два результата: релизный zip и артефакт
-`csolve-gui-windows-x64` (вкладка Actions) — тот же каталог, «распаковал и
-запустил». Оба содержат `csolve.exe`, `csolve-gui.exe`, `fonts/`, `README.md`,
+`aerosol-inverse-solver-cpp-gui-windows-x64` (вкладка Actions) — тот же каталог,
+«распаковал и запустил». Оба содержат `aerosol-inverse-solver-cpp.exe`,
+`aerosol-inverse-solver-cpp-gui.exe`, `fonts/`, `README.md`,
 `LICENSE` и все несистемные DLL рядом — запускаются без установленного MSYS2.
 Набор DLL выводится из таблиц импорта PE-файлов (с рекурсией по зависимостям),
 поэтому архив всегда содержит замыкание runtime-библиотек MinGW. Скрипт
 `.github/scripts/package-windows.sh` заодно проверяет готовый каталог:
-запускает `csolve.exe --version` с `PATH`, ограниченным `System32` — если
+запускает `aerosol-inverse-solver-cpp.exe --version` с `PATH`, ограниченным `System32` — если
 какого-то DLL не хватает, сборка падает и битый архив не публикуется.
 
 При запуске из Finder macOS передаёт приложению рабочий каталог `/`, куда
@@ -215,24 +212,25 @@ Windows собирается один раз и даёт два результа
 GUI и CLI используют один и тот же `csolve_core`: расчёт (`computeRun`),
 прогресс/отмена и экспорт вынесены в `src/service.*` и `src/progress.hpp`.
 Все релизные архивы содержат оба приложения: Linux x86_64 —
-`csolve` и `csolve-gui` (плюс `fonts/`), macOS arm64 — `csolve` и
-`csolve-gui.app`, Windows x86_64 — `csolve.exe`, `csolve-gui.exe` и DLL
+`aerosol-inverse-solver-cpp` и `aerosol-inverse-solver-cpp-gui` (плюс `fonts/`),
+macOS arm64 — `aerosol-inverse-solver-cpp` и `aerosol-inverse-solver-cpp-gui.app`,
+Windows x86_64 — `aerosol-inverse-solver-cpp.exe`, `aerosol-inverse-solver-cpp-gui.exe` и DLL
 рядом. Пакет macOS подписан ad-hoc и не нотаризован,
 поэтому после скачивания Gatekeeper может потребовать первый запуск через
 правый клик → «Открыть» (либо снять quarantine:
-`xattr -dr com.apple.quarantine csolve-gui.app`).
+`xattr -dr com.apple.quarantine aerosol-inverse-solver-cpp-gui.app`).
 
 Smoke-проверка GUI (запускает небольшой демо-расчёт через рабочий поток и
 завершает процесс с кодом 0/1):
 
 ```bash
-./build/gui/csolve-gui.app/Contents/MacOS/csolve-gui --selftest   # macOS
-./build/gui/csolve-gui --selftest                                # Linux/Windows
+./build/gui/aerosol-inverse-solver-cpp-gui.app/Contents/MacOS/aerosol-inverse-solver-cpp-gui --selftest   # macOS
+./build/gui/aerosol-inverse-solver-cpp-gui --selftest                                # Linux/Windows
 ```
 
 ### Web UI
 
-Браузерный интерфейс `csolve-web` повторяет функциональность Dear ImGui
+Браузерный интерфейс `aerosol-inverse-solver-cpp-web` повторяет функциональность Dear ImGui
 приложения (параметры, редакторы, лог, все вкладки результатов, экспорт) и
 работает как однопользовательское локальное приложение. Графики — Plotly,
 ядро то же (`csolve_core`), а общая оркестрация (job, настройки, автосохранение)
@@ -241,7 +239,7 @@ Smoke-проверка GUI (запускает небольшой демо-ра�
 ```bash
 cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCSOLVE_BUILD_WEBUI=ON
 cmake --build build -j
-./build/webui/csolve-web --open        # http://127.0.0.1:8765
+./build/webui/aerosol-inverse-solver-cpp-web --open        # http://127.0.0.1:8765
 ```
 
 При первой конфигурации CMake скачивает cpp-httplib (header-only) и
@@ -312,14 +310,14 @@ API (JSON): `GET /api/state`, `POST /api/args`, `POST /api/flags`,
 `bases/` нужен только для `CSOLVE_BASES` и `--tables`.
 
 ```bash
-./build/csolve                                   # демо, agglomerate
-./build/csolve --data measurements.json --json out.json
-./build/csolve --data measurements.json --type sphere --table-cback 4pi
-./build/csolve --type sphere+agglomerate --sphere-frac 0.5
-./build/csolve --batch profile.txt --batch-out-dir results --lidar-ratio-cons
-./build/csolve --data measurements.json --out result.png --plot-format png
-./build/csolve --data measurements.json --report report.docx
-./build/csolve --batch profile.txt --batch-out-dir results --report report.odt
+./build/aerosol-inverse-solver-cpp                                   # демо, agglomerate
+./build/aerosol-inverse-solver-cpp --data measurements.json --json out.json
+./build/aerosol-inverse-solver-cpp --data measurements.json --type sphere --table-cback 4pi
+./build/aerosol-inverse-solver-cpp --type sphere+agglomerate --sphere-frac 0.5
+./build/aerosol-inverse-solver-cpp --batch profile.txt --batch-out-dir results --lidar-ratio-cons
+./build/aerosol-inverse-solver-cpp --data measurements.json --out result.png --plot-format png
+./build/aerosol-inverse-solver-cpp --data measurements.json --report report.docx
+./build/aerosol-inverse-solver-cpp --batch profile.txt --batch-out-dir results --report report.odt
 ```
 
 При `--report` формат графиков всегда `svg` (это требуется для встраивания в
@@ -348,14 +346,14 @@ Altitude b355 b532 b1064 a355 a532 dep532
 
 Столбцы: `b<nm>` — β, `a<nm>` — α, `dep<nm>` — измеренная δ_l (%). Полный
 список опций — в разделе «Опции командной строки» ниже (краткая сводка:
-`./build/csolve --help`).
+`./build/aerosol-inverse-solver-cpp --help`).
 
 Единицы: `β` — `1/(m·sr)`, `α` — `1/m`, радиусы — мкм, `dV/dln r` и `V` — в
 `µm³/cm³`.
 
 ## Опции командной строки
 
-`./build/csolve --help` печатает краткую сводку. Логические флаги принимают
+`./build/aerosol-inverse-solver-cpp --help` печатает краткую сводку. Логические флаги принимают
 необязательное значение `=true|false|1|0` (например, `--nonneg=false`). Опции
 `--tables` и `--type` взаимоисключающие. Радиусы — мкм, `β` — `1/(m·sr)`,
 `α` — `1/m`.
@@ -595,5 +593,3 @@ Eigen::Matrix<double, Dynamic, Dynamic, ColMajor, 96, 64>
 ## Лицензия
 
 GPL-3.0-or-later. См. `LICENSE`.
-
-

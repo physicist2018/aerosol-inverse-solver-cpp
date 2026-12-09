@@ -54,7 +54,7 @@ int runMain(const std::vector<std::string>& argv) {
   try {
     Args a = parseArgs(argv);
     if (a.version) {
-      std::cout << "csolve " << CSOLVE_VERSION << "\n";
+      std::cout << "aerosol-inverse-solver-cpp " << CSOLVE_VERSION << "\n";
       return 0;
     }
     if (a.help) {

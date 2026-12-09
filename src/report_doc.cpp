@@ -637,7 +637,7 @@ std::string reportNum(double v) {
 std::vector<std::string> appliedOptionLines(const Args& a) {
   if (a.argv.empty()) return {};
   std::vector<std::string> lines;
-  lines.push_back("Повторить: csolve " + joinArgs(a.argv));
+  lines.push_back("Повторить: aerosol-inverse-solver-cpp " + joinArgs(a.argv));
   lines.push_back("");
   std::vector<std::string> cur;
   auto flush = [&]() {

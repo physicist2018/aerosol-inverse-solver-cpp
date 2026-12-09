@@ -189,6 +189,8 @@ endif()
 
 # --- binary --------------------------------------------------------------
 add_executable(csolve src/main.cpp)
+set_target_properties(csolve PROPERTIES
+  OUTPUT_NAME "aerosol-inverse-solver-cpp")
 target_link_libraries(csolve PRIVATE csolve_core csolve_warnings)
 # No PCH here: the binary has a single translation unit (main.cpp), so building
 # a per-target PCH costs more than it saves. csolve_core already compiles one.

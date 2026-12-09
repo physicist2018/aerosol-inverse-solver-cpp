@@ -24,9 +24,9 @@ int Args::bestCount(int nTot) const {
 }
 
 std::string usageText() {
-  return R"(csolve - lidar size-distribution inversion (C++/Eigen port)
+  return R"(aerosol-inverse-solver-cpp - lidar size-distribution inversion (C++/Eigen port)
 
-Usage: csolve [options]
+Usage: aerosol-inverse-solver-cpp [options]
 
 Input:
   --data FILE                  measurements JSON (backscatter/extinction)

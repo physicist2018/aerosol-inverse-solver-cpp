@@ -68,8 +68,9 @@ Linux-архив теперь содержит GUI рядом с CLI, как а�
 
 ### Изменено
 
-- Release (Linux): архив `csolve-linux-x86_64.tar.gz` теперь содержит оба
-  приложения — `csolve` и `csolve-gui` (плюс `fonts/`), как архивы Windows и
+- Release (Linux): архив `aerosol-inverse-solver-cpp-linux-x86_64.tar.gz` теперь
+  содержит оба приложения — `aerosol-inverse-solver-cpp` и
+  `aerosol-inverse-solver-cpp-gui` (плюс `fonts/`), как архивы Windows и
   macOS. Раньше Linux-сборка шла с `CSOLVE_BUILD_GUI=OFF` и везла только CLI.
   В CI добавлены dev-пакеты X11/OpenGL для GLFW и проверка `ldd`, что у всех
   разделяемых библиотек обоих бинарников нет неразрешённых зависимостей.
@@ -81,13 +82,13 @@ Linux-архив теперь содержит GUI рядом с CLI, как а�
 
 ### Исправлено
 
-- CI (Windows): архив `csolve-gui-windows-x64` больше не собирается без DLL.
-  Прежний шаг упаковки разбирал вывод `ldd` и при несовпадении шаблона молча
-  копировал ноль библиотек — архив проходил, но `csolve-gui.exe` не запускался.
+- CI (Windows): архив `aerosol-inverse-solver-cpp-gui-windows-x64` больше не собирается
+  без DLL. Прежний шаг упаковки разбирал вывод `ldd` и при несовпадении шаблона молча
+  копировал ноль библиотек — архив проходил, но `aerosol-inverse-solver-cpp-gui.exe` не запускался.
   Теперь зависимости собираются из таблиц импорта PE (`objdump -p`) с
   рекурсией по транзитивному замыканию (`libstdc++-6`, `libgcc_s_seh-1`,
   `libwinpthread-1` и их зависимости), любая неразрешённая DLL — ошибка сборки.
-- CI (Windows): добавлена обязательная проверка запуска — `csolve.exe
+- CI (Windows): добавлена обязательная проверка запуска — `aerosol-inverse-solver-cpp.exe
   --version` выполняется из каталога архива с `PATH`, ограниченным
   `System32`, поэтому DLL, доступная только через `/mingw64/bin`, не может
   замаскировать пропущенный файл. Битый архив больше не попадает ни в артефакт,
@@ -101,13 +102,13 @@ Linux-архив теперь содержит GUI рядом с CLI, как а�
   macOS и Windows дважды — теперь один прогон: валидация тега → сборка и
   тесты → упаковка → публикация GitHub Release.
 - Матрица сборки сокращена до трёх целевых вариантов: `linux-gcc-x86-64`
-  (`csolve-linux-x86_64.tar.gz`), `win_x86_64` (`csolve-windows-x86_64.zip`)
-  и `mac_arm64` (`csolve-macos-arm64.zip`). Задачи `linux-clang` и
+  (`aerosol-inverse-solver-cpp-linux-x86_64.tar.gz`), `win_x86_64` (`aerosol-inverse-solver-cpp-windows-x86_64.zip`)
+  и `mac_arm64` (`aerosol-inverse-solver-cpp-macos-arm64.zip`). Задачи `linux-clang` и
   санитайзеров ASan/UBSan убраны из релизного прогона; при необходимости
   их можно вернуть отдельным job, не затрагивая упаковку.
 - Windows-сборка стала одна на два результата: динамические бинарники +
-  замыкание DLL дают и релизный `csolve-windows-x86_64.zip` (зависимости
-  рядом с exe, как и в артефакте), и каталог `csolve-gui-windows-x64` для
+  замыкание DLL дают и релизный `aerosol-inverse-solver-cpp-windows-x86_64.zip` (зависимости
+  рядом с exe, как и в артефакте), и каталог `aerosol-inverse-solver-cpp-gui-windows-x64` для
   быстрого запуска. Раньше релизный zip линковался `-static`, а артефакт —
   нет, поэтому состав двух архивов различался.
 - Пакетирование Windows вынесено в `.github/scripts/package-windows.sh`
@@ -153,8 +154,9 @@ Windows-архив CLI и GUI.
 - CI (`.github/workflows/ci.yml`): сборка и тесты на каждый push/PR
   (Linux gcc/clang, macOS, Windows MinGW) плюс задача с санитайзерами
   ASan/UBSan. Раньше тесты гонялись только при создании релиза.
-- CI (Windows): артефакт `csolve-gui-windows-x64` — `csolve-gui.exe`,
-  `csolve.exe`, `fonts/` и все несистемные DLL (MinGW runtime) из
+- CI (Windows): артефакт `aerosol-inverse-solver-cpp-gui-windows-x64` —
+  `aerosol-inverse-solver-cpp-gui.exe`, `aerosol-inverse-solver-cpp.exe`, `fonts/` и все
+  несистемные DLL (MinGW runtime) из
   транзитивного замыкания; архив запускается без установленного MSYS2.
 
 ### Изменено

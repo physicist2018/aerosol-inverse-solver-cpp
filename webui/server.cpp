@@ -381,7 +381,7 @@ bool runServer(Session& session, const ServerOptions& opts, std::string& err) {
 
   svr.Get("/api/about", [](const httplib::Request&, httplib::Response& res) {
     Json o = Json::object();
-    o["title"] = "csolve — восстановление распределения частиц";
+    o["title"] = "Aerosol Inverse Solver — восстановление распределения частиц";
     o["author"] = "к.ф.-м.н. Шмирко К.А. <kshmirko@dvo.ru>";
     o["institute"] = "ИАПУ ДВО РАН";
     o["note"] = "Web UI: cpp-httplib + Plotly; ядро: csolve_core.";
@@ -407,7 +407,7 @@ bool runServer(Session& session, const ServerOptions& opts, std::string& err) {
                    opts.staticDir.c_str());
   }
 
-  std::fprintf(stderr, "csolve-web: http://%s:%d\n", opts.host.c_str(),
+  std::fprintf(stderr, "aerosol-inverse-solver-cpp-web: http://%s:%d\n", opts.host.c_str(),
                opts.port);
   if (!svr.listen(opts.host, opts.port)) {
     err = "не удалось занять " + opts.host + ":" + std::to_string(opts.port);
