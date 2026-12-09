@@ -311,12 +311,17 @@ void App::drainJob() {
   if (!job_.finished() || jobDrained_) return;
   job_.joinIfDone();
   bool got = false;
+  // The editors (JSON / batch file) are left alone: a finished run must not
+  // pull the user out of them. Same rule as in the web UI.
+  const bool inEditor =
+      activeTab_ == ResultTab::Json || activeTab_ == ResultTab::BatchFile;
   if (auto r = job_.takeResult()) {
     result_ = std::move(r);
     batchResult_.reset();
     selectedSolution_ = 0;
     status_ = "Расчёт завершён";
     got = true;
+    if (!inEditor) selectTab_ = ResultTab::Dist;
     if (!selfTest_) saveSingleResult();
   }
   if (auto b = job_.takeBatchResult()) {
@@ -326,6 +331,7 @@ void App::drainJob() {
     selectedAlt_ = 0;
     status_ = "Batch завершён";
     got = true;
+    if (!inEditor) selectTab_ = ResultTab::Batch;
     if (!selfTest_ && batchReport_) {
       const fs::path dir = batchResult_->outDir.empty()
                                  ? fs::path(".")

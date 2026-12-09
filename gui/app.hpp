@@ -128,6 +128,24 @@ class App {
   int maxBest_ = 20;
   bool showCond_ = true;
 
+  // Tabs of the "Результаты" window. `activeTab_` is refreshed every frame by
+  // drawResults(); `selectTab_` asks for a one-frame switch (set by drainJob()
+  // when a run finishes, so the fresh result is shown right away).
+  enum class ResultTab {
+    Dist,
+    Coef,
+    Moments,
+    Depol,
+    Spectra,
+    Ensemble,
+    Diag,
+    Batch,
+    Json,
+    BatchFile
+  };
+  ResultTab activeTab_ = ResultTab::Dist;
+  std::optional<ResultTab> selectTab_;
+
   std::string status_ = "Готово";
   std::string error_;
   bool errorPopup_ = false;

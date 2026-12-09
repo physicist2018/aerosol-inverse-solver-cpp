@@ -104,6 +104,7 @@ inline void parallelFor(int n, int jobs, const CancelToken* cancel,
   std::mutex errMx;
   std::exception_ptr err;
   std::mutex progMx;
+  int lastReported = 0;  // highest completed count already reported
   const int stride = std::max(1, n / 200);  // at most ~200 progress reports
 
   auto worker = [&] {
@@ -125,8 +126,14 @@ inline void parallelFor(int n, int jobs, const CancelToken* cancel,
       const int d = done.fetch_add(1, std::memory_order_relaxed) + 1;
       if (progress && (d % stride == 0 || d == n)) {
         std::lock_guard<std::mutex> lk(progMx);
-        progress(f0 + (f1 - f0) * static_cast<double>(d) /
-                          static_cast<double>(n));
+        // Workers finish (and grab the mutex) out of order, so a larger `d`
+        // may reach the callback before a smaller one. Report only the newest
+        // count: the fraction must never move backwards.
+        if (d > lastReported) {
+          lastReported = d;
+          progress(f0 + (f1 - f0) * static_cast<double>(d) /
+                            static_cast<double>(n));
+        }
       }
     }
   };

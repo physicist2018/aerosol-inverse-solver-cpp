@@ -118,10 +118,12 @@ void runBatch(const Args& a, Console& c, BatchResult* out,
   const Design design = designBuild(
       b.nch, st.kernels(), st.mRe, st.mIm, r0Grid, r1Grid, a.minRatio, spec,
       cancel,
-      [&](double f) { reportProgress(progress, Stage::Design, 0.55 * f); },
+      [&](double f) {
+        reportProgress(progress, Stage::Design, sliceFraction(0.05, 0.35, 0, 1, f));
+      },
       jobs);
   throwIfCancelled(cancel);
-  reportProgress(progress, Stage::Design, 0.55);
+  reportProgress(progress, Stage::Design, 0.35);
   c.printf("  matrices A precomputed: {} windows x {} m\n", design.nW,
            design.nM);
   reportCondition(design, c);
@@ -179,7 +181,7 @@ void runBatch(const Args& a, Console& c, BatchResult* out,
     for (int h = 0; h < b.nAlt; ++h) {
       throwIfCancelled(cancel);
       reportProgress(progress, Stage::Scan,
-                     0.55 + 0.25 * (static_cast<double>(h) / std::max(1, b.nAlt)),
+                     sliceFraction(0.35, 0.60, h, b.nAlt),
                      "altitude " + formatG6(b.alt[static_cast<std::size_t>(h)]));
       const std::vector<double> g1(
           b.data.begin() + static_cast<std::ptrdiff_t>(h * b.nch),
@@ -218,10 +220,11 @@ void runBatch(const Args& a, Console& c, BatchResult* out,
     }
     applyLidarConstraint(a, per, b.alt, nl, a.lidarRatioW, a.lidarRatioIter, S,
                          depPen);
+    reportProgress(progress, Stage::Output, 0.62);
     for (int h = 0; h < b.nAlt; ++h) {
       throwIfCancelled(cancel);
       reportProgress(progress, Stage::Output,
-                     0.80 + 0.18 * (static_cast<double>(h) / std::max(1, b.nAlt)),
+                     sliceFraction(0.62, 0.90, h, b.nAlt),
                      "altitude " + formatG6(b.alt[static_cast<std::size_t>(h)]));
       const std::vector<double> g1(
           b.data.begin() + static_cast<std::ptrdiff_t>(h * b.nch),
@@ -238,7 +241,7 @@ void runBatch(const Args& a, Console& c, BatchResult* out,
     for (int h = 0; h < b.nAlt; ++h) {
       throwIfCancelled(cancel);
       reportProgress(progress, Stage::Scan,
-                     0.55 + 0.25 * (static_cast<double>(h) / std::max(1, b.nAlt)),
+                     sliceFraction(0.35, 0.90, h, b.nAlt),
                      "altitude " + formatG6(b.alt[static_cast<std::size_t>(h)]));
       const std::vector<double> g1(
           b.data.begin() + static_cast<std::ptrdiff_t>(h * b.nch),
@@ -253,7 +256,7 @@ void runBatch(const Args& a, Console& c, BatchResult* out,
       if (bd.proj && bd.mode == DepolMode::Rank)
         rankByDepol(sols, *bd.proj, bd.targets(h), bd.w);
       reportProgress(progress, Stage::Output,
-                     0.80 + 0.18 * (static_cast<double>(h) / std::max(1, b.nAlt)),
+                     sliceFraction(0.35, 0.90, h, b.nAlt, 0.5),
                      "altitude " + formatG6(b.alt[static_cast<std::size_t>(h)]));
       emitProfile(a, outDir, b.alt[static_cast<std::size_t>(h)], b, solveCh, g1,
                   sols, st.kernels(), st.mRe, st.mIm, design.geom, st.r0MinEff,
@@ -262,6 +265,9 @@ void runBatch(const Args& a, Console& c, BatchResult* out,
     }
   }
 
+  // Plots and the batch report are the last phases; they get their own slices
+  // so the bar advances to 100% instead of stalling and jumping at the end.
+  reportProgress(progress, Stage::Output, 0.90);
   if (!a.noPlot) {
     PlotOptions po;
     po.format = a.plotFormat;
@@ -354,6 +360,7 @@ void runBatch(const Args& a, Console& c, BatchResult* out,
              static_cast<long long>(cholFallbackCount()));
   c.printf("batch processing finished; results: {}\n", outDir.c_str());
 
+  reportProgress(progress, Stage::Output, 0.95);
   if (!a.report.empty() || out != nullptr) {
     ReportDoc doc;
     doc.title = "aerosol-inverse-solver-cpp: пакетный отчёт по высотам";

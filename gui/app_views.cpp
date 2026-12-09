@@ -313,8 +313,13 @@ void App::drawLog() {
 
 void App::drawResults() {
   ImGui::Begin("Результаты");
+  const auto tabFlags = [this](ResultTab t) {
+    return selectTab_ == t ? ImGuiTabItemFlags_SetSelected
+                           : ImGuiTabItemFlags_None;
+  };
   if (ImGui::BeginTabBar("##result_tabs")) {
-    if (ImGui::BeginTabItem("Распределение")) {
+    if (ImGui::BeginTabItem("Распределение", nullptr, tabFlags(ResultTab::Dist))) {
+      activeTab_ = ResultTab::Dist;
       ImGui::Checkbox("Лог. шкала Y##dist", &distLogY_);
       ImGui::SameLine();
       ImGui::Checkbox("Показывать решения", &showBest_);
@@ -327,7 +332,8 @@ void App::drawResults() {
         ImGui::TextDisabled("Нет результата");
       ImGui::EndTabItem();
     }
-    if (ImGui::BeginTabItem("Коэффициенты")) {
+    if (ImGui::BeginTabItem("Коэффициенты", nullptr, tabFlags(ResultTab::Coef))) {
+      activeTab_ = ResultTab::Coef;
       ImGui::Checkbox("Лог. шкала Y##coef", &coefLogY_);
       if (result_)
         drawCoefficients(*result_, coefLogY_);
@@ -335,35 +341,40 @@ void App::drawResults() {
         ImGui::TextDisabled("Нет результата");
       ImGui::EndTabItem();
     }
-    if (ImGui::BeginTabItem("Моменты")) {
+    if (ImGui::BeginTabItem("Моменты", nullptr, tabFlags(ResultTab::Moments))) {
+      activeTab_ = ResultTab::Moments;
       if (result_)
         drawMoments(*result_);
       else
         ImGui::TextDisabled("Нет результата");
       ImGui::EndTabItem();
     }
-    if (ImGui::BeginTabItem("δ_l")) {
+    if (ImGui::BeginTabItem("δ_l", nullptr, tabFlags(ResultTab::Depol))) {
+      activeTab_ = ResultTab::Depol;
       if (result_)
         drawDepolarization(*result_);
       else
         ImGui::TextDisabled("Нет результата");
       ImGui::EndTabItem();
     }
-    if (ImGui::BeginTabItem("Спектры")) {
+    if (ImGui::BeginTabItem("Спектры", nullptr, tabFlags(ResultTab::Spectra))) {
+      activeTab_ = ResultTab::Spectra;
       if (result_)
         drawSpectra(*result_);
       else
         ImGui::TextDisabled("Нет результата");
       ImGui::EndTabItem();
     }
-    if (ImGui::BeginTabItem("Ансамбль")) {
+    if (ImGui::BeginTabItem("Ансамбль", nullptr, tabFlags(ResultTab::Ensemble))) {
+      activeTab_ = ResultTab::Ensemble;
       if (result_)
         drawEnsemble(*result_, selectedSolution_);
       else
         ImGui::TextDisabled("Нет результата");
       ImGui::EndTabItem();
     }
-    if (ImGui::BeginTabItem("Диагностика")) {
+    if (ImGui::BeginTabItem("Диагностика", nullptr, tabFlags(ResultTab::Diag))) {
+      activeTab_ = ResultTab::Diag;
       if (result_) {
         ImGui::Checkbox("cond (иначе ||A||)", &showCond_);
         drawDiagnostics(*result_, selectedM_, showCond_);
@@ -372,7 +383,8 @@ void App::drawResults() {
       }
       ImGui::EndTabItem();
     }
-    if (ImGui::BeginTabItem("Batch")) {
+    if (ImGui::BeginTabItem("Batch", nullptr, tabFlags(ResultTab::Batch))) {
+      activeTab_ = ResultTab::Batch;
       if (batchResult_) {
         ImGui::Checkbox("Лог. шкала распределения##batch", &distLogY_);
         ImGui::SameLine();
@@ -404,16 +416,19 @@ void App::drawResults() {
       }
       ImGui::EndTabItem();
     }
-    if (ImGui::BeginTabItem("JSON измерений")) {
+    if (ImGui::BeginTabItem("JSON измерений", nullptr, tabFlags(ResultTab::Json))) {
+      activeTab_ = ResultTab::Json;
       drawJsonEditor();
       ImGui::EndTabItem();
     }
-    if (ImGui::BeginTabItem("Batch-файл")) {
+    if (ImGui::BeginTabItem("Batch-файл", nullptr, tabFlags(ResultTab::BatchFile))) {
+      activeTab_ = ResultTab::BatchFile;
       drawBatchEditor();
       ImGui::EndTabItem();
     }
     ImGui::EndTabBar();
   }
+  selectTab_.reset();
   drawModals();
   ImGui::End();
 }
