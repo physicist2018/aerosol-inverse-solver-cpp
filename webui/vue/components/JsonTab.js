@@ -8,12 +8,32 @@ import { defineComponent, ref, computed } from '../vue.esm-browser.prod.js';
 import { store } from '../store.js';
 import * as api from '../api.js';
 
+// Trigger a client-side "save as" download (the file is written on the user's
+// machine, not on the server).
+function downloadText(text, filename) {
+  const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function baseName(path, fallback) {
+  const p = (path || '').split('/').pop();
+  return p || fallback;
+}
+
 export default defineComponent({
   name: 'JsonTab',
   setup() {
     const raw = ref(false);
     const rawText = ref('');
     const err = ref('');
+    const fileInput = ref(null);
     const meas = computed(() => store.state.measurement);
 
     const num = (v) => { const x = parseFloat(v); return isNaN(x) ? 0 : x; };
@@ -71,36 +91,48 @@ export default defineComponent({
       catch (e2) { err.value = e2.message; }
       raw.value = false;
     }
-    async function loadFile() {
-      const p = prompt('Путь к JSON измерений на сервере:', store.state.jsonPath || 'measurements.json');
-      if (!p) return;
-      try { await api.loadMeasurement(p); if (raw.value) await refreshRaw(); }
-      catch (e) { alert(e.message); }
+    function triggerFile() {
+      if (fileInput.value) fileInput.value.click();
+    }
+    async function onFile(e) {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';  // allow re-selecting the same file
+      if (!file) return;
+      try {
+        rawText.value = await file.text();
+        raw.value = true;
+        const s = await api.parseMeasurementText(rawText.value);
+        store.state = s;
+        err.value = '';
+      } catch (ex) { err.value = ex.message; }
     }
     async function saveFile() {
-      const p = prompt('Сохранить JSON в файл:', store.state.jsonPath || 'measurements.json');
-      if (!p) return;
+      const name = prompt('Сохранить JSON как:',
+                          baseName(store.state.jsonPath, 'measurements.json'));
+      if (!name) return;
       try {
-        if (raw.value) { const s = await api.parseMeasurementText(rawText.value); store.state = s; }
-        await api.saveMeasurementPath(p);
-        alert('JSON сохранён: ' + p);
+        let text = raw.value ? rawText.value : '';
+        if (!text) { const d = await api.getMeasurementJsonText(); text = d.text || ''; }
+        downloadText(text, name);
       } catch (e) { alert(e.message); }
     }
 
     return {
-      store, meas, raw, rawText, err,
+      store, meas, raw, rawText, err, fileInput,
       schedule, wlNm, setWl, depWlNm, setDepWl,
       addCh, delCh, addDep, delDep,
-      refresh, applyRaw, toggleRaw, loadFile, saveFile,
+      refresh, applyRaw, toggleRaw, triggerFile, onFile, saveFile,
     };
   },
   template: `
     <div>
       <div class="toolbar">
         <button @click="refresh">Обновить</button>
-        <button @click="loadFile">Загрузить файл…</button>
+        <button @click="triggerFile">Загрузить файл…</button>
         <button @click="saveFile">Сохранить в файл…</button>
         <label><input type="checkbox" :checked="raw" @change="toggleRaw"> Текстовый режим</label>
+        <input ref="fileInput" type="file" accept=".json,application/json"
+               style="display:none" @change="onFile">
       </div>
       <p v-if="err" class="muted">{{ err }}</p>
 

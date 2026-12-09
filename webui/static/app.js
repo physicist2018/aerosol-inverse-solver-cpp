@@ -654,7 +654,7 @@ async function renderDepol() {
     plot($('#p-depol'), [
       { x: d.calcWl, y: d.calc, mode: 'lines+markers', name: 'Расчёт', line: { color: '#2e7d32' }, marker: { color: '#2e7d32' } },
       { x: d.measWl, y: d.meas, mode: 'markers', name: 'Измерено', marker: { color: '#c0392b', size: 7 } },
-    ], { xaxis: { title: 'λ, нм' }, yaxis: { title: 'δ_l, %' } });
+    ], { xaxis: { title: 'λ, нм' }, yaxis: { title: 'δ<sub>l</sub>, %' } });
   } catch (e) { noResult('#tab-content', e); }
 }
 
@@ -664,7 +664,12 @@ async function renderSpectra() {
     const d = await get('/api/result/spectra');
     if (!d.available) { $('#tab-content').innerHTML = '<p class="muted">Спектры не рассчитывались.</p>'; return; }
     let h = '';
-    d.panels.forEach((p, i) => { h += `<h2>${p.title}</h2><div id="sp-${i}" class="plot sm"></div>`; });
+    d.panels.forEach((p, i) => {
+      // Depol panel: LaTeX title lives inside the Plotly chart (MathJax),
+      // so skip the surrounding <h2> for it.
+      const head = p.suffix === 'depol' ? '' : `<h2>${p.title}</h2>`;
+      h += `${head}<div id="sp-${i}" class="plot sm"></div>`;
+    });
     $('#tab-content').innerHTML = h || '<p class="muted">Нет панелей спектров.</p>';
     d.panels.forEach((p, i) => {
       const data = [];
@@ -675,7 +680,18 @@ async function renderSpectra() {
       data.push({ x: p.wlNm, y: p.mean, mode: 'lines', name: 'Среднее', line: { color: '#2f6fb0', width: 2 } });
       if (p.meas.length) data.push({ x: p.meas.map(q => q.x), y: p.meas.map(q => q.y), mode: 'markers', name: 'Измерено', marker: { color: '#c0392b', size: 7 } });
       if (p.computed.length) data.push({ x: p.computed.map(q => q.x), y: p.computed.map(q => q.y), mode: 'markers', name: 'Расчёт по распределению', marker: { color: '#2b4a63', size: 7, symbol: 'square' } });
-      plot($('#sp-' + i), data, { xaxis: { title: 'λ, нм' }, yaxis: { title: p.ylabel, type: p.sciY ? 'log' : 'linear' } });
+      // Bundled plotly has no MathJax engine, so LaTeX ($...$) stays literal.
+      // Plotly renders <i>/<sub>/<sup> markup natively in SVG text.
+      const isDepol = p.suffix === 'depol';
+      const layout = {
+        xaxis: { title: 'λ, нм' },
+        yaxis: { title: isDepol ? 'δ<sub>l</sub>, %' : p.ylabel, type: p.sciY ? 'log' : 'linear' },
+      };
+      if (isDepol) {
+        layout.title = { text: 'Linear depolarization δ<sub>l</sub>(λ)', font: { size: 13 } };
+        layout.margin = { l: 62, r: 18, t: 40, b: 52 };
+      }
+      plot($('#sp-' + i), data, layout);
     });
   } catch (e) { noResult('#tab-content', e); }
 }
@@ -787,7 +803,7 @@ async function renderBatch() {
     vs('#bs-n', 'Счётная концентрация', 'N, см⁻³', [{ name: 'N', values: s.Nc }], true);
     vs('#bs-sigma', 'Ширины логнормальных мод', 'σ', [{ name: 'σf', values: s.sigmaF }, { name: 'σc', values: s.sigmaC }, { name: 'σ', values: s.sigmaO }], false);
     if (s.S && s.S.length) vs('#bs-S', 'Лидарное отношение S = α/β', 'S, ср', s.S, true);
-    if (s.dpol && s.dpol.length) vs('#bs-dpol', 'Линейная деполяризация δ_l', 'δ_l, %', s.dpol, false);
+    if (s.dpol && s.dpol.length) vs('#bs-dpol', 'Линейная деполяризация δ<sub>l</sub>', 'δ<sub>l</sub>, %', s.dpol, false);
     if (s.sfrac) vs('#bs-sfrac', 'Доля сфер по объёму', 'sfrac', [{ name: 'sfrac', values: s.sfrac.mean }, { name: 'низ', values: s.sfrac.low }, { name: 'верх', values: s.sfrac.high }], false);
   } catch (e) { noResult('#tab-content', e); }
 }
@@ -814,7 +830,10 @@ function plotCoefficients(div, d, logY) {
 function plotSpectraInto(sel, sp) {
   if (!sp.available) { $(sel).innerHTML = '<p class="muted">Спектры не рассчитывались.</p>'; return; }
   let h = '';
-  sp.panels.forEach((p, i) => { h += `<h2>${p.title}</h2><div id="bsp-${i}" class="plot sm"></div>`; });
+  sp.panels.forEach((p, i) => {
+    const head = p.suffix === 'depol' ? '' : `<h2>${p.title}</h2>`;
+    h += `${head}<div id="bsp-${i}" class="plot sm"></div>`;
+  });
   $(sel).innerHTML = h;
   sp.panels.forEach((p, i) => {
     const data = [];
@@ -825,7 +844,16 @@ function plotSpectraInto(sel, sp) {
     data.push({ x: p.wlNm, y: p.mean, mode: 'lines', name: 'Среднее', line: { color: '#2f6fb0', width: 2 } });
     if (p.meas.length) data.push({ x: p.meas.map(q => q.x), y: p.meas.map(q => q.y), mode: 'markers', name: 'Измерено', marker: { color: '#c0392b', size: 7 } });
     if (p.computed.length) data.push({ x: p.computed.map(q => q.x), y: p.computed.map(q => q.y), mode: 'markers', name: 'Расчёт', marker: { color: '#2b4a63', size: 7, symbol: 'square' } });
-    plot($('#bsp-' + i), data, { xaxis: { title: 'λ, нм' }, yaxis: { title: p.ylabel, type: p.sciY ? 'log' : 'linear' } });
+    const isDepol = p.suffix === 'depol';
+    const layout = {
+      xaxis: { title: 'λ, нм' },
+      yaxis: { title: isDepol ? 'δ<sub>l</sub>, %' : p.ylabel, type: p.sciY ? 'log' : 'linear' },
+    };
+    if (isDepol) {
+      layout.title = { text: 'Linear depolarization δ<sub>l</sub>(λ)', font: { size: 13 } };
+      layout.margin = { l: 62, r: 18, t: 40, b: 52 };
+    }
+    plot($('#bsp-' + i), data, layout);
   });
 }
 

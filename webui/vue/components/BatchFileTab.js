@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// "Batch-файл" tab: structured table (altitudes x channels x δ_l) plus a raw
-// text mode. Mirrors gui/app_views.cpp: drawBatchEditor().
+// "Batch-файл" tab: an always-visible text field (paste a batch file or load
+// one from the local machine) plus a structured table (altitudes x channels x
+// δ_l). Mirrors gui/app_views.cpp: drawBatchEditor().
 
-import { defineComponent, ref, computed } from '../vue.esm-browser.prod.js';
+import { defineComponent, ref, computed, onMounted } from '../vue.esm-browser.prod.js';
 import { store } from '../store.js';
 import * as api from '../api.js';
 
@@ -12,12 +13,31 @@ function fmt(x, d = 6) {
   return Number(x.toPrecision(d)).toString();
 }
 
+// Trigger a client-side "save as" download (the file is written on the user's
+// machine, not on the server).
+function downloadText(text, filename) {
+  const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
+  const url = URL.createObjectURL(blob);
+  const a = document.createElement('a');
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  URL.revokeObjectURL(url);
+}
+
+function baseName(path, fallback) {
+  const p = (path || '').split('/').pop();
+  return p || fallback;
+}
+
 export default defineComponent({
   name: 'BatchFileTab',
   setup() {
-    const raw = ref(false);
     const rawText = ref('');
     const err = ref('');
+    const fileInput = ref(null);
     const batch = computed(() => store.state.batch);
     const nch = computed(() => (store.state.batch.channels || []).length);
     const ndep = computed(() => (store.state.batch.depWl || []).length);
@@ -38,7 +58,9 @@ export default defineComponent({
     function schedule() {
       clearTimeout(timer);
       timer = setTimeout(() => {
-        api.setBatch(coerceBatch()).catch(e => { err.value = e.message; });
+        api.setBatch(coerceBatch())
+          .then(() => refreshText())  // keep the text field in sync with the table
+          .catch(e => { err.value = e.message; });
       }, 300);
     }
 
@@ -63,63 +85,74 @@ export default defineComponent({
       schedule();
     }
 
-    async function refreshRaw() {
+    async function refreshText() {
       try { const d = await api.getBatchText(); rawText.value = d.text || ''; }
       catch (e) { err.value = e.message; }
     }
     async function refresh() {
-      if (raw.value) { await refreshRaw(); return; }
       try { await api.loadState(); } catch (e) { err.value = e.message; }
+      await refreshText();
     }
     async function applyRaw() {
-      try { const s = await api.parseBatchText(rawText.value); store.state = s; }
-      catch (e) { err.value = e.message; }
+      try {
+        const s = await api.parseBatchText(rawText.value);
+        store.state = s;
+        err.value = '';
+      } catch (e) { err.value = e.message; }
     }
-    async function toggleRaw(e) {
-      const on = e.target.checked;
-      if (on) { raw.value = true; await refreshRaw(); return; }
-      try { const s = await api.parseBatchText(rawText.value); store.state = s; }
-      catch (e2) { err.value = e2.message; }
-      raw.value = false;
+    function triggerFile() {
+      if (fileInput.value) fileInput.value.click();
     }
-    async function loadFile() {
-      const p = prompt('Путь к batch-профилю на сервере:', store.state.batchPath || 'profile.txt');
-      if (!p) return;
-      try { await api.loadBatch(p); if (raw.value) await refreshRaw(); }
-      catch (e) { alert(e.message); }
+    async function onFile(e) {
+      const file = e.target.files && e.target.files[0];
+      e.target.value = '';  // allow re-selecting the same file
+      if (!file) return;
+      try {
+        rawText.value = await file.text();
+        const s = await api.parseBatchText(rawText.value);
+        store.state = s;
+        err.value = '';
+      } catch (ex) { err.value = ex.message; }
     }
     async function saveFile() {
-      const p = prompt('Сохранить batch-профиль в файл:', store.state.batchPath || 'profile.txt');
-      if (!p) return;
+      const name = prompt('Сохранить batch-профиль как:',
+                          baseName(store.state.batchPath, 'profile.txt'));
+      if (!name) return;
       try {
-        if (raw.value) { const s = await api.parseBatchText(rawText.value); store.state = s; }
-        await api.saveBatchPath(p);
-        alert('Batch сохранён: ' + p);
+        let text = rawText.value;
+        if (!text) { const d = await api.getBatchText(); text = d.text || ''; }
+        downloadText(text, name);
       } catch (e) { alert(e.message); }
     }
 
+    onMounted(refreshText);
+
     return {
-      store, batch, nch, ndep, raw, rawText, err,
+      store, batch, nch, ndep, rawText, err, fileInput,
       schedule, chName, wlNm, addAlt, delAlt,
-      refresh, applyRaw, toggleRaw, loadFile, saveFile, fmt,
+      refresh, applyRaw, triggerFile, onFile, saveFile, fmt,
     };
   },
   template: `
     <div>
       <div class="toolbar">
         <button @click="refresh">Обновить</button>
-        <button @click="loadFile">Загрузить файл…</button>
+        <button @click="triggerFile">Загрузить файл…</button>
         <button @click="saveFile">Сохранить в файл…</button>
-        <label><input type="checkbox" :checked="raw" @change="toggleRaw"> Текстовый режим</label>
+        <input ref="fileInput" type="file" accept=".txt,text/plain"
+               style="display:none" @change="onFile">
       </div>
       <p v-if="err" class="muted">{{ err }}</p>
 
-      <template v-if="raw">
+      <section class="block">
+        <h3>Текст batch-профиля</h3>
         <div class="toolbar"><button @click="applyRaw">Применить текст</button></div>
-        <textarea v-model="rawText"></textarea>
-      </template>
+        <textarea v-model="rawText"
+                  placeholder="Вставьте содержимое batch-файла сюда или нажмите «Загрузить файл…»"></textarea>
+      </section>
 
-      <template v-else>
+      <section class="block">
+        <h3>Профиль</h3>
         <table>
           <thead>
             <tr>
@@ -143,6 +176,6 @@ export default defineComponent({
         </table>
         <button @click="addAlt">+ высота</button>
         <button @click="delAlt">- высота</button>
-      </template>
+      </section>
     </div>`,
 });
