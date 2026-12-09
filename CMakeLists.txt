@@ -24,6 +24,7 @@ option(CSOLVE_FETCH_EIGEN "Download Eigen if it is not installed" ON)
 option(CSOLVE_EMBED_BASES "Embed built-in tables into the binary" ON)
 option(CSOLVE_PLOT_INTERNAL "Native SVG plotting backend (Signalsmith plot)" ON)
 option(CSOLVE_BUILD_GUI "Build the Dear ImGui desktop application" OFF)
+option(CSOLVE_BUILD_WEBUI "Build the browser UI (csolve-web)" OFF)
 
 # --- compiler warnings (shared by all first-party targets) ---------------
 # An INTERFACE target keeps the flags in one place; every first-party target
@@ -156,6 +157,21 @@ endif()
 target_link_libraries(csolve_core PRIVATE csolve_warnings)
 target_precompile_headers(csolve_core PRIVATE "${CSOLVE_PCH_HEADER}")
 
+# --- shared application layer --------------------------------------------
+# Framework-agnostic orchestration used by both the desktop (Dear ImGui) and
+# the browser (csolve-web) front-ends: the worker job, settings persistence,
+# memory probe and the run/save policy helpers. None of these pull in ImGui or
+# any windowing dependency, so headless targets can link them too.
+add_library(csolve_applib STATIC
+  gui/job.cpp
+  gui/settings.cpp
+  applib/tasks.cpp
+)
+target_include_directories(csolve_applib PUBLIC src gui applib)
+target_link_libraries(csolve_applib PUBLIC csolve_core)
+target_link_libraries(csolve_applib PRIVATE csolve_warnings)
+target_precompile_headers(csolve_applib PRIVATE "${CSOLVE_PCH_HEADER}")
+
 # --- optional unity build (big compile-time win) -------------------------
 # Merging csolve_core's translation units into batches lets the compiler
 # instantiate the shared Eigen/STL templates once per batch instead of once per
@@ -190,9 +206,8 @@ if(CSOLVE_BUILD_TESTS)
     tests/test_plot_internal.cpp
     tests/test_service.cpp
     tests/test_settings.cpp
-    gui/settings.cpp
   )
-  target_link_libraries(csolve_tests PRIVATE csolve_core csolve_warnings)
+  target_link_libraries(csolve_tests PRIVATE csolve_core csolve_applib csolve_warnings)
   target_include_directories(csolve_tests PRIVATE tests gui)
   target_compile_definitions(csolve_tests PRIVATE
     CSOLVE_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
@@ -206,4 +221,9 @@ endif()
 # --- GUI (Dear ImGui + ImPlot) ------------------------------------------
 if(CSOLVE_BUILD_GUI)
   add_subdirectory(gui)
+endif()
+
+# --- Web UI (cpp-httplib + Plotly) --------------------------------------
+if(CSOLVE_BUILD_WEBUI)
+  add_subdirectory(webui)
 endif()

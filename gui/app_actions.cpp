@@ -19,6 +19,7 @@
 #include <imgui_stdlib.h>
 
 #include "app_detail.hpp"
+#include "tasks.hpp"
 #include "common.hpp"
 #include "console.hpp"
 #include "mixture.hpp"
@@ -50,6 +51,7 @@ void App::startSingle() {
     setError("Смесь sphere+... несовместима с внешним каталогом таблиц");
     return;
   }
+  csolve::app::normalizeArgs(a);
   if (!demo_ && input_.channels.empty()) {
     setError("Нет измеренных каналов: заполните редактор JSON");
     return;
@@ -107,19 +109,9 @@ void App::startBatch() {
   } else {
     a.batchOutDir = a.outDir;
   }
-  if (a.plotFormat.empty()) a.plotFormat = "svg";
-  if (!a.noPlot && a.plotting == "internal" && a.plotFormat != "svg") {
-    addLog("[warning] внутренний бэкенд сохраняет SVG; формат переключён на svg",
-           true);
-    a.plotFormat = "svg";
-  }
-  if (batchReport_ && a.plotFormat != "svg") {
-    // Report figures are embedded into .docx/.odt, which requires SVG.
-    addLog("[warning] отчёт batch использует SVG; формат графиков переключён",
-           true);
-    a.plotFormat = "svg";
-  }
-  a.report.clear();
+  for (const std::string& warning :
+       csolve::app::prepareBatchArgs(a, batchReport_))
+    addLog(warning, true);
 
   args_ = a;
   lastSingleFigures_.clear();
@@ -228,30 +220,12 @@ void App::refreshBatchText() {
 void App::saveSingleResult() {
   if (!result_ || selfTest_) return;
 
-  csolve::Args a = args_;
-  if (a.plotting.empty()) a.plotting = "internal";
-  if (a.plotFormat.empty()) a.plotFormat = "svg";
-  if (a.plotting == "internal" && a.plotFormat != "svg") {
-    addLog(
-        "[warning] внутренний бэкенд сохраняет SVG; формат переключён на svg",
-        true);
-    a.plotFormat = "svg";
-    args_.plotFormat = "svg";
-  }
-  a.json = "result.json";
-  a.out = "result." + csolve::plotFormatExt(a.plotFormat);
-  a.report.clear();
-  a.noPlot = false;
-
   std::ostringstream out, err;
   csolve::Console con(out, err, false);
   try {
-    csolve::exportJson(*result_, a, con);
-    lastSingleFigures_ = csolve::exportPlots(*result_, a, con);
-    // Store absolute paths so a later report can embed these exact files
-    // regardless of the current working directory.
-    for (csolve::ReportFigure& f : lastSingleFigures_)
-      f.path = pathToUtf8(fs::absolute(pathFromUtf8(f.path)));
+    const csolve::Args norm =
+        csolve::app::autoSaveSingle(*result_, args_, lastSingleFigures_, con);
+    args_.plotFormat = norm.plotFormat;
   } catch (const std::exception& e) {
     addLog("Не удалось сохранить результат: " + std::string(e.what()), true);
     return;
@@ -365,21 +339,17 @@ void App::exportBatchReportResult(const std::string& path) {
     return;
   }
   try {
-    csolve::ReportDoc doc = *batchResult_->report;
-    // The worker captures the log; fall back to the GUI log for runs started
-    // before capture was enabled.
-    if (doc.text.empty() && doc.warnings.empty()) {
-      for (const LogLine& line : log_) {
-        std::string& dst = line.warning ? doc.warnings : doc.text;
-        dst += line.text;
-        dst += '\n';
-      }
+    std::string logText, warnText;
+    for (const LogLine& line : log_) {
+      std::string& dst = line.warning ? warnText : logText;
+      dst += line.text;
+      dst += '\n';
     }
     std::ostringstream out, err;
     csolve::Console con(out, err, false);
     // The path already carries the output directory chosen by the user, so no
     // extra base directory is applied here.
-    csolve::writeReportDoc("", path, doc, con);
+    csolve::app::writeBatchReport(*batchResult_, path, logText, warnText, con);
     addLog(out.str());
     if (!err.str().empty()) addLog(err.str(), true);
     status_ = "Отчёт batch сохранён";

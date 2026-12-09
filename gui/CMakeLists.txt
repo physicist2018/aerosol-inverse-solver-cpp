@@ -65,14 +65,12 @@ add_library(csolve_gui_lib STATIC
   app.cpp
   app_views.cpp
   app_actions.cpp
-  job.cpp
   plot_views.cpp
   file_dialog.cpp
   fonts.cpp
-  settings.cpp
 )
 target_include_directories(csolve_gui_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(csolve_gui_lib PUBLIC csolve_core csolve_imgui csolve_implot)
+target_link_libraries(csolve_gui_lib PUBLIC csolve_core csolve_applib csolve_imgui csolve_implot)
 if(WIN32)
   # GetProcessMemoryInfo lives in Psapi; used by the memory indicator.
   target_link_libraries(csolve_gui_lib PUBLIC psapi)

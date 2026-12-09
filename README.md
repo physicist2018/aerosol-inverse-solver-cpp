@@ -230,6 +230,82 @@ Smoke-проверка GUI (запускает небольшой демо-ра�
 ./build/gui/csolve-gui --selftest                                # Linux/Windows
 ```
 
+### Web UI
+
+Браузерный интерфейс `csolve-web` повторяет функциональность Dear ImGui
+приложения (параметры, редакторы, лог, все вкладки результатов, экспорт) и
+работает как однопользовательское локальное приложение. Графики — Plotly,
+ядро то же (`csolve_core`), а общая оркестрация (job, настройки, автосохранение)
+вынесена в `csolve_applib`.
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCSOLVE_BUILD_WEBUI=ON
+cmake --build build -j
+./build/webui/csolve-web --open        # http://127.0.0.1:8765
+```
+
+При первой конфигурации CMake скачивает cpp-httplib (header-only) и
+`plotly.min.js` (для офлайна; `-DCSOLVE_FETCH_PLOTLY=OFF` оставляет загрузку
+Plotly с CDN). Сервер по умолчанию слушает `127.0.0.1` и не требует
+аутентификации — это локальное однопользовательское приложение, не выставляйте
+порт наружу без обратного прокси/авторизации.
+
+Опции: `--ui vue|legacy`, `--host`, `--port`, `--static-dir DIR`, `--open`
+(открыть браузер), `--selftest` (демо-расчёт без запуска сервера, код 0/1).
+Статические файлы берутся рядом с бинарником (`webui-vue/` или `webui/`,
+копируются при сборке).
+
+Интерфейс поставляется в двух вариантах и выбирается флагом `--ui`:
+
+- `--ui=vue` (**по умолчанию**) — Vue 3 ESM-клиент (`webui-vue/`): компонентная
+  структура, декларативная реактивность, Plotly; без сборщика (рантайм
+  вендорится локально, скачивается при конфигурации).
+- `--ui=legacy` — исходный vanilla-клиент (`webui/`).
+
+`--static-dir DIR` переопределяет каталог статики. `-DCSOLVE_FETCH_VUE=OFF`
+отключает скачивание рантайма Vue (тогда положите `vue.esm-browser.prod.js` в
+`webui/vue/`).
+
+#### Скриншоты Vue-клиента
+
+![Распределение](docs/screenshots/vue-distribution.png)
+
+![Коэффициенты](docs/screenshots/vue-coefficients.png)
+
+![Спектры](docs/screenshots/vue-spectra.png)
+
+![JSON измерений](docs/screenshots/vue-json.png)
+
+![Batch](docs/screenshots/vue-batch.png)
+
+Для сравнения — исходный legacy-клиент:
+
+![Legacy](docs/screenshots/legacy-distribution.png)
+
+#### Паритет Vue ↔ Dear ImGui (ручной чеклист)
+
+- [x] Режим (одиночный/Batch), блоки «Измерения» и «Batch-профиль».
+- [x] Условные поля и disable: `spline`/`monotone`, `γ fixed`/`cv`/`err`,
+  `depolRatioCons`, `spectra`, смесь `sphere+...`, демо, `hasMReal/hasMImag`;
+  `regOrder`/`nonneg` — disabled.
+- [x] Запуск/отмена, прогресс, статус, память, лог (автопрокрутка/очистка).
+- [x] Вкладки: Распределение (+ кумулятивный объём), Коэффициенты (+таблица),
+  Моменты, δ_l, Спектры, Ансамбль, Диагностика, Batch (таблица/высота/сводные),
+  JSON измерений, Batch-файл.
+- [x] Редакторы: структурные таблицы + «Текстовый режим» (применение при
+  выключении), загрузка/сохранение по пути.
+- [x] Экспорт JSON/SVG/отчёт (.docx/.odt), отчёт batch.
+- [x] `--ui=vue|legacy` (по умолчанию `vue`), `--static-dir` для переопределения.
+
+API (JSON): `GET /api/state`, `POST /api/args`, `POST /api/flags`,
+`POST /api/measurement`, `POST /api/measurement/parse`,
+`POST /api/batch`, `POST /api/run?mode=single|batch`, `POST /api/cancel`,
+`GET /api/status`, `GET /api/log?since=N`, `POST /api/log/clear`,
+`GET /api/result/*`, `GET /api/batch/*`,
+`POST /api/export/{json,plots,report,batch-report}`.
+Единицы величин совпадают с GUI; конвертация в µm³/см³ и маскирование
+неположительных значений для лог-шкал выполняется на клиенте как в ImPlot.
+
 ## Запуск
 
 Бинарник самодостаточен: встроенные таблицы скомпилированы в него, поэтому
@@ -498,6 +574,8 @@ tests/            unit + сквозные тесты
 tools/            генератор встроенных таблиц и иконки .icns (make_icon.py)
 gui/              Dear ImGui приложение: формы, редакторы, ImPlot, batch,
                   Info.plist.in и csolve.icns для macOS-пакета
+applib/           общая оркестрация GUI и веба (job, настройки, автосохранение)
+webui/            браузерный UI: cpp-httplib, JSON API, Plotly, статика
 third_party/      vendored Signalsmith plot (0BSD), Noto Sans (OFL)
 bases/            исходные таблицы (data.txt), встраиваются при сборке
 ```

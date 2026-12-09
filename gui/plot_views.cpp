@@ -538,8 +538,11 @@ void drawEnsemble(const csolve::RunResult& r, int& selected) {
     ImGui::TextUnformatted("Нет решений");
     return;
   }
-  ImGui::Text("Решений в ансамбле: %d; окон: %d; m: %d", s.n, r.design.nW,
-              r.design.nM);
+  // Show only the "best" solutions (the subset the profile averages).
+  int shown = r.profile.nBestCount;
+  if (shown <= 0 || shown > s.n) shown = s.n;
+  ImGui::Text("Решений (best): %d из %d; окон: %d; m: %d", shown, s.n,
+              r.design.nW, r.design.nM);
   if (ImGui::BeginTable("##ensemble", 8,
                         ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg |
                             ImGuiTableFlags_ScrollY |
@@ -556,7 +559,7 @@ void drawEnsemble(const csolve::RunResult& r, int& selected) {
     ImGui::TableSetupColumn("sfrac");
     ImGui::TableHeadersRow();
     ImGuiListClipper clipper;
-    clipper.Begin(s.n);
+    clipper.Begin(shown);
     while (clipper.Step()) {
       for (int i = clipper.DisplayStart; i < clipper.DisplayEnd; ++i) {
         const csolve::Solution& sol = s.sol[static_cast<std::size_t>(i)];
@@ -585,7 +588,7 @@ void drawEnsemble(const csolve::RunResult& r, int& selected) {
   }
 
   if (selected < 0) selected = 0;
-  if (selected >= s.n) selected = s.n - 1;
+  if (selected >= shown) selected = shown - 1;
   const csolve::Solution& sol = s.sol[static_cast<std::size_t>(selected)];
   if (sol.geomIndex < 0 ||
       sol.geomIndex >= static_cast<int>(r.design.geom.size())) {

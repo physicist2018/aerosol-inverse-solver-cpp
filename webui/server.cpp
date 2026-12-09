@@ -1,0 +1,419 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+#include "server.hpp"
+
+#include <cstdio>
+#include <fstream>
+#include <sstream>
+#include <string>
+
+#include <httplib.h>
+
+#include "json_value.hpp"
+
+namespace webui {
+
+namespace {
+
+void sendJson(httplib::Response& res, const Json& j, int status = 200) {
+  res.status = status;
+  res.set_content(j.dump(-1), "application/json; charset=utf-8");
+}
+
+void sendError(httplib::Response& res, const std::string& msg, int status = 400) {
+  Json o = Json::object();
+  o["error"] = msg;
+  sendJson(res, o, status);
+}
+
+bool queryBool(const httplib::Request& req, const char* key, bool def) {
+  if (!req.has_param(key)) return def;
+  const std::string v = req.get_param_value(key);
+  return v == "1" || v == "true" || v == "on" || v == "yes";
+}
+
+int queryInt(const httplib::Request& req, const char* key, int def) {
+  if (!req.has_param(key)) return def;
+  try {
+    return std::stoi(req.get_param_value(key));
+  } catch (...) {
+    return def;
+  }
+}
+
+Json parseBodyOrThrow(const std::string& body) { return Json::parse(body); }
+
+std::string pathParam(const httplib::Request& req) {
+  if (req.has_param("path")) return req.get_param_value("path");
+  if (!req.body.empty()) {
+    try {
+      const Json b = Json::parse(req.body);
+      if (b.isObject()) return b.strOr("path", "");
+    } catch (...) {
+    }
+  }
+  return {};
+}
+
+bool readWhole(const std::string& path, std::string& out) {
+  std::ifstream in(path, std::ios::binary);
+  if (!in) return false;
+  std::ostringstream ss;
+  ss << in.rdbuf();
+  out = ss.str();
+  return true;
+}
+
+}  // namespace
+
+bool runServer(Session& session, const ServerOptions& opts, std::string& err) {
+  httplib::Server svr;
+  svr.set_payload_max_length(64ull * 1024ull * 1024ull);
+
+  // ---- state ------------------------------------------------------------
+  svr.Get("/api/state", [&](const httplib::Request&, httplib::Response& res) {
+    sendJson(res, session.state());
+  });
+  svr.Post("/api/args", [&](const httplib::Request& req,
+                            httplib::Response& res) {
+    try {
+      const Json body = parseBodyOrThrow(req.body);
+      if (!body.isObject()) {
+        sendError(res, "Ожидался JSON-объект аргументов");
+        return;
+      }
+      std::string e;
+      session.patchArgs(body, e);
+      if (!e.empty()) {
+        sendError(res, e);
+        return;
+      }
+      sendJson(res, session.state());
+    } catch (const std::exception& ex) {
+      sendError(res, ex.what());
+    }
+  });
+  svr.Post("/api/measurement", [&](const httplib::Request& req,
+                                   httplib::Response& res) {
+    try {
+      const Json body = parseBodyOrThrow(req.body);
+      std::string e;
+      session.setMeasurement(body, e);
+      if (!e.empty()) {
+        sendError(res, e);
+        return;
+      }
+      sendJson(res, session.state());
+    } catch (const std::exception& ex) {
+      sendError(res, ex.what());
+    }
+  });
+  svr.Post("/api/measurement/parse", [&](const httplib::Request& req,
+                                         httplib::Response& res) {
+    std::string e;
+    session.parseMeasurementText(req.body, "веб-редактор JSON", e);
+    if (!e.empty()) {
+      sendError(res, e);
+      return;
+    }
+    sendJson(res, session.state());
+  });
+  svr.Get("/api/measurement/json", [&](const httplib::Request&,
+                                       httplib::Response& res) {
+    Json o = Json::object();
+    o["text"] = session.measurementText();
+    sendJson(res, o);
+  });
+  svr.Post("/api/batch", [&](const httplib::Request& req,
+                             httplib::Response& res) {
+    try {
+      const Json body = parseBodyOrThrow(req.body);
+      std::string e;
+      session.setBatch(body, e);
+      if (!e.empty()) {
+        sendError(res, e);
+        return;
+      }
+      sendJson(res, session.state());
+    } catch (const std::exception& ex) {
+      sendError(res, ex.what());
+    }
+  });
+  svr.Post("/api/batch/parse", [&](const httplib::Request& req,
+                                   httplib::Response& res) {
+    std::string e;
+    session.parseBatchText(req.body, "веб-редактор batch", e);
+    if (!e.empty()) {
+      sendError(res, e);
+      return;
+    }
+    sendJson(res, session.state());
+  });
+  svr.Get("/api/batch/text", [&](const httplib::Request&,
+                                 httplib::Response& res) {
+    Json o = Json::object();
+    o["text"] = session.batchTextOut();
+    sendJson(res, o);
+  });
+  svr.Post("/api/flags", [&](const httplib::Request& req,
+                             httplib::Response& res) {
+    try {
+      const Json body = parseBodyOrThrow(req.body);
+      std::string e;
+      session.setFlags(body, e);
+      if (!e.empty()) {
+        sendError(res, e);
+        return;
+      }
+      sendJson(res, session.state());
+    } catch (const std::exception& ex) {
+      sendError(res, ex.what());
+    }
+  });
+  auto fileOp = [&](auto fn) {
+    return [&, fn](const httplib::Request& req, httplib::Response& res) {
+      const std::string path = pathParam(req);
+      if (path.empty()) {
+        sendError(res, "Не указан путь");
+        return;
+      }
+      std::string e;
+      fn(path, e);
+      if (!e.empty()) {
+        sendError(res, e);
+        return;
+      }
+      sendJson(res, session.state());
+    };
+  };
+  svr.Post("/api/load/measurement",
+           fileOp([&](const std::string& p, std::string& e) {
+             session.loadMeasurementFile(p, e);
+           }));
+  svr.Post("/api/save/measurement",
+           fileOp([&](const std::string& p, std::string& e) {
+             session.saveMeasurementFile(p, e);
+           }));
+  svr.Post("/api/load/batch",
+           fileOp([&](const std::string& p, std::string& e) {
+             session.loadBatchFile(p, e);
+           }));
+  svr.Post("/api/save/batch",
+           fileOp([&](const std::string& p, std::string& e) {
+             session.saveBatchFile(p, e);
+           }));
+
+  // ---- run --------------------------------------------------------------
+  svr.Post("/api/run", [&](const httplib::Request& req,
+                           httplib::Response& res) {
+    bool batch = req.has_param("mode")
+                     ? req.get_param_value("mode") == "batch"
+                     : false;
+    if (!req.has_param("mode") && !req.body.empty()) {
+      try {
+        const Json b = Json::parse(req.body);
+        if (b.isObject()) batch = b.boolOr("batch", batch);
+      } catch (...) {
+      }
+    }
+    std::string e;
+    session.startRun(batch, e);
+    if (!e.empty()) {
+      sendError(res, e, 409);
+      return;
+    }
+    sendJson(res, session.status());
+  });
+  svr.Post("/api/cancel", [&](const httplib::Request&, httplib::Response& res) {
+    session.cancel();
+    Json o = Json::object();
+    o["ok"] = true;
+    sendJson(res, o);
+  });
+  svr.Get("/api/status", [&](const httplib::Request&, httplib::Response& res) {
+    sendJson(res, session.status());
+  });
+  svr.Get("/api/log", [&](const httplib::Request& req, httplib::Response& res) {
+    std::size_t since = 0;
+    if (req.has_param("since")) {
+      try {
+        since = static_cast<std::size_t>(
+            std::stoull(req.get_param_value("since")));
+      } catch (...) {
+        since = 0;
+      }
+    }
+    sendJson(res, session.log(since));
+  });
+  svr.Post("/api/log/clear", [&](const httplib::Request&,
+                                  httplib::Response& res) {
+    session.clearLog();
+    Json o = Json::object();
+    o["ok"] = true;
+    sendJson(res, o);
+  });
+
+  // ---- single-run result views -----------------------------------------
+  auto resultView = [&](auto fn) {
+    return [&, fn](const httplib::Request& req, httplib::Response& res) {
+      std::string e;
+      Json j = fn(req, e);
+      if (!e.empty()) {
+        sendError(res, e, 404);
+        return;
+      }
+      sendJson(res, j);
+    };
+  };
+
+  svr.Get("/api/result/distribution", resultView([&](const httplib::Request& req,
+                                                      std::string& e) {
+            return session.distribution(queryBool(req, "logY", false),
+                                        queryBool(req, "showBest", true),
+                                        queryInt(req, "maxBest", 20), e);
+          }));
+  svr.Get("/api/result/coefficients", resultView([&](const httplib::Request& req,
+                                                     std::string& e) {
+            return session.coefficients(queryBool(req, "logY", true), e);
+          }));
+  svr.Get("/api/result/moments", resultView([&](const httplib::Request&,
+                                                std::string& e) {
+            return session.moments(e);
+          }));
+  svr.Get("/api/result/depol", resultView([&](const httplib::Request&,
+                                              std::string& e) {
+            return session.depol(e);
+          }));
+  svr.Get("/api/result/spectra", resultView([&](const httplib::Request&,
+                                                std::string& e) {
+            return session.spectra(e);
+          }));
+  svr.Get("/api/result/ensemble", resultView([&](const httplib::Request&,
+                                                 std::string& e) {
+            return session.ensemble(e);
+          }));
+  svr.Get("/api/result/ensemble/curve",
+          resultView([&](const httplib::Request& req, std::string& e) {
+            return session.ensembleCurve(queryInt(req, "i", 0), e);
+          }));
+  svr.Get("/api/result/diagnostics/models",
+          resultView([&](const httplib::Request&, std::string& e) {
+            return session.diagnosticsModels(e);
+          }));
+  svr.Get("/api/result/diagnostics",
+          resultView([&](const httplib::Request& req, std::string& e) {
+            return session.diagnostics(queryInt(req, "m", 0),
+                                       queryBool(req, "cond", true), e);
+          }));
+
+  // ---- batch views ------------------------------------------------------
+  svr.Get("/api/batch/table", resultView([&](const httplib::Request&,
+                                             std::string& e) {
+            return session.batchTable(e);
+          }));
+  svr.Get("/api/batch/altitude",
+          resultView([&](const httplib::Request& req, std::string& e) {
+            return session.batchAltitude(
+                queryInt(req, "i", 0), queryBool(req, "logY", false),
+                queryBool(req, "coefLogY", true), queryBool(req, "showBest", true),
+                queryInt(req, "maxBest", 20), e);
+          }));
+  svr.Get("/api/batch/summary", resultView([&](const httplib::Request&,
+                                               std::string& e) {
+            return session.batchSummary(e);
+          }));
+
+  // ---- exports ----------------------------------------------------------
+  svr.Post("/api/export/json", [&](const httplib::Request& req,
+                                   httplib::Response& res) {
+    const std::string path = pathParam(req);
+    if (path.empty()) {
+      sendError(res, "Не указан путь");
+      return;
+    }
+    std::string e;
+    Json j = session.exportJson(path, e);
+    if (!e.empty()) {
+      sendError(res, e);
+      return;
+    }
+    sendJson(res, j);
+  });
+  svr.Post("/api/export/plots", [&](const httplib::Request& req,
+                                    httplib::Response& res) {
+    const std::string path = pathParam(req);
+    if (path.empty()) {
+      sendError(res, "Не указан путь");
+      return;
+    }
+    std::string e;
+    Json j = session.exportPlots(path, e);
+    if (!e.empty()) {
+      sendError(res, e);
+      return;
+    }
+    sendJson(res, j);
+  });
+  svr.Post("/api/export/report", [&](const httplib::Request& req,
+                                     httplib::Response& res) {
+    const std::string path = pathParam(req);
+    if (path.empty()) {
+      sendError(res, "Не указан путь");
+      return;
+    }
+    std::string e;
+    Json j = session.exportReport(path, e);
+    if (!e.empty()) {
+      sendError(res, e);
+      return;
+    }
+    sendJson(res, j);
+  });
+  svr.Post("/api/export/batch-report", [&](const httplib::Request& req,
+                                           httplib::Response& res) {
+    std::string e;
+    Json j = session.exportBatchReport(pathParam(req), e);
+    if (!e.empty()) {
+      sendError(res, e);
+      return;
+    }
+    sendJson(res, j);
+  });
+
+  svr.Get("/api/about", [](const httplib::Request&, httplib::Response& res) {
+    Json o = Json::object();
+    o["title"] = "csolve — восстановление распределения частиц";
+    o["author"] = "к.ф.-м.н. Шмирко К.А. <kshmirko@dvo.ru>";
+    o["institute"] = "ИАПУ ДВО РАН";
+    o["note"] = "Web UI: cpp-httplib + Plotly; ядро: csolve_core.";
+    sendJson(res, o);
+  });
+  svr.Get("/api/healthz", [](const httplib::Request&, httplib::Response& res) {
+    Json o = Json::object();
+    o["ok"] = true;
+    sendJson(res, o);
+  });
+
+  // ---- static files -----------------------------------------------------
+  if (!opts.staticDir.empty()) {
+    svr.Get("/", [&](const httplib::Request&, httplib::Response& res) {
+      std::string html;
+      if (readWhole(opts.staticDir + "/index.html", html))
+        res.set_content(html, "text/html; charset=utf-8");
+      else
+        sendError(res, "index.html not found", 500);
+    });
+    if (!svr.set_mount_point("/", opts.staticDir))
+      std::fprintf(stderr, "warning: cannot mount static dir %s\n",
+                   opts.staticDir.c_str());
+  }
+
+  std::fprintf(stderr, "csolve-web: http://%s:%d\n", opts.host.c_str(),
+               opts.port);
+  if (!svr.listen(opts.host, opts.port)) {
+    err = "не удалось занять " + opts.host + ":" + std::to_string(opts.port);
+    return false;
+  }
+  return true;
+}
+
+}  // namespace webui

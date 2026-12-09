@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>aerosol-inverse-solver-cpp — web</title>
+  <link rel="stylesheet" href="style.css">
+  <!-- Prefer a local copy; fall back to the CDN when it is absent. -->
+  <script src="plotly.min.js"
+          onerror="var s=document.createElement('script');s.src='https://cdn.plot.ly/plotly-2.35.2.min.js';document.head.appendChild(s);"></script>
+</head>
+<body>
+  <header id="menubar">
+    <span class="brand">csolve</span>
+    <button id="btn-run">Запустить расчёт</button>
+    <button id="btn-batch">Batch-расчёт</button>
+    <button id="btn-cancel" disabled>Отмена</button>
+    <span id="status">Загрузка…</span>
+    <span class="spacer"></span>
+    <span id="memory"></span>
+    <button id="btn-about">О программе</button>
+  </header>
+  <main>
+    <aside id="left">
+      <div id="params"></div>
+    </aside>
+    <section id="center">
+      <nav id="tabs"></nav>
+      <div id="tab-content"></div>
+    </section>
+  </main>
+  <footer id="logpanel">
+    <div id="progress">
+      <div id="progress-bar"></div>
+      <span id="progress-text">Готово</span>
+      <span class="spacer"></span>
+      <label class="logopt"><input type="checkbox" id="log-autoscroll" checked> автопрокрутка</label>
+      <button id="log-clear">Очистить</button>
+    </div>
+    <div id="log"></div>
+  </footer>
+  <script src="app.js"></script>
+</body>
+</html>
