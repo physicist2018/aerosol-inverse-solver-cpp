@@ -79,6 +79,8 @@ if(WIN32)
 endif()
 
 target_link_libraries(csolve_gui_lib PRIVATE csolve_warnings)
+target_precompile_headers(csolve_gui_lib PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}/pch.hpp")
 
 if(APPLE)
   add_executable(csolve-gui MACOSX_BUNDLE main_gui.cpp)
@@ -88,6 +90,13 @@ else()
   add_executable(csolve-gui main_gui.cpp)
 endif()
 target_link_libraries(csolve-gui PRIVATE csolve_gui_lib csolve_warnings)
+# Reuse the GUI PCH (STL + Eigen + ImGui/ImPlot) for the executable too.
+# main_gui.cpp pulls Eigen transitively (app.hpp -> args.hpp -> inverse.hpp),
+# so the shared PCH pays off here as well. GLFW/OpenGL stay in the translation
+# unit: they need per-platform macros (GLFW_INCLUDE_NONE, NOMINMAX,
+# GL_SILENCE_DEPRECATION) defined before the include and differ by platform.
+target_precompile_headers(csolve-gui PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}/pch.hpp")
 
 if(APPLE)
   set(CSOLVE_MACOS_BUNDLE_IDENTIFIER "ru.dvo.csolve" CACHE STRING
