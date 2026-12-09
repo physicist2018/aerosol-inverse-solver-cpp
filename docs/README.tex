@@ -1,0 +1,713 @@
+\documentclass[a4paper,11pt]{article}
+% Формат бумаги A4 и поля страницы
+\usepackage[a4paper, left=2.5cm, right=2.0cm, top=2.0cm, bottom=2.0cm]{geometry}
+
+% Настройка шрифтов (компилировать в XeLaTeX или LuaLaTeX)
+\usepackage{fontspec}
+\usepackage{unicode-math}
+\setmainfont{Times New Roman}
+\setmathfont{latinmodern-math.otf} % у Times New Roman нет MATH-таблицы
+% Моноширинный шрифт с кириллицей; TeXOff сохраняет «--» в именах опций
+\setmonofont{Input Mono}[Ligatures=TeXOff]
+
+\usepackage[russian]{babel}
+
+\usepackage{pgfplots}
+\pgfplotsset{compat=1.18}
+
+\usepackage{booktabs}
+\usepackage{longtable}
+\usepackage{array}
+\usepackage{fancyvrb}
+\usepackage[hidelinks]{hyperref}
+
+\newcolumntype{L}[1]{>{\raggedright\arraybackslash}p{#1}}
+\setlength{\emergencystretch}{2em}
+\DefineVerbatimEnvironment{csolvecode}{Verbatim}{fontsize=\small}
+
+\begin{document}
+\sloppy
+
+Как видно на рис.~\ref{fig:error_height}, относительная погрешность изменяется с высотой.
+
+\begin{figure}[htbp]
+  \centering
+  \begin{tikzpicture}
+  \begin{axis}[
+    width=0.6\textwidth,
+    height=0.7\textwidth,
+    xlabel={Относительная погрешность $|\hat{g}-g_1|/g_1$},
+    ylabel={Высота $H$, км},
+    grid=major,
+    legend style={
+        at={(0.5,1.03)},
+        anchor=south,
+        legend columns=2,
+        font=\footnotesize,
+        /tikz/every even column/.append style={column sep=0.3cm}
+      },
+    legend cell align=left,
+    x filter/.expression={x * 100},
+    y filter/.expression={y / 1000},
+    xticklabel={\pgfmathprintnumber{\tick}\,\%},
+    % yticklabel={\pgfmathprintnumber{\tick}\,км.}
+  ]
+  % обратное рассеяние
+  \addplot table [x=b355,  y=H] {data.txt};
+  \addplot table [x=b532,  y=H] {data.txt};
+  \addplot table [x=b1064, y=H] {data.txt};
+  % экстинкция
+  \addplot table [x=a355,  y=H] {data.txt};
+  \addplot table [x=a532,  y=H] {data.txt};
+  % средняя ошибка
+  \addplot[dashed, very thick, color=black] table [x=Err, y=H] {data.txt};
+
+  \addlegendentry{$b$@355\,нм}
+  \addlegendentry{$b$@532\,нм}
+  \addlegendentry{$b$@1064\,нм}
+  \addlegendentry{$a$@355\,нм}
+  \addlegendentry{$a$@532\,нм}
+  \addlegendentry{Err (средняя)}
+  \end{axis}
+  \end{tikzpicture}
+  \caption{Вертикальный профиль относительной погрешности по высоте $H$.}
+  \label{fig:error_height}
+\end{figure}
+
+\section*{csolve (C++ / Eigen)}
+
+Переписывание \href{../Go/csolve-go}{\texttt{csolve-go}} на C++23 с Eigen и CMake.
+Сохранены численные алгоритмы, форматы входных/выходных данных и структура
+отчётов. GUI реализован отдельным приложением \texttt{csolve-gui} на Dear ImGui +
+ImPlot; TUI не переносился.
+
+\subsection*{Что реализовано}
+
+\begin{itemize}
+\setlength{\itemsep}{0.25em}
+  \item \textbf{Таблицы сечений} mkbase (\texttt{data.txt}, выбор столбцов по именам): \texttt{Cext},
+  \texttt{Cback}, \texttt{S11}, \texttt{S22}; внешние каталоги \texttt{--tables} и встроенные наборы
+  \texttt{--type sphere|spheroid|agglomerate|agglomerate-cs}. Встроенные таблицы
+  компилируются в бинарник (из \texttt{bases/}), поэтому запуск не требует каталога
+  с данными; \texttt{--tables} и \texttt{CSOLVE\_BASES} по-прежнему переопределяют источник.
+  В бинарник попадает компактный контейнер CSB1: только используемые
+  столбцы, значения в \texttt{float32} и общие $x$-сетки (см. «Сборка»).
+
+  \item \textbf{Измерения JSON}: \texttt{m}, \texttt{backscatter}, \texttt{extinction}, \texttt{depolarization}.
+
+  \item \textbf{Метод монотонных функций} (\texttt{--method monotone}, по умолчанию): NNLS с
+  неотрицательными приращениями и регуляризацией гладкости.
+
+  \item \textbf{B-сплайновый метод} (\texttt{--method spline}).
+
+  \item \textbf{Порядок ядра} \texttt{--kernel-order 1..4} с пересчётом в $dV/d\ln r$.
+
+  \item \textbf{Линейные решатели окон} \texttt{--solver svd|chol|qr}: по умолчанию SVD;
+  нормальные уравнения + Холецкий (\texttt{chol}) и ColPiv QR (\texttt{qr}) с
+  детерминированным откатом на SVD при вырождении. При \texttt{chol} число
+  SVD-откатов печатается в лог (\texttt{solver chol: SVD fallback count = N}).
+
+  \item \textbf{Выбор $\gamma$}: \texttt{fixed} ($\gamma = \texttt{gamma-rel}\cdot\lVert A\rVert$), \texttt{cv} (LOO-кросс-валидация по сетке $\gamma$), \texttt{err} (минимум относительной невязки) --- см. раздел «Выбор $\gamma$».
+
+  \item \textbf{Ансамбль} лучших решений, огибающие, сглаживающий сплайн, кумулятивный
+  объём $V(r)$, моменты и логнормальные моды.
+
+  \item \textbf{Линейная деполяризация} $\delta_l = (S_{11}-S_{22})/(S_{11}+S_{22})\cdot 100\,\%$ по столбцам
+  таблиц, на всех длинах волн входных данных; ограничение по измеренной $\delta_l$
+  (\texttt{--depol-ratio-cons}, режимы \texttt{func}/\texttt{rank}, вес \texttt{--depol-ratio-w}).
+
+  \item \textbf{Спектры} $\alpha(\lambda)$, $\beta(\lambda)$, $S(\lambda)=\alpha/\beta$, $\delta_l(\lambda)$ по ансамблю: среднее,
+  огибающие, измеренные и «полые» расчётные точки (\texttt{--spectra},
+  \texttt{--spectrum-points}, \texttt{--spectrum-wl-min/max}).
+
+  \item \textbf{Смесь «сферы + несферы»} (\texttt{--type sphere+spheroid|sphere+agglomerate}):
+  $K_{\text{mix}} = \text{sfrac}\cdot K_{\text{sphere}} + (1-\text{sfrac})\cdot K_{\text{non}}$. Обе компоненты считаются при
+  одном и том же размере $x = 2\pi r/\lambda$ (общая $r$-сетка), а сферические сечения
+  подгоняются под $(m_{\text{re}}, m_{\text{im}})$ несферы \textbf{билинейной интерполяцией по
+  $(m_{\text{re}}, m_{\text{im}})$ при фиксированном $x$} (синтетическая сферическая таблица), а не
+  выбором ближайшего узла; для \texttt{sphere+spheroid} сетки $m$ совпадают и
+  результат совпадает с точным выбором. Доля сфер --- фиксация или сканирование
+  (\texttt{--sphere-frac}, \texttt{--sfrac-min/max}, \texttt{--n-sfrac}). Общая $x$-область
+  пересекается по обеим таблицам и всем каналам, поэтому \texttt{r0\_min}/\texttt{r1\_max}
+  при необходимости подстраиваются (печатается \texttt{effective r0\_min/r1\_max}).
+  Смешанные ядра $A$, $\delta_l$ и спектры используют одну и ту же интерполяцию;
+  вывод доли сфер по концентрации и объёму. Нормировка \texttt{Cback}:
+  sphere/spheroid --- $4\pi$, agglomerate --- $d\sigma$.
+
+  \item \textbf{Пакетный режим} \texttt{--batch}: разбор TXT-профиля, \texttt{--batch-thin}, ограничение
+  гладкости $S=\alpha/\beta$ по высоте (\texttt{--lidar-ratio-cons}), файлы \texttt{dist\_<H>.txt},
+  \texttt{spectrum\_<H>.txt}, \texttt{moments.txt}, \texttt{refractive.txt}, \texttt{errors.txt},
+  \texttt{delpol.txt}, \texttt{lidar\_ratios.txt}, \texttt{sphere\_fraction.txt}, сводные графики.
+
+  \item \textbf{Графики}: два бэкенда.
+  \begin{itemize}
+    \item \texttt{--plotting gnuplot} (по умолчанию) --- форматы \texttt{pdf|png|svg}, требуется
+    установленный gnuplot;
+    \item \texttt{--plotting internal} --- нативный SVG-рендерер без внешних зависимостей
+    (header-only Signalsmith plot), только формат \texttt{svg}; при запросе \texttt{pdf|png}
+    формат переключается на \texttt{svg} с предупреждением. Оси OX/OY с засечками
+    внутрь, сетка пунктиром (major) и точками (minor), утолщённые огибающие и
+    приглушённые единичные решения, маркеры на вертикальных профилях. Подписи
+    выводятся с $\delta_a$, $\sigma$, $\mu$m, подстрочными (\texttt{\_\{...\}}) и надстрочными
+    (\texttt{\^{}\{...\}}) индексами.
+  \end{itemize}
+  Общие опции: \texttt{--out}, \texttt{--no-plot}, \texttt{--plot-format}, \texttt{--plot-dpi},
+  \texttt{--plot-font-size}, \texttt{--plot-best-limit}. Временные файлы gnuplot пишутся в
+  \texttt{tmp/} рядом с исполняемым файлом и удаляются после построения
+  (\texttt{--keep-plot-tmp} сохраняет их); внутреннему бэкенду они не нужны.
+
+  \item \textbf{Отчёты \texttt{.docx/.odt}} (\texttt{--report}): консольный лог, применённые опции,
+  таблицы и графики SVG. При \texttt{--report} формат графиков принудительно
+  переключается на \texttt{svg}; в DOCX SVG встраивается через \texttt{asvg:svgBlip}
+  (Word 2016+/LibreOffice), в ODT --- как \texttt{draw:image}. При \texttt{--no-plot}
+  документ содержит только текст и таблицы. Если графики уже записаны в
+  файлы (batch --- «Писать графики в файлы», одиночный --- автосохранение после
+  прогона), отчёт встраивает именно их, без повторной генерации.
+
+  \item Консольный отчёт и JSON-результат с ключами, совпадающими с Go-версией.
+
+  \item \textbf{Параллельный расчёт}: сборка матриц $A$ и перебор решений распараллелены
+  по независимым окнам $(m, r_0, r_1)$; число потоков --- \texttt{--jobs N} (0 = авто)
+  или \texttt{CSOLVE\_JOBS}; результат детерминирован и не зависит от числа потоков.
+
+  \item \textbf{GUI (\texttt{csolve-gui}, опционально)}: Dear ImGui + ImPlot, docking-раскладка,
+  формы всех параметров, интерактивные графики (распределение, огибающие,
+  коэффициенты, моменты, $\delta_l$, спектры, ансамбль, диагностика \texttt{cond}/\texttt{||A||}),
+  batch-таблица и сводные профили по высотам, автосохранение результатов в
+  каталог из раздела «Выход». Встроенные редакторы JSON
+  измерений и batch-профиля (таблица и сырой текст), прогресс и отмена
+  расчёта, экспорт JSON, SVG-графиков и отчёта \texttt{.docx/.odt}. Поля, не
+  относящиеся к выбранному методу (например, «Порядок регуляризации» при
+  \texttt{spline}), блокируются.
+\end{itemize}
+
+\subsection*{Не портировано}
+
+\begin{itemize}
+\setlength{\itemsep}{0.25em}
+  \item \texttt{--tui} (GUI доступен отдельным бинарником \texttt{csolve-gui}, а не флагом CLI);
+  \item растровый/PDF-вывод во внутреннем бэкенде: \texttt{--plotting internal} умеет
+  только SVG; для \texttt{pdf|png} используйте \texttt{--plotting gnuplot};
+  \item чтение сжатых таблиц \texttt{.gz} (поддерживается только несжатый \texttt{data.txt}).
+\end{itemize}
+
+\subsection*{Сборка}
+
+Требования: CMake $\ge$ 3.20, компилятор с C++23, Eigen 3.3+. gnuplot нужен только
+для \texttt{--plotting gnuplot} (pdf/png/svg); внутренний SVG-бэкенд зависимостей не
+требует. Внутренний рендерер можно отключить при сборке:
+\texttt{-DCSOLVE\_PLOT\_INTERNAL=OFF} (тогда \texttt{--plotting internal} откатывается на
+gnuplot с предупреждением).
+
+Eigen ищется через \texttt{find\_package(Eigen3)}; иначе CMake скачивает Eigen 3.4.0
+(\texttt{-DCSOLVE\_FETCH\_EIGEN=OFF} отключает автоскачивание). Встроенные таблицы
+упаковываются в бинарник на этапе сборки; после изменения \texttt{bases/**/data.txt}
+достаточно пересобрать проект --- \texttt{embedded\_bases.cpp} перегенерируется
+автоматически (или соберите с \texttt{-DCSOLVE\_EMBED\_BASES=OFF}).
+
+Генератор \texttt{tools/embed\_tables.cpp} оставляет только столбцы \texttt{x}, \texttt{Cext},
+\texttt{Cback}, \texttt{S11}, \texttt{S22}, хранит значения как little-endian \texttt{float32}, выносит
+одинаковые $x$-сетки в общую таблицу и укладывает всё в контейнер CSB1
+(CRC32). Готовый blob кодируется в base64 и компилируется в бинарник;
+внешние библиотеки не требуются. Исходные \texttt{data.txt} остаются источником
+истины: если понадобятся другие столбцы, базы нужно перегенерировать.
+
+Linux/macOS:
+
+\begin{csolvecode}
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+ctest --test-dir build --output-on-failure
+\end{csolvecode}
+
+Windows (MinGW-w64):
+
+\begin{csolvecode}
+cmake -S . -B build -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release
+cmake --build build -j
+ctest --test-dir build --output-on-failure
+\end{csolvecode}
+
+Бинарник: \texttt{build/csolve} (\texttt{build\textbackslash{}csolve.exe}).
+
+\subsubsection*{GUI}
+
+GUI не входит в CLI-бинарник и по умолчанию выключен, чтобы headless-сборки
+и тесты не требовали OpenGL/X11:
+
+\begin{csolvecode}
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCSOLVE_BUILD_GUI=ON
+cmake --build build -j
+\end{csolvecode}
+
+Запуск:
+
+\begin{csolvecode}
+# macOS - обычное приложение в формате .app
+open build/gui/csolve-gui.app
+# Linux / Windows
+./build/gui/csolve-gui
+\end{csolvecode}
+
+На macOS GUI собирается как приложение \texttt{csolve-gui.app} (Info.plist,
+иконка, ad-hoc подпись). Идентификатор подписи задаётся переменной
+\texttt{CSOLVE\_MACOS\_CODESIGN\_IDENTITY} (по умолчанию \texttt{-}, то есть ad-hoc; пустое
+значение отключает подпись).
+
+При первой конфигурации CMake скачивает GLFW 3.5.1, Dear ImGui 1.91.9-docking
+и ImPlot 0.16 через FetchContent (нужен доступ в сеть). Linux: нужны заголовки
+OpenGL и X11 (\texttt{libgl1-mesa-dev libx11-dev libxext-dev libxrandr-dev
+libxinerama-dev libxcursor-dev libxi-dev}); Wayland в этой сборке отключён.
+macOS: OpenGL 3.2
+(фреймворк OpenGL, deprecated, но работает); Windows: MinGW-w64.
+
+Вместе с приложением кладётся \texttt{fonts/NotoSans-Regular.ttf} (Noto Sans, SIL OFL
+1.1; CMake копирует его из \texttt{third\_party/fonts/}). На macOS шрифт лежит в
+\texttt{csolve-gui.app/Contents/Resources/fonts/}, на Linux и Windows --- рядом с
+бинарником. GUI сначала ищет этот файл, затем \texttt{CSOLVE\_GUI\_FONT}, затем
+системные шрифты. Если ни один не найден, GUI запускается со стандартным
+ASCII-шрифтом ImGui и предупреждает об этом в логе.
+
+Раскладка (\texttt{imgui.ini}) и параметры расчёта (\texttt{settings.ini}, включая редактор
+измерений) сохраняются при выходе и восстанавливаются при запуске. Каталог
+настроек: \texttt{\textasciitilde/Library/Application Support/csolve-gui} (macOS),
+\texttt{\%APPDATA\%\textbackslash csolve-gui} (Windows), \texttt{\$XDG\_CONFIG\_HOME/csolve-gui} или
+\texttt{\textasciitilde/.config/csolve-gui} (Linux); рядом с исполняемым файлом --- только как
+запасной вариант. Каталог переопределяется переменной
+\texttt{CSOLVE\_GUI\_CONFIG=/path/to/dir}. Старая \texttt{csolve-gui.ini} из текущего каталога
+при первом запуске автоматически копируется в каталог настроек. Режим
+\texttt{--selftest} не изменяет настройки и раскладку.
+
+Workflow \texttt{release.yml} запускается по тегам вида \texttt{v1.2.3} и делает всё в
+одном прогоне: сборка, тесты, упаковка и публикация GitHub Release. Три
+целевые сборки:
+
+\begin{center}
+\small
+\begin{longtable}{@{}L{4.3cm}L{5.2cm}L{5.5cm}@{}}
+\toprule
+\textbf{сборка} & \textbf{архив} & \textbf{содержимое} \\
+\midrule
+\endhead
+\texttt{linux-gcc-x86-64} & \texttt{csolve-linux-x86\_64.tar.gz} & CLI + GUI \\
+\texttt{win\_x86\_64} & \texttt{csolve-windows-x86\_64.zip} & CLI + GUI + DLL \\
+\texttt{mac\_arm64} & \texttt{csolve-macos-arm64.zip} & CLI + \texttt{csolve-gui.app} \\
+\bottomrule
+\end{longtable}
+\end{center}
+
+Windows собирается один раз и даёт два результата: релизный zip и артефакт
+\texttt{csolve-gui-windows-x64} (вкладка Actions) --- тот же каталог, «распаковал и
+запустил». Оба содержат \texttt{csolve.exe}, \texttt{csolve-gui.exe}, \texttt{fonts/}, \texttt{README.md},
+\texttt{LICENSE} и все несистемные DLL рядом --- запускаются без установленного MSYS2.
+Набор DLL выводится из таблиц импорта PE-файлов (с рекурсией по зависимостям),
+поэтому архив всегда содержит замыкание runtime-библиотек MinGW. Скрипт
+\texttt{.github/scripts/package-windows.sh} заодно проверяет готовый каталог:
+запускает \texttt{csolve.exe --version} с \texttt{PATH}, ограниченным \texttt{System32} --- если
+какого-то DLL не хватает, сборка падает и битый архив не публикуется.
+
+При запуске из Finder macOS передаёт приложению рабочий каталог \texttt{/}, куда
+нельзя писать; GUI в этом случае переключается на домашний каталог, поэтому
+результаты с пустым каталогом «Выход» попадают в него.
+
+Результаты одиночного расчёта после завершения автоматически сохраняются в
+каталог из раздела «Выход»: \texttt{result.json} и \texttt{result.<ext>} (плюс панели
+спектров). Если каталог пуст, используется текущий каталог. Batch пишет свои
+файлы (\texttt{dist\_*.txt}, \texttt{moments.txt}, \texttt{errors.txt}, \ldots) в тот же каталог; при
+пустом поле --- в текущий. При внутреннем SVG-бэкенде формат графиков
+принудительно переключается на \texttt{svg} с предупреждением.
+
+Шрифт содержит латиницу, кириллицу и греческие символы ($\alpha$ $\beta$ $\gamma$ $\delta$ $\lambda$ $\sigma$ $\mu$),
+поэтому подписи осей и таблиц не зависят от набора шрифтов системы.
+
+GUI и CLI используют один и тот же \texttt{csolve\_core}: расчёт (\texttt{computeRun}),
+прогресс/отмена и экспорт вынесены в \texttt{src/service.*} и \texttt{src/progress.hpp}.
+Все релизные архивы содержат оба приложения: Linux x86\_64 ---
+\texttt{csolve} и \texttt{csolve-gui} (плюс \texttt{fonts/}), macOS arm64 --- \texttt{csolve} и
+\texttt{csolve-gui.app}, Windows x86\_64 --- \texttt{csolve.exe}, \texttt{csolve-gui.exe} и DLL
+рядом. Пакет macOS подписан ad-hoc и не нотаризован,
+поэтому после скачивания Gatekeeper может потребовать первый запуск через
+правый клик $\to$ «Открыть» (либо снять quarantine:
+\texttt{xattr -dr com.apple.quarantine csolve-gui.app}).
+
+Smoke-проверка GUI (запускает небольшой демо-расчёт через рабочий поток и
+завершает процесс с кодом 0/1):
+
+\begin{csolvecode}
+./build/gui/csolve-gui.app/Contents/MacOS/csolve-gui --selftest   # macOS
+./build/gui/csolve-gui --selftest                                # Linux/Windows
+\end{csolvecode}
+
+\section*{Запуск}
+
+Бинарник самодостаточен: встроенные таблицы скомпилированы в него, поэтому
+\texttt{bases/} нужен только для \texttt{CSOLVE\_BASES} и \texttt{--tables}.
+
+\begin{csolvecode}
+./build/csolve                                   # демо, agglomerate
+./build/csolve --data measurements.json --json out.json
+./build/csolve --data measurements.json --type sphere --table-cback 4pi
+./build/csolve --type sphere+agglomerate --sphere-frac 0.5
+./build/csolve --batch profile.txt --batch-out-dir results --lidar-ratio-cons
+./build/csolve --data measurements.json --out result.png --plot-format png
+./build/csolve --data measurements.json --report report.docx
+./build/csolve --batch profile.txt --batch-out-dir results --report report.odt
+\end{csolvecode}
+
+При \texttt{--report} формат графиков всегда \texttt{svg} (это требуется для встраивания в
+документ); при явном \texttt{--out result.png} расширение меняется на \texttt{.svg}.
+
+Входной JSON:
+
+\begin{csolvecode}
+{
+  "m": { "real": 1.45, "imag": -0.005 },
+  "backscatter": { "wavelengths_nm": [355, 532, 1064],
+                   "coefficients": [1.44e-4, 1.05e-4, 5.93e-5] },
+  "extinction":  { "wavelengths_nm": [355, 532],
+                   "coefficients": [5.05e-4, 3.02e-4] },
+  "depolarization": { "wavelengths_nm": [532], "coefficients": [18.3] }
+}
+\end{csolvecode}
+
+Пакетный TXT (первая строка --- заголовок, далее высота и значения):
+
+\begin{csolvecode}
+Altitude b355 b532 b1064 a355 a532 dep532
+500 7.8e-6 5.5e-6 2.7e-6 4.9e-4 3.0e-4 17.0
+700 7.0e-6 5.0e-6 2.4e-6 4.5e-4 2.8e-4 nan
+\end{csolvecode}
+
+Столбцы: \texttt{b<nm>} --- $\beta$, \texttt{a<nm>} --- $\alpha$, \texttt{dep<nm>} --- измеренная $\delta_l$ (\%). Полный
+список опций --- в разделе «Опции командной строки» ниже (краткая сводка:
+\texttt{./build/csolve --help}).
+
+Единицы: $\beta$ --- $1/(\text{m}\cdot\text{sr})$, $\alpha$ --- $1/\text{m}$, радиусы --- мкм, $dV/d\ln r$ и $V$ --- в
+$\mu$m$^3$/cm$^3$.
+
+\section*{Опции командной строки}
+
+\texttt{./build/csolve --help} печатает краткую сводку. Логические флаги принимают
+необязательное значение \texttt{=true|false|1|0} (например, \texttt{--nonneg=false}). Опции
+\texttt{--tables} и \texttt{--type} взаимоисключающие. Радиусы --- мкм, $\beta$ --- $1/(\text{m}\cdot\text{sr})$,
+$\alpha$ --- $1/\text{m}$.
+
+\subsection*{Вход и таблицы сечений}
+
+{\small
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}L{5.0cm}L{2.9cm}L{7.2cm}@{}}
+\toprule
+\textbf{Опция} & \textbf{По умолчанию} & \textbf{Назначение} \\
+\midrule
+\endhead
+\texttt{--data FILE} & демо & JSON с измерениями (\texttt{m}, \texttt{backscatter}, \texttt{extinction}, \texttt{depolarization}). Без \texttt{--data} считается демо на синтетике. \\
+\texttt{--tables DIR} & --- & внешние таблицы \texttt{DIR/mre\_*\_mim\_*/data.txt}; переопределяет встроенные (взаимоисключимо с \texttt{--type}). \\
+\texttt{--type NAME} & \texttt{agglomerate} & встроенный набор \texttt{sphere}, \texttt{spheroid}, \texttt{agglomerate}, \texttt{agglomerate-cs} или смесь \texttt{sphere+spheroid}, \texttt{sphere+agglomerate}. \\
+\texttt{--table-extrapolate} & \texttt{false} & разрешить $x$ вне диапазона таблиц (иначе ошибка). \\
+\texttt{--table-ref-lambda-um V} & $2\pi$ & опорная длина волны таблиц (масштаб ядра), мкм. \\
+\texttt{--table-cback dsigma|4pi} & \texttt{dsigma} & как трактовать \texttt{Cback}: $d\sigma/d\Omega$ или $4\pi\cdot d\sigma/d\Omega$ (см. «Смесь»). \\
+\bottomrule
+\end{longtable}
+}
+
+\subsection*{Метод, окна и базис}
+
+{\small
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}L{5.0cm}L{2.9cm}L{7.2cm}@{}}
+\toprule
+\textbf{Опция} & \textbf{По умолчанию} & \textbf{Назначение} \\
+\midrule
+\endhead
+\texttt{--method monotone|spline} & \texttt{monotone} & монотонные неотрицательные приращения (NNLS) или B-сплайн. \\
+\texttt{--degree N} & \texttt{1} & степень B-сплайна, 1..4 (только \texttt{spline}). \\
+\texttt{--n-basis N} & \texttt{7} & число базисных функций на окно (\texttt{spline}). \\
+\texttt{--v-bins N} & \texttt{0} & число бинов на окно (\texttt{monotone}), \texttt{0} --- авто. \\
+\texttt{--reg-order N} & \texttt{2} & порядок оператора гладкости $D$, 0..2 (0 --- Тихонов, 1 --- 1-я разность, 2 --- 2-я); только \texttt{monotone} --- для \texttt{spline} фиксируется в 2. \\
+\texttt{--solver svd|chol|qr} & \texttt{svd} & решатель окна: SVD, нормальные уравнения + Холецкий или ColPiv QR; при вырождении \texttt{chol}/\texttt{qr} откатываются на SVD. При \texttt{chol} число SVD-откатов печатается в лог после перебора (\texttt{solver chol: SVD fallback count = N}). \\
+\texttt{--kernel-order N} & \texttt{3} & искомое $dN/dS/dV/d(r^4N)$ по $d\ln r$ (1..4); результат пересчитывается в $dV/d\ln r$. \\
+\texttt{--r0-min/--r0-max V} & \texttt{0.05/0.3} & сканирование начала окна, мкм. \\
+\texttt{--nr0 N} & \texttt{7} & число значений $r_0$. \\
+\texttt{--r1-min/--r1-max V} & \texttt{0.45/3.0} & сканирование конца окна, мкм (сверху ограничивается покрытием таблиц). \\
+\texttt{--nr1 N} & \texttt{7} & число значений $r_1$. \\
+\texttt{--min-ratio V} & \texttt{4} & требование $r_1 \ge \texttt{min-ratio}\cdot r_0$; более узкие окна отбрасываются. \\
+\texttt{--best V} & \texttt{0.05} & сколько лучших решений усреднять: целое число или доля ($<1$) от всех. \\
+\bottomrule
+\end{longtable}
+}
+
+\begin{quote}
+Для смеси (\texttt{sphere+...}) нижняя граница покрытия восстанавливается
+автоматически: если \texttt{--r0-min} ниже пересечения x-диапазонов таблиц, он
+поднимается (в лог печатается \texttt{effective r0\_min}); верхняя граница
+(\texttt{r1\_max}) аналогично ограничивается сверху.
+\end{quote}
+
+\subsection*{Выбор $\gamma$ (регуляризация гладкости)}
+
+В каждом окне решается
+\[
+\begin{bmatrix} W A \\ \gamma D \end{bmatrix} c
+= \begin{bmatrix} W g \\ 0 \end{bmatrix}
+\]
+--- МНК (при \texttt{monotone} или \texttt{--nonneg} --- NNLS). $A$ --- матрица окна, $D$ --- конечные разности порядка
+\texttt{--reg-order}, $W$ --- веса. $\gamma$ задаёт компромисс «качество подгонки $\leftrightarrow$
+гладкость распределения»:
+
+\begin{itemize}
+\setlength{\itemsep}{0.25em}
+  \item \textbf{бо́льшее $\gamma$} $\to$ гладкое распределение, меньше осцилляций, хуже подгонка;
+  \item \textbf{меньшее $\gamma$} $\to$ детальнее/осциллирующее решение, лучше подгонка (риск
+  переобучения и неустойчивых компонент).
+\end{itemize}
+
+\textbf{Масштаб.} При \texttt{fixed} используется $\gamma = \texttt{--gamma-rel}\cdot\lVert A_{\text{окно}}\rVert_2$, где
+$\lVert A\rVert_2$ --- спектральная норма (старшее сингулярное число) блока окна, поэтому
+\texttt{--gamma-rel} безразмерен. По умолчанию \texttt{0.1}; практичный диапазон \texttt{0.01\ldots1}:
+меньше --- детальнее, больше --- глаже.
+
+\textbf{Режимы \texttt{--gamma-select}:}
+
+{\small
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}L{2.2cm}L{6.1cm}L{7.2cm}@{}}
+\toprule
+\textbf{Значение} & \textbf{Что делает} & \textbf{Когда использовать} \\
+\midrule
+\endhead
+\texttt{fixed} (по умолч.) & одно $\gamma = \texttt{gamma-rel}\cdot\lVert A\rVert$ на каждое окно & доверяете \texttt{--gamma-rel}; самый быстрый режим \\
+\texttt{cv} & перебирает $\gamma$ по сетке $10^{[\texttt{gamma-min},\,\texttt{gamma-max}]}$ (\texttt{ngamma} точек) и берёт $\gamma$ с минимумом ошибки leave-one-out кросс-валидации & неизвестный шум / плохая обусловленность; устойчивый выбор. Дороже в $\sim$\texttt{ngamma} раз, а при \texttt{--nonneg} LOO считается прямым перебором (ещё $\sim$\texttt{nch} решений на точку) \\
+\texttt{err} & перебирает $\gamma$; берёт $\gamma$ с минимумом относительной невязки $\text{mean}_j\,|Ac-g|/g$ & быстрый диагностический вариант; смещён к малому $\gamma$ (невязка монотонно падает с уменьшением $\gamma$, риск переобучения) --- для реальных данных обычно предпочтителен \texttt{cv} \\
+\bottomrule
+\end{longtable}
+}
+
+Сетка перебора (\texttt{cv}/\texttt{err}): $10^{[\texttt{--gamma-min},\,\texttt{--gamma-max}]}$ (по умолчанию
+\texttt{1e-7\ldots1e5}), \texttt{--ngamma} значений (по умолчанию 41). Итоговое решение всегда
+считается выбранным \texttt{--solver}; для \texttt{cv} оценочная кривая строится SVD (для
+\texttt{qr} --- QR), чтобы выбор $\gamma$ не зависел от обусловленности нормальных
+уравнений. Веса по умолчанию относительные ($1/g$) --- каналы вносят равный
+\textbf{относительный} вклад; \texttt{--absolute} переключает на единичные веса (равный
+\textbf{абсолютный} вклад, тогда доминируют каналы с большими коэффициентами,
+обычно $\alpha$).
+
+{\small
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}L{5.0cm}L{2.9cm}L{7.2cm}@{}}
+\toprule
+\textbf{Опция} & \textbf{По умолчанию} & \textbf{Назначение} \\
+\midrule
+\endhead
+\texttt{--gamma-select fixed|cv|err} & \texttt{fixed} & стратегия выбора $\gamma$ (см. выше). \\
+\texttt{--gamma-rel V} & \texttt{0.1} & $\gamma = \texttt{gamma-rel}\cdot\lVert A\rVert$ для \texttt{fixed}. \\
+\texttt{--gamma-min/--gamma-max E} & \texttt{-7/5} & диапазон \textbf{показателей} $\log_{10}\gamma$ для сканирования \texttt{cv}/\texttt{err}. \\
+\texttt{--ngamma N} & \texttt{41} & число точек сканирования $\gamma$. \\
+\texttt{--nonneg} / \texttt{--no-nonneg} & \texttt{true} & неотрицательное решение (NNLS). Для \texttt{monotone} обязательно. \\
+\texttt{--absolute} & \texttt{false} & абсолютные (единичные) веса вместо относительных $1/g$. \\
+\texttt{--no-zero-boundary} & \texttt{false} & снять нулевые граничные условия базиса (\texttt{spline}). \\
+\texttt{--no-smooth} / \texttt{--smooth-lam V} & выкл. / \texttt{1e-4} & сглаживание итогового среднего сплайном и его $\lambda$. \\
+\texttt{--r-split V} & \texttt{0.5} & граница «мелких/крупных» мод, мкм. \\
+\texttt{--modes auto|fit|stat} & \texttt{stat} & способ оценки логнормальных мод. \\
+\bottomrule
+\end{longtable}
+}
+
+\subsection*{Деполяризация и спектры}
+
+{\small
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}L{5.0cm}L{2.9cm}L{7.2cm}@{}}
+\toprule
+\textbf{Опция} & \textbf{По умолчанию} & \textbf{Назначение} \\
+\midrule
+\endhead
+\texttt{--depol-ratio-cons} / \texttt{--no-depol-ratio-cons} & вкл. & учитывать измеренную $\delta_l$ как ограничение (применяется только при наличии измерений деполяризации). \\
+\texttt{--depol-ratio-w V} & \texttt{1} & вес ограничения $\delta_l$. \\
+\texttt{--depol-ratio-mode func|rank} & \texttt{func} & ограничение в функционале (\texttt{func}) или ранжирование решений (\texttt{rank}). \\
+\texttt{--spectra} / \texttt{--no-spectra} & вкл. & считать $\alpha(\lambda)$, $\beta(\lambda)$, $S=\alpha/\beta$, $\delta_l(\lambda)$. \\
+\texttt{--spectrum-points N} & \texttt{40} & число точек спектральной сетки, 2..512. \\
+\texttt{--spectrum-wl-min/--spectrum-wl-max NM} & авто & границы спектрального диапазона, нм. \\
+\bottomrule
+\end{longtable}
+}
+
+\subsection*{Смесь \texttt{sphere+...}}
+
+{\small
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}L{5.0cm}L{2.9cm}L{7.2cm}@{}}
+\toprule
+\textbf{Опция} & \textbf{По умолчанию} & \textbf{Назначение} \\
+\midrule
+\endhead
+\texttt{--sphere-frac V} & сканирование & фиксированная доля сфер (по концентрации), 0..1. \\
+\texttt{--sfrac-min/--sfrac-max V} & \texttt{0/1} & диапазон сканирования доли сфер. \\
+\texttt{--n-sfrac N} & \texttt{11} & число значений при сканировании, 1..1001. \\
+\bottomrule
+\end{longtable}
+}
+
+\subsection*{Пакетный режим}
+
+{\small
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}L{5.0cm}L{2.9cm}L{7.2cm}@{}}
+\toprule
+\textbf{Опция} & \textbf{По умолчанию} & \textbf{Назначение} \\
+\midrule
+\endhead
+\texttt{--batch FILE} & --- & TXT-профиль по высотам (заголовок \texttt{Altitude ...}). \\
+\texttt{--batch-out-dir DIR} & каталог файла & каталог выходных файлов batch. \\
+\texttt{--batch-thin V} & \texttt{0} & окно усреднения по высоте, м (\texttt{0} --- выкл.). \\
+\texttt{--lidar-ratio-cons} & \texttt{false} & сглаживание $S=\alpha/\beta$ вдоль высоты. \\
+\texttt{--lidar-ratio-w V} & \texttt{1} & вес ограничения $S(\text{alt})$. \\
+\texttt{--lidar-ratio-iter N} & \texttt{5} & число итераций ограничения. \\
+\bottomrule
+\end{longtable}
+}
+
+\subsection*{Вывод и графики}
+
+{\small
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}L{5.0cm}L{2.9cm}L{7.2cm}@{}}
+\toprule
+\textbf{Опция} & \textbf{По умолчанию} & \textbf{Назначение} \\
+\midrule
+\endhead
+\texttt{--json FILE} & --- & записать JSON-результат. \\
+\texttt{--out FILE} & \texttt{result.<ext>} & файл графика (при \texttt{--report} расширение форсируется в \texttt{.svg}). \\
+\texttt{--out-dir DIR} & --- & каталог для относительных путей вывода. \\
+\texttt{--plotting gnuplot|internal} & \texttt{gnuplot} & бэкенд графиков (\texttt{internal} --- нативный SVG без внешних зависимостей). \\
+\texttt{--plot-format pdf|png|svg} & \texttt{pdf} & формат графиков (\texttt{internal} умеет только \texttt{svg}). \\
+\texttt{--plot-dpi V} & \texttt{150} & принимается для совместимости. \\
+\texttt{--plot-font-size V} & \texttt{12} & размер шрифта (\texttt{0} --- авто, иначе 4..72). \\
+\texttt{--plot-best-limit N} & \texttt{0} & максимум кривых лучших решений (\texttt{0} --- все). \\
+\texttt{--no-plot} & \texttt{false} & отключить графики. \\
+\texttt{--keep-plot-tmp} & \texttt{false} & сохранить временные файлы gnuplot (\texttt{<exe dir>/tmp}). \\
+\texttt{--report FILE} & --- & отчёт \texttt{.docx}/\texttt{.odt} (графики встраиваются как SVG). \\
+\texttt{--nr-out N} & \texttt{25} & число точек выходного распределения. \\
+\texttt{--quad-order N} & \texttt{24} & порядок квадратуры Гаусса--Лежандра. \\
+\texttt{--log-span V} & \texttt{0.1} & максимальный шаг $\ln r$ при квадратуре. \\
+\texttt{--dx-max V} & \texttt{0.1} & шаг $r$-сетки ядра в единицах $x$. \\
+\bottomrule
+\end{longtable}
+}
+
+\subsection*{Прочее}
+
+{\small
+\setlength{\tabcolsep}{4pt}
+\begin{longtable}{@{}L{5.0cm}L{2.9cm}L{7.2cm}@{}}
+\toprule
+\textbf{Опция} & \textbf{По умолчанию} & \textbf{Назначение} \\
+\midrule
+\endhead
+\texttt{--m-real/--m-imag V} & \texttt{1.45/-0.005} & истинный $m$ для демо-синтетики. \\
+\texttt{--noise V --seed N} & \texttt{0 / 1} & шум демо-измерений и его seed. \\
+\texttt{--jobs N}, \texttt{-j N} & \texttt{0} & число потоков (\texttt{0} --- по числу ядер; см. \texttt{CSOLVE\_JOBS}). \\
+\texttt{--help}, \texttt{--version} & --- & справка / версия. \\
+\bottomrule
+\end{longtable}
+}
+
+\section*{Параллелизм}
+
+Расчёт распараллелен по независимым окнам $(m, r_0, r_1)$: каждая итерация
+пишет в собственный слот результата, общих накопителей нет, поэтому результат
+\textbf{детерминирован} и побайтово совпадает при любом числе потоков.
+
+\begin{itemize}
+\setlength{\itemsep}{0.25em}
+  \item Число потоков: \texttt{--jobs N} (0 --- авто, по числу ядер) или переменная
+  окружения \texttt{CSOLVE\_JOBS}; по умолчанию задействуются все доступные ядра.
+  В GUI --- поле «Потоки (0 = авто)» в разделе «Дополнительно» или переменная
+  окружения \texttt{CSOLVE\_JOBS}.
+  \item Параллелятся два самых дорогих этапа --- сборка матриц $A$ (\texttt{designBuild}) и
+  перебор решений с подбором $\gamma$ (\texttt{scanVariants}); в пакетном режиме --- на
+  каждой высоте. Вывод, графики и отчёты остаются последовательными, поэтому
+  внешняя оркестрация однопоточная (без вложенного параллелизма).
+  \item Отмена (\texttt{CancelToken}, кнопка в GUI) и отчёты о прогрессе работают и в
+  многопоточном режиме.
+  \item Воркеры запускаются с увеличенным стеком (8 МБ на POSIX): SVD по стековым
+  матрицам требует больше дефолтных 512 КБ у \texttt{std::thread} на macOS.
+\end{itemize}
+
+\section*{Тесты}
+
+\begin{csolvecode}
+ctest --test-dir build --output-on-failure
+# либо напрямую, со списком тестов и фильтром по подстроке имени:
+./build/csolve_tests --list
+./build/csolve_tests Ensembl
+\end{csolvecode}
+
+85 тестов: сплайн, квадратура, B-сплайны, NNLS, разбор таблиц, геометрия бинов,
+кумулятивный объём, порядки ядра, SVD-обусловленность, сглаживание, CLI,
+аналитическая проверка $\delta_l$, сетка спектров, встроенные таблицы, нормировка
+смеси, билинейная интерполяция смеси по $(m_{\text{re}}, m_{\text{im}})$ и пересечение x-диапазонов,
+сквозные прогоны monotone/spline/embedded, пакетный режим, смесь,
+именование графиков, отчёты \texttt{.docx/.odt} (ZIP, XML, SVG), сервисный API
+(\texttt{computeRun}, прогресс, отмена), round-trip JSON измерений, batch-текста и
+настроек GUI, экспорт результата в заданный каталог, золотые тексты
+консольных отчётов, ансамбль решений, значения \texttt{result.json}.
+
+\section*{Структура}
+
+\begin{csolvecode}
+src/common.*      константы, сетки, интерполяция, findInterval
+src/strutil.hpp   общие строковые утилиты (trim, поля, parseDouble)
+src/crc32.hpp     общий CRC-32 (CSB1-контейнер, ZIP-отчёты)
+src/spline.*      кубический сплайн not-a-knot
+src/linalg.*      SVD-МНК, NNLS, нормальные уравнения + LLT/LDLT, ленточный Холецкий
+src/basis.*       Гаусс–Лежандр, B-сплайны, геометрия окон/бинов
+src/tables.*      разбор data.txt, каталоги mre_*_mim_*, кэш
+src/embedded.*    встроенные таблицы, скомпилированные в бинарник
+src/kernels.*     K(r), порядок ядра
+src/design.*      матрицы A для всех (m, окно)
+src/inverse.*     γ, CV/Err, перебор (m, r0, r1)
+src/ensemble.*    усреднение по лучшим решениям
+src/smoothing.*   сглаживающий сплайн
+src/stats.*       моменты и логнормальные моды
+src/depol.*       S11/S22, δ_l, ограничение δ_l, ранжирование
+src/spectra.*     α(λ), β(λ), S(λ), δ_l(λ), средние распределения
+src/mixture.*     смесь sphere+X, смешанные ядра и δ_l
+src/prepare.*     таблицы/покрытие/ядра для прогона
+src/profile.*     итоговый профиль (δ_l, спектры, моменты)
+src/plot.*        выбор бэкенда и gnuplot-бэкенд
+src/plot_internal.* нативный SVG-бэкенд (header-only Signalsmith plot)
+src/batch.*       пакетный режим, ограничение S(alt), файлы и графики
+src/json.*        минимальный JSON-парсер/писатель
+src/service.*     расчёт и экспорт без CLI (общие для CLI и GUI)
+src/progress.hpp  стадии, прогресс и кооперативная отмена
+src/parallel.hpp  пул воркеров (parallelFor) и число потоков (--jobs/CSOLVE_JOBS)
+src/args.*        командная строка и общая валидация параметров
+src/report.*      консольный отчёт
+src/report_doc.*  отчёты .docx/.odt: ZIP, DOCX/ODT XML, встраивание SVG
+src/run.*         конвейер и main
+tests/            unit + сквозные тесты
+tools/            генератор встроенных таблиц и иконки .icns (make_icon.py)
+gui/              Dear ImGui приложение: формы, редакторы, ImPlot, batch,
+                  Info.plist.in и csolve.icns для macOS-пакета
+third_party/      vendored Signalsmith plot (0BSD), Noto Sans (OFL)
+bases/            исходные таблицы (data.txt), встраиваются при сборке
+\end{csolvecode}
+
+\section*{Матрицы на стеке}
+
+Рабочие матрицы решателя ограничены по размеру ($n_{\text{ch}} \le 32$, неизвестных
+$\le 64$, строк $\le 96$) и имеют тип
+
+\begin{csolvecode}
+Eigen::Matrix<double, Dynamic, Dynamic, ColMajor, 96, 64>
+\end{csolvecode}
+
+--- память внутри объекта (стек), размеры динамические в пределах максимума.
+Предвычисленные матрицы $A$ для всех окон хранятся одним массивом.
+
+\section*{Лицензия}
+
+GPL-3.0-or-later. См. \texttt{LICENSE}.
+
+\end{document}
