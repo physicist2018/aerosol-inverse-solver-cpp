@@ -4,7 +4,7 @@
 [Keep a Changelog](https://keepachangelog.com/ru/1.0.0/); версии следуют
 семантическому версионированию.
 
-## [Не выпущено]
+## [1.1.14] — 2026-12-10
 
 Web UI: графики Plotly переведены на WebGL-рендерер (`scatter` → `scattergl`)
 в обоих клиентах (Vue и legacy); при отсутствии WebGL-контекста — откат на SVG.
@@ -33,6 +33,9 @@ Web UI: графики Plotly переведены на WebGL-рендерер (
 
 ### Добавлено
 
+- Релизные архивы для Linux, Windows и macOS теперь включают web UI
+  (`aerosol-inverse-solver-cpp-web`, каталоги `webui/` и `webui-vue/`);
+  CI собирает и проверяет его для каждой цели.
 - Тесты `tests/test_progress.cpp` (раскладка шкалы и клапан монотонности) и
   проверки монотонности долей в `tests/test_service.cpp` на реальных прогонах
   (одиночный и batch на две высоты).
