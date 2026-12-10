@@ -2,6 +2,7 @@ name: Release
 
 # Сборка и публикация по тегам вида v1.2.3 (MAJOR.MINOR.PATCH).
 # Три целевые сборки: linux-gcc-x86-64, win_x86_64, mac_arm64.
+# Все сборки включают CLI, GUI и web UI (CSOLVE_BUILD_WEBUI=ON).
 # Windows собирается динамически и везёт замыкание runtime-DLL MinGW рядом
 # с exe (package-windows.sh), тот же проверенный каталог уходит и в артефакт
 # `aerosol-inverse-solver-cpp-gui-windows-x64`.
@@ -49,7 +50,7 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          # Linux x86_64: CLI + GUI (нужны заголовки X11/OpenGL для GLFW).
+          # Linux x86_64: CLI + GUI + web UI (для GUI нужны X11/OpenGL).
           - name: linux-gcc-x86-64
             os: ubuntu-24.04
             arch: x86_64
@@ -57,7 +58,7 @@ jobs:
             cxx: g++
             gui: "ON"
             archive: aerosol-inverse-solver-cpp-linux-x86_64.tar.gz
-          # Windows x86_64: CLI + GUI + runtime-DLL рядом.
+          # Windows x86_64: CLI + GUI + web UI + runtime-DLL рядом.
           - name: win_x86_64
             os: windows-latest
             arch: x86_64
@@ -65,7 +66,7 @@ jobs:
             cxx: ""
             gui: "ON"
             archive: aerosol-inverse-solver-cpp-windows-x86_64.zip
-          # macOS arm64: CLI + GUI (.app).
+          # macOS arm64: CLI + GUI (.app) + web UI.
           - name: mac_arm64
             os: macos-15
             arch: arm64
@@ -107,6 +108,7 @@ jobs:
           cmake -S . -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCSOLVE_BUILD_GUI="${{ matrix.gui }}" \
+            -DCSOLVE_BUILD_WEBUI=ON \
             -DCSOLVE_VERSION_OVERRIDE="${{ needs.prepare.outputs.version }}"
 
       - name: Setup MSYS2/MinGW-w64 (Windows)
@@ -131,6 +133,7 @@ jobs:
           cmake -S . -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCSOLVE_BUILD_GUI="${{ matrix.gui }}" \
+            -DCSOLVE_BUILD_WEBUI=ON \
             -DCSOLVE_VERSION_OVERRIDE="${{ needs.prepare.outputs.version }}"
 
       - name: Build (Linux/macOS)
@@ -151,6 +154,19 @@ jobs:
         shell: msys2 {0}
         run: ctest --test-dir build --output-on-failure
 
+      - name: Verify web UI build (Linux/macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          web=build/webui/aerosol-inverse-solver-cpp-web
+          test -x "$web"
+          for dir in webui webui-vue; do
+            test -f "build/webui/$dir/index.html"
+            test -f "build/webui/$dir/plotly.min.js"
+          done
+          test -f build/webui/webui-vue/vue.esm-browser.prod.js
+          "$web" --help >/dev/null
+
       - name: Verify macOS application bundle
         if: runner.os == 'macOS'
         run: |
@@ -164,7 +180,9 @@ jobs:
         shell: bash
         run: |
           status=0
-          for exe in build/aerosol-inverse-solver-cpp build/gui/aerosol-inverse-solver-cpp-gui; do
+          for exe in build/aerosol-inverse-solver-cpp \
+                     build/gui/aerosol-inverse-solver-cpp-gui \
+                     build/webui/aerosol-inverse-solver-cpp-web; do
             if ldd "$exe" | grep -q 'not found'; then
               echo "::error::$exe has unresolved shared libraries"
               ldd "$exe"
@@ -178,7 +196,11 @@ jobs:
         shell: bash
         run: |
           mkdir -p dist/aerosol-inverse-solver-cpp
-          cp build/aerosol-inverse-solver-cpp build/gui/aerosol-inverse-solver-cpp-gui dist/aerosol-inverse-solver-cpp/
+          cp build/aerosol-inverse-solver-cpp \
+             build/gui/aerosol-inverse-solver-cpp-gui \
+             build/webui/aerosol-inverse-solver-cpp-web \
+             dist/aerosol-inverse-solver-cpp/
+          cp -R build/webui/webui build/webui/webui-vue dist/aerosol-inverse-solver-cpp/
           if [ -d build/gui/fonts ]; then
             cp -R build/gui/fonts dist/aerosol-inverse-solver-cpp/
           fi
@@ -192,15 +214,16 @@ jobs:
           mkdir -p dist/aerosol-inverse-solver-cpp
           cp build/aerosol-inverse-solver-cpp dist/aerosol-inverse-solver-cpp/
           cp -R build/gui/aerosol-inverse-solver-cpp-gui.app dist/aerosol-inverse-solver-cpp/
+          cp build/webui/aerosol-inverse-solver-cpp-web dist/aerosol-inverse-solver-cpp/
+          cp -R build/webui/webui build/webui/webui-vue dist/aerosol-inverse-solver-cpp/
           cp README.md LICENSE dist/aerosol-inverse-solver-cpp/
           # ditto preserves the bundle layout and code signature; without
           # --norsrc/--noextattr it injects AppleDouble ._ files inside the app.
           ditto --norsrc --noextattr -c -k --keepParent dist/aerosol-inverse-solver-cpp "${{ matrix.archive }}"
 
-      # exe + fonts + README/LICENSE + транзитивное замыкание MinGW-DLL.
-      # Скрипт падает на неразрешённой DLL и проверяет запуск
-      # aerosol-inverse-solver-cpp.exe с PATH без MSYS2, поэтому битый архив
-      # не уедет ни в zip, ни в артефакт.
+      # exe + GUI + web UI + fonts + README/LICENSE + замыкание MinGW-DLL.
+      # Скрипт падает на неразрешённой DLL и проверяет запуск CLI и web UI
+      # с PATH без MSYS2, поэтому битый архив не уедет ни в zip, ни в артефакт.
       - name: Package (Windows)
         if: runner.os == 'Windows'
         shell: msys2 {0}
@@ -208,6 +231,7 @@ jobs:
           .github/scripts/package-windows.sh \
             --build build \
             --stage dist/aerosol-inverse-solver-cpp \
+            --webui \
             --extra README.md \
             --extra LICENSE
 

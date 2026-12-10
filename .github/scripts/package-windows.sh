@@ -6,17 +6,18 @@
 # MSYS2 in PATH.
 #
 #   1. copy aerosol-inverse-solver-cpp.exe, aerosol-inverse-solver-cpp-gui.exe,
-#      fonts/ and any --extra files;
+#      fonts/ and any --extra files; with --webui also
+#      aerosol-inverse-solver-cpp-web.exe, webui/ and webui-vue/;
 #   2. walk the PE import tables (objdump -p) of the staged binaries and copy
 #      the transitive closure of non-system DLLs from the MinGW runtime;
 #   3. fail loudly on any unresolved import (no silent empty copy, which is how
 #      earlier archives ended up without their runtime DLLs);
-#   4. run the staged CLI with PATH reduced to System32, so a DLL that is only
-#      reachable through /mingw64/bin cannot mask a missing file.
+#   4. run the staged CLI and web UI with PATH reduced to System32, so a DLL
+#      that is only reachable through /mingw64/bin cannot mask a missing file.
 #
 # Usage (inside an MSYS2 MINGW64 shell):
 #   package-windows.sh --build <build-dir> --stage <stage-dir> \
-#                      [--extra <file>]...
+#                      [--webui] [--extra <file>]...
 #
 # Environment:
 #   CSOLVE_DLL_DIRS  search dirs for runtime DLLs (default: /mingw64/bin)
@@ -26,6 +27,7 @@ set -eu
 build_dir=
 stage_dir=
 extras=
+webui=no
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -39,13 +41,17 @@ while [ $# -gt 0 ]; do
       stage_dir=$2
       shift 2
       ;;
+    --webui)
+      webui=yes
+      shift
+      ;;
     --extra)
       [ $# -ge 2 ] || { echo 'error: --extra needs a value' >&2; exit 2; }
       extras="$extras $2"
       shift 2
       ;;
     -h|--help)
-      sed -n '5,21p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '5,23p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *)
@@ -125,6 +131,24 @@ for extra in $extras; do
   cp -f "$extra" "$stage_dir/"
 done
 
+if [ "$webui" = yes ]; then
+  web_exe="$build_dir/webui/aerosol-inverse-solver-cpp-web.exe"
+  [ -f "$web_exe" ] || { echo "error: --webui requested but $web_exe not found" >&2; exit 1; }
+  cp -f "$web_exe" "$stage_dir/"
+  for asset_dir in webui webui-vue; do
+    src="$build_dir/webui/$asset_dir"
+    [ -f "$src/index.html" ] || { echo "error: $src/index.html not found" >&2; exit 1; }
+    rm -rf "$stage_dir/$asset_dir"
+    cp -R "$src" "$stage_dir/"
+  done
+  for asset_dir in webui webui-vue; do
+    [ -f "$stage_dir/$asset_dir/plotly.min.js" ] \
+      || { echo "error: $stage_dir/$asset_dir/plotly.min.js not found" >&2; exit 1; }
+  done
+  [ -f "$stage_dir/webui-vue/vue.esm-browser.prod.js" ] \
+    || { echo "error: $stage_dir/webui-vue/vue.esm-browser.prod.js not found" >&2; exit 1; }
+fi
+
 # --- resolve the DLL closure --------------------------------------------
 
 runtime_dirs=${CSOLVE_DLL_DIRS:-/mingw64/bin}
@@ -190,5 +214,20 @@ case "$version_output" in
     exit 1
     ;;
 esac
+
+if [ "$webui" = yes ]; then
+  echo 'verifying staged web UI with PATH restricted to System32:'
+  web_help=$(cd "$stage_dir" && env PATH="$sys32" ./aerosol-inverse-solver-cpp-web.exe --help) || {
+    echo 'error: staged aerosol-inverse-solver-cpp-web.exe failed to start (missing DLL or bad binary)' >&2
+    exit 1
+  }
+  case "$web_help" in
+    *aerosol-inverse-solver-cpp-web*) echo '  ok' ;;
+    *)
+      echo "error: unexpected aerosol-inverse-solver-cpp-web.exe --help output: $web_help" >&2
+      exit 1
+      ;;
+  esac
+fi
 
 echo 'windows staging complete.'
