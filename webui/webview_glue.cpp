@@ -11,6 +11,23 @@
 
 #include <webview/webview.h>
 
+#if defined(__linux__)
+// <webview/webview.h> pulls in GTK/X11 headers on Linux, whose Xlib macros
+// (Success, Status, None, ...) collide with Eigen, which json_value.hpp
+// includes below. Drop them before the project headers are parsed.
+#undef Success
+#undef Status
+#undef None
+#undef Bool
+#undef CursorShape
+#undef Expose
+#undef KeyPress
+#undef KeyRelease
+#undef FocusIn
+#undef FocusOut
+#undef FontChange
+#endif
+
 #include "json_value.hpp"
 #include "native_dialog.hpp"
 

@@ -163,8 +163,8 @@ jobs:
           [ -f "$log" ] || log=build-windows.log
           [ -f "$log" ] || exit 0
           grep -nE 'error:|FAILED:|undefined reference|fatal error|No such file' "$log" \
-            | head -n 25 \
-            | while IFS= read -r line; do echo "::error::$line"; done
+            | sed -n '1,25p' \
+            | while IFS= read -r line; do echo "::error::$line"; done || true
 
       - name: Test (Linux/macOS)
         if: runner.os != 'Windows'
