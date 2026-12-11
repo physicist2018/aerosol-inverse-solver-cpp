@@ -7,8 +7,9 @@
 #
 #   1. copy aerosol-inverse-solver-cpp.exe, aerosol-inverse-solver-cpp-gui.exe,
 #      fonts/ and any --extra files; with --webui also
-#      aerosol-inverse-solver-cpp-web.exe and webui-vue/; with
-#      --webview also aerosol-inverse-solver-cpp-webview.exe;
+#      aerosol-inverse-solver-cpp-web.exe (and webui-vue/ when the assets were
+#      staged to disk instead of embedded); with --webview also
+#      aerosol-inverse-solver-cpp-webview.exe;
 #   2. walk the PE import tables (objdump -p) of the staged binaries and copy
 #      the transitive closure of non-system DLLs from the MinGW runtime;
 #   3. fail loudly on any unresolved import (no silent empty copy, which is how
@@ -144,13 +145,18 @@ if [ "$webui" = yes ]; then
   cp -f "$web_exe" "$stage_dir/"
   asset_dir=webui-vue
   src="$build_dir/webui/$asset_dir"
-  [ -f "$src/index.html" ] || { echo "error: $src/index.html not found" >&2; exit 1; }
-  rm -rf "$stage_dir/$asset_dir"
-  cp -R "$src" "$stage_dir/"
-  [ -f "$stage_dir/$asset_dir/plotly.min.js" ] \
-    || { echo "error: $stage_dir/$asset_dir/plotly.min.js not found" >&2; exit 1; }
-  [ -f "$stage_dir/$asset_dir/vue.esm-browser.prod.js" ] \
-    || { echo "error: $stage_dir/$asset_dir/vue.esm-browser.prod.js not found" >&2; exit 1; }
+  if [ -f "$src/index.html" ]; then
+    # Assets staged on disk (CSOLVE_EMBED_WEBUI=OFF): ship the directory too.
+    rm -rf "$stage_dir/$asset_dir"
+    cp -R "$src" "$stage_dir/"
+    [ -f "$stage_dir/$asset_dir/plotly.min.js" ] \
+      || { echo "error: $stage_dir/$asset_dir/plotly.min.js not found" >&2; exit 1; }
+    [ -f "$stage_dir/$asset_dir/vue.esm-browser.prod.js" ] \
+      || { echo "error: $stage_dir/$asset_dir/vue.esm-browser.prod.js not found" >&2; exit 1; }
+  else
+    # Default build: assets are embedded in the executables, nothing to copy.
+    echo '  web UI assets embedded in the executable; no webui-vue/ to stage'
+  fi
 fi
 
 if [ "$webview" = yes ]; then

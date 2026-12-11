@@ -22,6 +22,7 @@
 #include <cctype>
 #include <cstddef>
 #include <cstdint>
+#include <exception>
 #include <filesystem>
 #include <fstream>
 #include <iostream>
@@ -125,7 +126,8 @@ int usage() {
 }  // namespace
 
 int main(int argc, char** argv) {
-  fs::path root;
+  try {
+    fs::path root;
   fs::path out;
   std::vector<std::pair<std::string, fs::path>> extras;
 
@@ -241,4 +243,8 @@ int main(int argc, char** argv) {
     << "}  // namespace webui::embedded_detail\n";
 
   return o ? 0 : 1;
+  } catch (const std::exception& e) {
+    std::cerr << "csolve_embed_webui: " << e.what() << "\n";
+    return 1;
+  }
 }

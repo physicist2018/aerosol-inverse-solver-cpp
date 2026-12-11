@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(csolve VERSION 1.1.15 LANGUAGES CXX)
+project(csolve VERSION 1.1.16 LANGUAGES CXX)
 
 if(WIN32)
   # Needed so .rc icon resources can be compiled into the GUI/WebView exes.

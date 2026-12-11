@@ -194,9 +194,9 @@ Windows собирается один раз и даёт два результа
 `aerosol-inverse-solver-cpp-gui-windows-x64` (вкладка Actions) — тот же каталог,
 «распаковал и запустил». Оба содержат `aerosol-inverse-solver-cpp.exe`,
 `aerosol-inverse-solver-cpp-gui.exe`, `aerosol-inverse-solver-cpp-web.exe`,
-`aerosol-inverse-solver-cpp-webview.exe`, `webui-vue/`, `fonts/`,
-`README.md`, `LICENSE` и все несистемные DLL рядом — запускаются без
-установленного MSYS2.
+`aerosol-inverse-solver-cpp-webview.exe`, `fonts/`, `README.md`, `LICENSE`
+и все несистемные DLL рядом — запускаются без установленного MSYS2. Веб-статика
+встроена в `.exe`, отдельный `webui-vue/` не нужен.
 Набор DLL выводится из таблиц импорта PE-файлов (с рекурсией по зависимостям),
 поэтому архив всегда содержит замыкание runtime-библиотек MinGW. Скрипт
 `.github/scripts/package-windows.sh` заодно проверяет готовый каталог:
@@ -222,7 +222,8 @@ GUI и CLI используют один и тот же `csolve_core`: расч�
 Все релизные архивы содержат CLI, GUI, Web UI и WebView:
 Linux x86_64 — `aerosol-inverse-solver-cpp`, `aerosol-inverse-solver-cpp-gui`,
 `aerosol-inverse-solver-cpp-web`, `aerosol-inverse-solver-cpp-webview` (плюс
-`fonts/`, `webui-vue/` и `share/` с иконками), macOS arm64 — те же
+`fonts/` и `share/` с иконками; веб-статика встроена в исполняемые файлы),
+macOS arm64 — те же
 исполняемые файлы плюс `aerosol-inverse-solver-cpp-gui.app` и
 `aerosol-inverse-solver-cpp-webview.app`, Windows x86_64 — соответствующие
 `.exe` и DLL рядом. Пакет macOS подписан ad-hoc и не нотаризован,

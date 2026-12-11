@@ -141,12 +141,30 @@ jobs:
 
       - name: Build (Linux/macOS)
         if: runner.os != 'Windows'
-        run: cmake --build build --parallel
+        shell: bash
+        run: |
+          set -o pipefail
+          cmake --build build --parallel 2>&1 | tee build-linux.log
 
       - name: Build (Windows)
         if: runner.os == 'Windows'
         shell: msys2 {0}
-        run: cmake --build build --parallel
+        run: |
+          set -o pipefail
+          cmake --build build --parallel 2>&1 | tee build-windows.log
+
+      # Surface the first build errors as check annotations so a failed release
+      # is diagnosable from the Actions API without downloading the full log.
+      - name: Show build errors
+        if: failure()
+        shell: bash
+        run: |
+          log=build-linux.log
+          [ -f "$log" ] || log=build-windows.log
+          [ -f "$log" ] || exit 0
+          grep -nE 'error:|FAILED:|undefined reference|fatal error|No such file' "$log" \
+            | head -n 25 \
+            | while IFS= read -r line; do echo "::error::$line"; done
 
       - name: Test (Linux/macOS)
         if: runner.os != 'Windows'
@@ -176,9 +194,6 @@ jobs:
         run: |
           web=build/webui/aerosol-inverse-solver-cpp-web
           test -x "$web"
-          test -f build/webui/webui-vue/index.html
-          test -f build/webui/webui-vue/plotly.min.js
-          test -f build/webui/webui-vue/vue.esm-browser.prod.js
           "$web" --help >/dev/null
 
           webview=build/webui/aerosol-inverse-solver-cpp-webview.app/Contents/MacOS/aerosol-inverse-solver-cpp-webview
@@ -187,6 +202,8 @@ jobs:
           fi
           test -x "$webview"
           "$webview" --help >/dev/null
+          # The web UI assets are compiled into both binaries; --selftest serves
+          # index.html/app.js from the embedded copy and checks the 404 path.
           "$webview" --selftest
 
       - name: Verify macOS application bundle
@@ -228,7 +245,6 @@ jobs:
              build/webui/aerosol-inverse-solver-cpp-web \
              build/webui/aerosol-inverse-solver-cpp-webview \
              dist/aerosol-inverse-solver-cpp/
-          cp -R build/webui/webui-vue dist/aerosol-inverse-solver-cpp/
           if [ -d build/gui/fonts ]; then
             cp -R build/gui/fonts dist/aerosol-inverse-solver-cpp/
           fi
@@ -248,7 +264,6 @@ jobs:
           cp -R build/gui/aerosol-inverse-solver-cpp-gui.app dist/aerosol-inverse-solver-cpp/
           cp -R build/webui/aerosol-inverse-solver-cpp-webview.app dist/aerosol-inverse-solver-cpp/
           cp build/webui/aerosol-inverse-solver-cpp-web dist/aerosol-inverse-solver-cpp/
-          cp -R build/webui/webui-vue dist/aerosol-inverse-solver-cpp/
           cp README.md LICENSE dist/aerosol-inverse-solver-cpp/
           # ditto preserves the bundle layout and code signature; without
           # --norsrc/--noextattr it injects AppleDouble ._ files inside the app.
