@@ -399,8 +399,10 @@ void App::drawResults() {
         drawBatchAltitude(*batchResult_, selectedAlt_, distLogY_, coefLogY_,
                           showBest_, maxBest_);
         ImGui::Separator();
-        if (ImGui::CollapsingHeader("Сводные профили"))
+        if (ImGui::CollapsingHeader("Сводные профили")) {
           drawBatchSummary(*batchResult_);
+          drawBatchRefractive(*batchResult_);
+        }
         ImGui::Separator();
         ImGui::BeginDisabled(!batchResult_->report.has_value());
         if (ImGui::Button("Сохранить отчёт (.docx/.odt)…")) {

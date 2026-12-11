@@ -20,6 +20,7 @@ void drawDiagnostics(const csolve::RunResult& r, int& selectedM,
                      bool showCond);
 
 void drawBatchSummary(const csolve::BatchResult& b);
+void drawBatchRefractive(const csolve::BatchResult& b);
 void drawBatchTable(const csolve::BatchResult& b, int& selectedAlt);
 void drawBatchAltitude(const csolve::BatchResult& b, int index,
                        bool distLogY, bool coefLogY, bool showBest,

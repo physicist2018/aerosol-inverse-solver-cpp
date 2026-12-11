@@ -784,6 +784,43 @@ void drawBatchSummary(const csolve::BatchResult& b) {
   ImGui::EndChild();
 }
 
+void drawBatchRefractive(const csolve::BatchResult& b) {
+  const int n = b.nAlt;
+  if (n <= 0 || static_cast<int>(b.alt.size()) < n) {
+    ImGui::TextUnformatted("Нет результатов batch");
+    return;
+  }
+  const bool haveRe = static_cast<int>(b.mRe.size()) >= n;
+  const bool haveIm = static_cast<int>(b.mIm.size()) >= n;
+  if (!haveRe && !haveIm) {
+    ImGui::TextUnformatted("Нет данных показателя преломления");
+    return;
+  }
+  ImGui::TextUnformatted("Показатель преломления по высотам");
+  ImGui::TextDisabled(
+      "Нижняя ось — Re(m), верхняя ось — Im(m), вертикальная — высота");
+  if (ImPlot::BeginPlot("##refractive_profile", ImVec2(-1, 380))) {
+    ImPlot::SetupAxis(ImAxis_X1, "Re(m)");
+    ImPlot::SetupAxis(ImAxis_X2, "Im(m)", ImPlotAxisFlags_Opposite);
+    ImPlot::SetupAxis(ImAxis_Y1, "H, м");
+    ImPlot::SetupLegend(ImPlotLocation_East, ImPlotLegendFlags_Outside);
+
+    if (haveRe) {
+      ImPlot::SetAxes(ImAxis_X1, ImAxis_Y1);
+      ImPlot::SetNextLineStyle(kMeasColor, 1.8f);
+      ImPlot::SetNextMarkerStyle(ImPlotMarker_Circle, 4.0f, kMeasColor);
+      ImPlot::PlotLine("Re(m)", b.mRe.data(), b.alt.data(), n);
+    }
+    if (haveIm) {
+      ImPlot::SetAxes(ImAxis_X2, ImAxis_Y1);
+      ImPlot::SetNextLineStyle(kFitColor, 1.8f);
+      ImPlot::SetNextMarkerStyle(ImPlotMarker_Square, 4.0f, kFitColor);
+      ImPlot::PlotLine("Im(m)", b.mIm.data(), b.alt.data(), n);
+    }
+    ImPlot::EndPlot();
+  }
+}
+
 void drawBatchTable(const csolve::BatchResult& b, int& selectedAlt) {
   if (b.nAlt <= 0) return;
   if (selectedAlt < 0) selectedAlt = 0;
