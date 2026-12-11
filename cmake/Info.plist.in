@@ -1,13 +1,13 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN"
   "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<!-- Template configured by CMake for the csolve-gui.app bundle. -->
+<!-- Template configured by CMake for the macOS application bundles. -->
 <plist version="1.0">
 <dict>
   <key>CFBundleDevelopmentRegion</key>
   <string>en</string>
   <key>CFBundleDisplayName</key>
-  <string>csolve</string>
+  <string>@MACOSX_BUNDLE_BUNDLE_NAME@</string>
   <key>CFBundleExecutable</key>
   <string>@MACOSX_BUNDLE_EXECUTABLE_NAME@</string>
   <key>CFBundleIconFile</key>
@@ -34,5 +34,10 @@
   <true/>
   <key>NSHumanReadableCopyright</key>
   <string>@MACOSX_BUNDLE_COPYRIGHT@</string>
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsLocalNetworking</key>
+    <true/>
+  </dict>
 </dict>
 </plist>

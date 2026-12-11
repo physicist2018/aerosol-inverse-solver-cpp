@@ -68,10 +68,13 @@ void Job::startSingle(const csolve::Args& args,
       req.input = input;
       req.demo = demo;
       csolve::RunResult r = csolve::computeRun(
-          req, con, &cancelToken_, [this](const csolve::Progress& p) {
+          req, con, &cancelToken_,
+          // The engine already reports a monotone timeline; this guard keeps
+          // the bar from ever stepping back (e.g. after a stage boundary).
+          csolve::monotonicProgress([this](const csolve::Progress& p) {
             std::lock_guard<std::mutex> lk(progressMu_);
             progress_ = p;
-          });
+          }));
       {
         std::lock_guard<std::mutex> lk(resultMu_);
         result_ = std::move(r);
@@ -122,10 +125,11 @@ void Job::startBatch(const csolve::Args& args) {
       csolve::Console con(out_, err_, false, &capOut, &capErr);
       csolve::BatchResult br;
       csolve::runBatch(
-          args, con, &br, &cancelToken_, [this](const csolve::Progress& p) {
+          args, con, &br, &cancelToken_,
+          csolve::monotonicProgress([this](const csolve::Progress& p) {
             std::lock_guard<std::mutex> lk(progressMu_);
             progress_ = p;
-          });
+          }));
       {
         std::lock_guard<std::mutex> lk(resultMu_);
         batch_ = std::move(br);

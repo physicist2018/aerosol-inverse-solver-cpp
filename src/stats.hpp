@@ -5,6 +5,8 @@
 #include <string>
 #include <vector>
 
+#include "types.hpp"
+
 namespace csolve {
 
 struct Moments {
@@ -16,18 +18,6 @@ struct Moments {
   double RCovMaxUm = 0.0;
   double CovFrac = 0.0;
 };
-
-enum class ModesKind { Auto, Fit, Stat };
-inline const char* modesKindName(ModesKind k) {
-  switch (k) {
-    case ModesKind::Auto:
-      return "auto";
-    case ModesKind::Fit:
-      return "fit";
-    default:
-      return "stat";
-  }
-}
 
 struct CsMode {
   double V = 0.0, Rm = 0.0, Sigma = 0.0;

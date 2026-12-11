@@ -30,6 +30,8 @@
 #include <string_view>
 #include <vector>
 
+#include "crc32.hpp"
+
 namespace fs = std::filesystem;
 
 namespace {
@@ -269,16 +271,6 @@ void putF64(Bytes& out, double v) {
   putU64(out, std::bit_cast<std::uint64_t>(v));
 }
 
-std::uint32_t crc32(const std::uint8_t* data, std::size_t len) {
-  std::uint32_t crc = 0xFFFFFFFFu;
-  for (std::size_t i = 0; i < len; ++i) {
-    crc ^= data[i];
-    for (int k = 0; k < 8; ++k)
-      crc = (crc & 1u) ? (crc >> 1) ^ 0xEDB88320u : (crc >> 1);
-  }
-  return ~crc;
-}
-
 std::string base64Encode(const Bytes& in) {
   static constexpr char kAlpha[] =
       "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
@@ -332,7 +324,7 @@ Bytes buildBlob(const std::vector<std::vector<double>>& grids,
     }
   }
 
-  const std::uint32_t crc = crc32(out.data(), out.size());
+  const std::uint32_t crc = csolve::crc32(out.data(), out.size());
   putU32(out, crc);
   return out;
 }

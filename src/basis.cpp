@@ -60,20 +60,18 @@ int findSpan(const std::vector<double>& knots, int nbf, int p, double u) {
   return mid;
 }
 
-std::vector<double> bsplineValues(const std::vector<double>& knots, int p,
-                                  double t) {
+int bsplineLocalSpan(const std::vector<double>& knots, int p, double t,
+                     double* N) {
   const int nbf = static_cast<int>(knots.size()) - p - 1;
-  if (nbf <= 0) return {};
-  std::vector<double> out(static_cast<std::size_t>(nbf), 0.0);
+  if (nbf <= 0) return -1;
+  if (p + 1 > 16) throw std::runtime_error("B-spline degree too large");
   double u = t;
   if (u >= knots[static_cast<std::size_t>(nbf)])
     u = std::nextafter(knots[static_cast<std::size_t>(nbf)],
                        -std::numeric_limits<double>::infinity());
   if (u < knots[static_cast<std::size_t>(p)]) u = knots[static_cast<std::size_t>(p)];
   const int span = findSpan(knots, nbf, p, u);
-  if (p + 1 > 16) throw std::runtime_error("B-spline degree too large");
 
-  double N[17] = {0.0};
   double left[17] = {0.0};
   double right[17] = {0.0};
   N[0] = 1.0;
@@ -90,6 +88,16 @@ std::vector<double> bsplineValues(const std::vector<double>& knots, int p,
     }
     N[j] = saved;
   }
+  return span;
+}
+
+std::vector<double> bsplineValues(const std::vector<double>& knots, int p,
+                                  double t) {
+  const int nbf = static_cast<int>(knots.size()) - p - 1;
+  if (nbf <= 0) return {};
+  std::vector<double> out(static_cast<std::size_t>(nbf), 0.0);
+  double N[17] = {0.0};
+  const int span = bsplineLocalSpan(knots, p, t, N);
   for (int j = 0; j <= p; ++j) {
     const int idx = span - p + j;
     if (idx >= 0 && idx < nbf) out[static_cast<std::size_t>(idx)] = N[j];
@@ -283,16 +291,7 @@ Geom geomBuildBins(double r0, double r1, int bins, int order,
 int binIndexAt(const std::vector<double>& edges, double r) {
   const int n = static_cast<int>(edges.size());
   if (n < 2 || r < edges[0] || r > edges[static_cast<std::size_t>(n - 1)]) return -1;
-  int lo = 0, hi = n - 1;
-  while (hi - lo > 1) {
-    const int mid = (lo + hi) / 2;
-    if (r < edges[static_cast<std::size_t>(mid)])
-      hi = mid;
-    else
-      lo = mid;
-  }
-  if (lo > n - 2) lo = n - 2;
-  return lo;
+  return findInterval(edges, r);
 }
 
 }  // namespace csolve

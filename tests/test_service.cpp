@@ -98,9 +98,11 @@ TEST(ComputeRunDemoAndProgress) {
   std::ostringstream out, err;
   Console con(out, err, false);
   std::vector<Stage> stages;
+  std::vector<double> fractions;
   const RunResult r = computeRun(req, con, nullptr,
                                  [&](const Progress& p) {
                                    stages.push_back(p.stage);
+                                   fractions.push_back(p.fraction);
                                  });
 
   CHECK(!r.sols.sol.empty());
@@ -113,6 +115,14 @@ TEST(ComputeRunDemoAndProgress) {
   CHECK(!r.nTrue.empty());
   CHECK(!stages.empty());
   CHECK(stages.back() == Stage::Done);
+  // Reported fractions only grow and end at 100% (the UI bar depends on it).
+  double prevFraction = -1.0;
+  for (const double f : fractions) {
+    CHECK(f >= prevFraction);
+    CHECK(f <= 1.0 + 1e-12);
+    prevFraction = f;
+  }
+  CHECK_CLOSE("final fraction", fractions.back(), 1.0, 1e-12);
 }
 
 TEST(BatchResultInMemory) {
@@ -145,9 +155,11 @@ TEST(BatchResultInMemory) {
   std::ostringstream out, err;
   Console con(out, err, false);
   std::vector<Stage> stages;
+  std::vector<double> fractions;
   BatchResult br;
   runBatch(a, con, &br, nullptr, [&](const Progress& p) {
     stages.push_back(p.stage);
+    fractions.push_back(p.fraction);
   });
 
   CHECK(br.nAlt == 2);
@@ -169,6 +181,16 @@ TEST(BatchResultInMemory) {
   }
   CHECK(!stages.empty());
   CHECK(stages.back() == Stage::Done);
+  // Two altitudes: the scan of the second one used to be reported after the
+  // output of the first one, which made the bar jump back. The batch timeline
+  // must be monotone and finish at 100%.
+  double prevFraction = -1.0;
+  for (const double f : fractions) {
+    CHECK(f >= prevFraction);
+    CHECK(f <= 1.0 + 1e-12);
+    prevFraction = f;
+  }
+  CHECK_CLOSE("final fraction", fractions.back(), 1.0, 1e-12);
   CHECK(fs::exists(dir / "out" / "moments.txt"));
   CHECK(fs::exists(dir / "out" / "dist_500.txt"));
   fs::remove_all(dir);

@@ -20,6 +20,10 @@ Design designBuild(int nch, const std::vector<KTable>& kts,
                    const std::vector<double>& r1Grid, double minRatio,
                    const DesignSpec& spec, const CancelToken* cancel,
                    const FractionFn& progress, int jobs) {
+  if (nch > kMaxChannels)
+    throw std::runtime_error("too many channels: " + std::to_string(nch) +
+                             " > " + std::to_string(kMaxChannels) +
+                             " (stack solve matrix limit)");
   Design d;
   d.nch = nch;
   d.monotone = spec.monotone;
@@ -74,6 +78,11 @@ Design designBuild(int nch, const std::vector<KTable>& kts,
     }
   }
   d.nu = (d.nW > 0) ? d.geom[0].nUnknown : 0;
+  if (d.nu > kMaxUnknowns)
+    throw std::runtime_error("too many unknowns per window: " +
+                             std::to_string(d.nu) + " > " +
+                             std::to_string(kMaxUnknowns) +
+                             " (stack solve matrix limit)");
 
   const std::size_t total =
       static_cast<std::size_t>(d.nM) * d.nW * nch * std::max(d.nu, 0);
@@ -102,9 +111,8 @@ Design designBuild(int nch, const std::vector<KTable>& kts,
       for (int j = 0; j < nch; ++j) {
         int hint = -1;
         for (int q = 0; q < nn; ++q) {
-          const double kk = std::exp(
-              kts[static_cast<std::size_t>(im)].sp[static_cast<std::size_t>(j)].evalHint(
-                  logr[static_cast<std::size_t>(q)], hint));
+          const double kk =
+              kts[static_cast<std::size_t>(im)].evalK(j, logr[static_cast<std::size_t>(q)], hint);
           const double wgt = kk * kernelWeight(d.kernelOrder,
                                                g.nodes[static_cast<std::size_t>(q)]) *
                              g.weights[static_cast<std::size_t>(q)];

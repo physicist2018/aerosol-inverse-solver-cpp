@@ -17,6 +17,7 @@
 #include "json.hpp"
 #include "report_doc.hpp"
 #include "service.hpp"
+#include "strutil.hpp"
 
 #ifndef CSOLVE_VERSION
 #define CSOLVE_VERSION "1.0.0"
@@ -25,12 +26,6 @@
 namespace csolve {
 
 namespace {
-
-std::string lowercase(std::string s) {
-  for (char& ch : s)
-    ch = static_cast<char>(std::tolower(static_cast<unsigned char>(ch)));
-  return s;
-}
 
 void run(const Args& a, Console& c, double tAll) {
   if (!a.batch.empty()) {
@@ -59,7 +54,7 @@ int runMain(const std::vector<std::string>& argv) {
   try {
     Args a = parseArgs(argv);
     if (a.version) {
-      std::cout << "csolve " << CSOLVE_VERSION << "\n";
+      std::cout << "aerosol-inverse-solver-cpp " << CSOLVE_VERSION << "\n";
       return 0;
     }
     if (a.help) {
@@ -82,14 +77,14 @@ int runMain(const std::vector<std::string>& argv) {
     if (a.plotting == "internal" && a.plotFormat != "svg") {
       c.warnf(
           "[warning] --plotting=internal renders SVG; plot format switched "
-          "from %s to svg\n",
+          "from {} to svg\n",
           a.plotFormat.c_str());
       a.plotFormat = "svg";
       if (!a.out.empty()) {
         std::filesystem::path outPath(a.out);
-        if (lowercase(outPath.extension().string()) != ".svg") {
+        if (strutil::lower(outPath.extension().string()) != ".svg") {
           outPath.replace_extension(".svg");
-          c.warnf("[warning] --plotting=internal: plot output renamed to %s\n",
+          c.warnf("[warning] --plotting=internal: plot output renamed to {}\n",
                   outPath.string().c_str());
           a.out = outPath.string();
         }
@@ -98,15 +93,15 @@ int runMain(const std::vector<std::string>& argv) {
 #endif
     if (!a.report.empty() && !a.noPlot) {
       if (a.plotFormat != "svg") {
-        c.warnf("[warning] --report: plot format switched from %s to svg\n",
+        c.warnf("[warning] --report: plot format switched from {} to svg\n",
                 a.plotFormat.c_str());
         a.plotFormat = "svg";
       }
       if (!a.out.empty()) {
         std::filesystem::path outPath(a.out);
-        if (lowercase(outPath.extension().string()) != ".svg") {
+        if (strutil::lower(outPath.extension().string()) != ".svg") {
           outPath.replace_extension(".svg");
-          c.warnf("[warning] --report: plot output renamed to %s\n",
+          c.warnf("[warning] --report: plot output renamed to {}\n",
                   outPath.string().c_str());
           a.out = outPath.string();
         }

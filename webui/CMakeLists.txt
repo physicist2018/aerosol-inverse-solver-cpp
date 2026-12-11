@@ -1,0 +1,237 @@
+# Browser front-end (csolve-web) and native WebView front-end (csolve-webview).
+# Header-only cpp-httplib + Plotly; the WebView window is provided by the
+# cross-platform webview library (WKWebView / WebView2 / WebKitGTK).
+
+include(FetchContent)
+
+# Embed the web UI assets (index.html, JS, CSS and the vendored Plotly/Vue
+# runtimes) directly into csolve-web and csolve-webview, so no webui-vue/
+# directory is needed next to the executable. --static-dir remains a fallback
+# for extra/dev files.
+option(CSOLVE_EMBED_WEBUI "Embed web UI assets into the binaries" ON)
+
+find_package(Threads REQUIRED)
+
+set(HTTPLIB_COMPILE OFF CACHE BOOL "" FORCE)
+set(HTTPLIB_INSTALL OFF CACHE BOOL "" FORCE)
+FetchContent_Declare(
+  httplib
+  GIT_REPOSITORY https://github.com/yhirose/cpp-httplib.git
+  GIT_TAG v0.18.3
+  GIT_SHALLOW TRUE)
+FetchContent_MakeAvailable(httplib)
+
+add_library(csolve_webui_lib STATIC
+  session.cpp
+  view_model.cpp
+  state_json.cpp
+  server.cpp
+  launcher.cpp
+  selftest.cpp
+  webui_assets.cpp
+)
+target_include_directories(csolve_webui_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_link_libraries(csolve_webui_lib PUBLIC
+  csolve_core csolve_applib httplib::httplib Threads::Threads)
+target_link_libraries(csolve_webui_lib PRIVATE csolve_warnings)
+target_precompile_headers(csolve_webui_lib PRIVATE "${CSOLVE_PCH_HEADER}")
+
+if(WIN32)
+  target_link_libraries(csolve_webui_lib PUBLIC ws2_32)
+endif()
+
+# --- vendored JS runtimes (optional, for offline use) -------------------
+option(CSOLVE_FETCH_PLOTLY "Download plotly.min.js for the web UI" ON)
+option(CSOLVE_FETCH_VUE "Download vue.esm-browser.prod.js for the Vue UI" ON)
+set(_webui_assets ${CMAKE_CURRENT_BINARY_DIR}/static)
+file(MAKE_DIRECTORY ${_webui_assets})
+
+if(CSOLVE_FETCH_PLOTLY AND NOT EXISTS ${_webui_assets}/plotly.min.js)
+  file(DOWNLOAD https://cdn.plot.ly/plotly-2.35.2.min.js
+       ${_webui_assets}/plotly.min.js
+       TLS_VERIFY ON STATUS _plotly_status)
+  list(GET _plotly_status 0 _plotly_code)
+  if(NOT _plotly_code EQUAL 0)
+    message(WARNING
+      "plotly.min.js download failed; the web UI will fall back to the CDN")
+    file(REMOVE ${_webui_assets}/plotly.min.js)
+  endif()
+endif()
+
+if(CSOLVE_FETCH_VUE AND NOT EXISTS ${_webui_assets}/vue.esm-browser.prod.js)
+  file(DOWNLOAD https://unpkg.com/vue@3.5.13/dist/vue.esm-browser.prod.js
+       ${_webui_assets}/vue.esm-browser.prod.js
+       TLS_VERIFY ON STATUS _vue_status)
+  list(GET _vue_status 0 _vue_code)
+  if(NOT _vue_code EQUAL 0)
+    message(WARNING
+      "vue.esm-browser.prod.js download failed; the Vue UI will not run "
+      "(place the file in webui/vue/ to use it offline)")
+    file(REMOVE ${_webui_assets}/vue.esm-browser.prod.js)
+  endif()
+endif()
+
+# --- embed assets into the binaries -------------------------------------
+if(CSOLVE_EMBED_WEBUI)
+  add_executable(csolve_embed_webui ${CMAKE_CURRENT_SOURCE_DIR}/../tools/embed_webui.cpp)
+  target_link_libraries(csolve_embed_webui PRIVATE csolve_warnings)
+
+  file(GLOB_RECURSE _webui_vue_src CONFIGURE_DEPENDS
+       "${CMAKE_CURRENT_SOURCE_DIR}/vue/*")
+
+  set(_webui_embed_extra)
+  set(_webui_embed_deps)
+  if(EXISTS ${_webui_assets}/plotly.min.js)
+    list(APPEND _webui_embed_extra
+         --extra plotly.min.js=${_webui_assets}/plotly.min.js)
+    list(APPEND _webui_embed_deps ${_webui_assets}/plotly.min.js)
+  endif()
+  if(EXISTS ${_webui_assets}/vue.esm-browser.prod.js)
+    list(APPEND _webui_embed_extra
+         --extra vue.esm-browser.prod.js=${_webui_assets}/vue.esm-browser.prod.js)
+    list(APPEND _webui_embed_deps ${_webui_assets}/vue.esm-browser.prod.js)
+  endif()
+
+  set(_webui_data_hpp
+      "${CMAKE_CURRENT_BINARY_DIR}/generated/embedded_webui_data.hpp")
+  file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated")
+  add_custom_command(
+    OUTPUT "${_webui_data_hpp}"
+    COMMAND csolve_embed_webui
+            --root "${CMAKE_CURRENT_SOURCE_DIR}/vue"
+            --out "${_webui_data_hpp}"
+            ${_webui_embed_extra}
+    DEPENDS csolve_embed_webui ${_webui_vue_src} ${_webui_embed_deps}
+    COMMENT "Embedding web UI assets"
+    VERBATIM)
+
+  target_include_directories(csolve_webui_lib
+    PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+  target_compile_definitions(csolve_webui_lib PRIVATE CSOLVE_EMBED_WEBUI=1)
+  set_source_files_properties(webui_assets.cpp PROPERTIES
+    OBJECT_DEPENDS "${_webui_data_hpp}")
+  add_dependencies(csolve_webui_lib csolve_embed_webui)
+endif()
+
+# --- assets next to the executable / inside the bundle ------------------
+# An always-run target so edits to the web sources are re-copied on every
+# build without a C++ recompile. The Vue 3 ESM client (no bundler) is the
+# only web UI shipped.
+function(csolve_stage_webui_assets name out_dir)
+  set(_vue_dir "${out_dir}/webui-vue")
+  set(_asset_extra)
+  if(EXISTS ${_webui_assets}/plotly.min.js)
+    list(APPEND _asset_extra
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different
+              ${_webui_assets}/plotly.min.js ${_vue_dir}/plotly.min.js)
+  endif()
+  if(EXISTS ${_webui_assets}/vue.esm-browser.prod.js)
+    list(APPEND _asset_extra
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different
+              ${_webui_assets}/vue.esm-browser.prod.js
+              ${_vue_dir}/vue.esm-browser.prod.js)
+  endif()
+  add_custom_target(${name} ALL
+    COMMAND ${CMAKE_COMMAND} -E make_directory ${_vue_dir}
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+            ${CMAKE_CURRENT_SOURCE_DIR}/vue ${_vue_dir}
+    ${_asset_extra}
+    COMMENT "Copying Vue web UI assets (${name})")
+endfunction()
+
+# --- csolve-web (browser server) ---------------------------------------
+if(CSOLVE_BUILD_WEBUI)
+  add_executable(csolve-web main_web.cpp)
+  set_target_properties(csolve-web PROPERTIES
+    OUTPUT_NAME "aerosol-inverse-solver-cpp-web")
+  target_link_libraries(csolve-web PRIVATE
+    csolve_webui_lib csolve_applib csolve_core csolve_warnings)
+
+  if(NOT CSOLVE_EMBED_WEBUI)
+    csolve_stage_webui_assets(csolve_web_assets "$<TARGET_FILE_DIR:csolve-web>")
+    add_dependencies(csolve-web csolve_web_assets)
+  endif()
+endif()
+
+# --- csolve-webview (native window) ------------------------------------
+if(CSOLVE_BUILD_WEBVIEW)
+  set(WEBVIEW_BUILD_TESTS OFF CACHE BOOL "" FORCE)
+  set(WEBVIEW_BUILD_EXAMPLES OFF CACHE BOOL "" FORCE)
+  set(WEBVIEW_BUILD_DOCS OFF CACHE BOOL "" FORCE)
+  set(WEBVIEW_INSTALL_TARGETS OFF CACHE BOOL "" FORCE)
+  set(WEBVIEW_INSTALL_DOCS OFF CACHE BOOL "" FORCE)
+  set(WEBVIEW_ENABLE_PACKAGING OFF CACHE BOOL "" FORCE)
+  set(WEBVIEW_ENABLE_CHECKS OFF CACHE BOOL "" FORCE)
+  set(WEBVIEW_BUILD_SHARED_LIBRARY OFF CACHE BOOL "" FORCE)
+  set(WEBVIEW_BUILD_STATIC_LIBRARY OFF CACHE BOOL "" FORCE)
+  FetchContent_Declare(
+    webview
+    GIT_REPOSITORY https://github.com/webview/webview.git
+    GIT_TAG 0.12.0
+    GIT_SHALLOW TRUE)
+  FetchContent_MakeAvailable(webview)
+
+  if(APPLE)
+    add_executable(csolve-webview MACOSX_BUNDLE
+      webview_main.cpp
+      webview_glue.cpp
+      webview_macos.mm
+      native_dialog_macos.mm)
+  elseif(WIN32)
+    add_executable(csolve-webview WIN32
+      webview_main.cpp
+      webview_glue.cpp
+      native_dialog_windows.cpp)
+  else()
+    add_executable(csolve-webview
+      webview_main.cpp
+      webview_glue.cpp
+      native_dialog_linux.cpp)
+  endif()
+  set_target_properties(csolve-webview PROPERTIES
+    OUTPUT_NAME "aerosol-inverse-solver-cpp-webview")
+  # webview 0.12.0's header instantiates std::unique_ptr<incomplete>, which
+  # libc++ rejects in C++23 mode. Compile only the glue TU as C++20.
+  set_source_files_properties(webview_glue.cpp PROPERTIES COMPILE_FLAGS
+    "$<$<CXX_COMPILER_ID:MSVC>:/std:c++20>$<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-std=c++20>")
+  target_link_libraries(csolve-webview PRIVATE
+    csolve_webui_lib csolve_applib csolve_core csolve_warnings webview::core)
+  if(APPLE)
+    find_library(CSOLVE_COCOA_FRAMEWORK Cocoa REQUIRED)
+    find_library(CSOLVE_UNIFORMTYPE_FRAMEWORK UniformTypeIdentifiers REQUIRED)
+    target_link_libraries(csolve-webview PRIVATE
+      ${CSOLVE_COCOA_FRAMEWORK} ${CSOLVE_UNIFORMTYPE_FRAMEWORK})
+  endif()
+
+  if(APPLE)
+    csolve_configure_macos_bundle(csolve-webview
+      BUNDLE_NAME "Aerosol Inverse Solver WebView"
+      BUNDLE_IDENTIFIER "ru.dvo.aerosol-inverse-solver-cpp.webview"
+      ICON_FILE "${CSOLVE_ICONS_DIR}/macos/csolve-webview.icns")
+  endif()
+
+  if(NOT CSOLVE_EMBED_WEBUI)
+    if(APPLE)
+      csolve_stage_webui_assets(csolve_webview_assets
+        "$<TARGET_BUNDLE_CONTENT_DIR:csolve-webview>/Resources")
+    else()
+      csolve_stage_webui_assets(csolve_webview_assets
+        "$<TARGET_FILE_DIR:csolve-webview>")
+    endif()
+  endif()
+
+  if(WIN32)
+    target_link_libraries(csolve-webview PRIVATE comdlg32)
+    csolve_configure_windows_icon(csolve-webview
+      "${CSOLVE_ICONS_DIR}/windows/csolve-webview.ico")
+  endif()
+
+  if(UNIX AND NOT APPLE)
+    csolve_install_linux_icons(csolve-webview
+      "aerosol-inverse-solver-cpp-webview")
+  endif()
+
+  if(NOT CSOLVE_EMBED_WEBUI)
+    add_dependencies(csolve-webview csolve_webview_assets)
+  endif()
+endif()

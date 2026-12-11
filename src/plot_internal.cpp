@@ -144,11 +144,6 @@ std::string superscriptInt(int e) {
   return out;
 }
 
-std::string channelLabelInternal(const Channel &c) {
-  const std::string sym = (c.kind == ChKind::Beta) ? "β" : "α";
-  return sym + "_{" + formatG6(c.wlUm * 1e3) + "}";
-}
-
 bool isAsciiLetter(char c) {
   return (c >= 'A' && c <= 'Z') || (c >= 'a' && c <= 'z');
 }
@@ -405,10 +400,10 @@ bool writeFigure(Figure &fig, const std::string &path,
   }
   if (ec || !fs::exists(path, ec) || fs::file_size(path, ec) == 0) {
     if (po.con)
-      po.con->warnf("[warning] internal plot not written: %s\n", path.c_str());
+      po.con->warnf("[warning] internal plot not written: {}\n", path.c_str());
     return false;
   }
-  if (po.con) po.con->printf("plot saved: %s\n", path.c_str());
+  if (po.con) po.con->printf("plot saved: {}\n", path.c_str());
   return true;
 }
 
@@ -637,7 +632,7 @@ bool plotResultsInternal(const PlotOptions &po, const std::string &outPath,
       gFitL.marker(x, b, 4);
       yr3.add(b);
     }
-    p3.x.tick(x, sanitizeLabel(channelLabelInternal(ch[j])));
+    p3.x.tick(x, sanitizeLabel(channelLabel(ch[j])));
   }
   const auto yb3 =
       setLinear(p3.y, yr3.any ? yr3.lo : 0.0, yr3.any ? yr3.hi : 1.0);

@@ -6,14 +6,11 @@
 #include <utility>
 #include <vector>
 
+#include "types.hpp"
+
 namespace csolve {
 
-enum class Method { Monotone, Spline };
 constexpr int vBinsMax = 64;
-
-inline const char* methodName(Method m) {
-  return m == Method::Monotone ? "monotone" : "spline";
-}
 
 // Number of monotone-grid bins for a requested --v-bins (0 = automatic).
 int binsFor(int vBins, int nch);

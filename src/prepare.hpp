@@ -19,6 +19,8 @@ namespace csolve {
 struct RunSetup {
   std::shared_ptr<TableSource> src;
   std::vector<double> mRe, mIm;
+  // Non-mixture kernels; for mixtures the kernels live in `mix` and are
+  // reached through kernels() - no duplicate of the na*nSf blend set.
   std::vector<KTable> kts;
   DepolSet ds;
   double r0MinEff = 0.0;
@@ -27,6 +29,10 @@ struct RunSetup {
   std::vector<double> sfrac;
   double trueRe = 1.45, trueIm = -0.005;
   double trueSfrac = 0.5;
+
+  [[nodiscard]] const std::vector<KTable>& kernels() const {
+    return mix ? mix->kts : kts;
+  }
 };
 
 RunSetup prepareRun(const Args& a, Console& c, const std::vector<Channel>& baseCh,

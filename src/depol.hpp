@@ -2,6 +2,7 @@
 // Copyright (C) 2026 Шмирко Константин Александрович <kshmirko@dvo.ru>
 #pragma once
 
+#include <algorithm>
 #include <optional>
 #include <string>
 #include <vector>
@@ -11,13 +12,12 @@
 #include "inverse.hpp"
 #include "kernels.hpp"
 #include "tables.hpp"
+#include "types.hpp"
 
 namespace csolve {
 
 inline constexpr double kDepolWl355 = 0.355;
 inline constexpr double kDepolWl532 = 0.532;
-
-enum class DepolMode { Func, Rank };
 
 std::vector<double> depolWavelengths(const std::vector<double>& wl);
 
@@ -70,6 +70,13 @@ struct DepolCons {
   // Flattened nExtra x nu constraint rows (zero right-hand side).
   std::vector<double> rows(int im, int iwGeom,
                            const std::vector<double>& c) const;
+
+  // Upper bound on the number of rows() returned for any solution: one row
+  // per valid target wavelength. Lets callers size bounded matrices safely.
+  int maxExtraRows() const {
+    if (proj == nullptr || !(w > 0)) return 0;
+    return static_cast<int>(std::min(targets.size(), proj->wl.size()));
+  }
 };
 
 double depolDeviation(const DepolProj& p, int im, int iwGeom,

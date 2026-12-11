@@ -1,6 +1,9 @@
 #!/usr/bin/env python3
 # SPDX-License-Identifier: GPL-3.0-or-later
-"""Builds gui/csolve.icns from gui/csolve-icon.svg on macOS.
+"""Legacy generator for gui/csolve.icns from gui/csolve-icon.svg on macOS.
+
+Prefer tools/make_icons.py, which emits .icns/.ico/PNG for both the GUI and
+the WebView targets.
 
 QuickLook renders the SVG onto an opaque white page, so the corners outside the
 rounded square are masked to transparency here before the iconset is produced.

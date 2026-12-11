@@ -43,7 +43,7 @@ std::pair<double, double> resolveDemoM(double trueRe, double trueIm,
   }
   if (!sameToDecimals(mre[static_cast<std::size_t>(best)], trueRe, 2) ||
       !sameToDecimals(mim[static_cast<std::size_t>(best)], trueIm, 5))
-    c.printf("[tabular mode] demo true m: using %g%+gj (closest to %g%+gj)\n",
+    c.printf("[tabular mode] demo true m: using {:g}{:+g}j (closest to {:g}{:+g}j)\n",
              mre[static_cast<std::size_t>(best)],
              mim[static_cast<std::size_t>(best)], trueRe, trueIm);
   return {mre[static_cast<std::size_t>(best)],
@@ -70,7 +70,6 @@ RunSetup prepareRun(const Args& a, Console& c, const std::vector<Channel>& baseC
     st.src = st.mix->nonSrc;
     st.mRe = st.mix->mRe;
     st.mIm = st.mix->mIm;
-    st.kts = st.mix->kts;
     st.sfrac = st.mix->sfrac;
     st.r0MinEff = st.mix->r0MinEff;
     st.r1MaxEff = st.mix->r1MaxEff;
@@ -82,7 +81,7 @@ RunSetup prepareRun(const Args& a, Console& c, const std::vector<Channel>& baseC
     }
     st.trueSfrac = a.sphereFracSet ? std::clamp(a.sphereFrac, 0.0, 1.0) : 0.5;
     if (demo)
-      c.printf("  demo true: m = %g%+gj, sfrac = %g\n", st.trueRe, st.trueIm,
+      c.printf("  demo true: m = {:g}{:+g}j, sfrac = {:g}\n", st.trueRe, st.trueIm,
                st.trueSfrac);
 
     st.ds = depolSetBuildMixed(*st.mix, depWls, a.tableRefWl, st.r0MinEff,
@@ -110,11 +109,11 @@ RunSetup prepareRun(const Args& a, Console& c, const std::vector<Channel>& baseC
     st.trueRe = re;
     st.trueIm = im;
   }
-  c.printf("refractive index m (initial/true) = %g %+gj\n", st.trueRe,
+  c.printf("refractive index m (initial/true) = {:g} {:+g}j\n", st.trueRe,
            st.trueIm);
-  c.printf("refractive index grid (scan): %d value(s)\n",
+  c.printf("refractive index grid (scan): {} value(s)\n",
            static_cast<int>(st.mRe.size()));
-  c.printf("tabular kernel mode, %s\n", st.src->describe().c_str());
+  c.printf("tabular kernel mode, {}\n", st.src->describe().c_str());
 
   const double cbackScale = a.tableCback4pi ? 1.0 / (4.0 * kPi) : 1.0;
   double capmin = std::numeric_limits<double>::infinity();
@@ -130,7 +129,7 @@ RunSetup prepareRun(const Args& a, Console& c, const std::vector<Channel>& baseC
         "table coverage in x limits r1_max = " + formatG6(st.r1MaxEff) +
         " um < r1_min = " + formatG6(a.r1Min) +
         " - decrease --r1-min, choose another --type, or extend the tables");
-  c.printf("  effective r1_max = %g um (requested: %g)\n", st.r1MaxEff,
+  c.printf("  effective r1_max = {:g} um (requested: {:g})\n", st.r1MaxEff,
            a.r1Max);
 
   st.kts.reserve(st.mRe.size());
@@ -140,7 +139,7 @@ RunSetup prepareRun(const Args& a, Console& c, const std::vector<Channel>& baseC
                                            a.tableRefWl, cbackScale);
     st.kts.push_back(ktableBuild(chs, a.r0Min, st.r1MaxEff, a.dxMax));
   }
-  c.printf("  table: %d points in r per m\n", st.kts.front().size());
+  c.printf("  table: {} points in r per m\n", st.kts.front().size());
 
   st.ds = depolSetBuild(*st.src, st.mRe, st.mIm, depWls, a.tableRefWl, a.r0Min,
                         st.r1MaxEff, a.dxMax, a.tableExtrapolate, c);

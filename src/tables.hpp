@@ -11,14 +11,13 @@
 #include <vector>
 
 #include "spline.hpp"
+#include "types.hpp"
 
 namespace csolve::embedded {
 struct Entry;
 }
 
 namespace csolve {
-
-enum class ChKind { Alpha, Beta };
 
 // Cross-section table in mkbase / mkbase_spheres format.
 struct Table {
@@ -41,6 +40,9 @@ struct Channel {
 
   [[nodiscard]] std::string name() const;
 };
+
+// Plot-style label "β_{532}" for a channel.
+std::string channelLabel(const Channel& c);
 
 struct Channels {
   std::vector<Channel> ch;
@@ -97,6 +99,11 @@ class TableSource {
   std::string embedPrefix_;
   std::map<std::tuple<double, double, bool>, Table> cache_;
 };
+
+// Build Channels bound to `tab`; throws when a requested channel column is
+// missing from the table header.
+Channels channelsForTable(const Table& tab, const std::vector<Channel>& base,
+                          double refWl, double cbackScale);
 
 Channels loadTableChannels(TableSource& src, double mre, double mim,
                            const std::vector<Channel>& base, bool extrapolate,

@@ -1,6 +1,15 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(csolve VERSION 1.1.7 LANGUAGES CXX)
+project(csolve VERSION 1.1.17 LANGUAGES CXX)
+
+if(WIN32)
+  # Needed so .rc icon resources can be compiled into the GUI/WebView exes.
+  enable_language(RC)
+endif()
+if(APPLE)
+  # webview_macos.mm provides the minimal App/Edit/Window menu.
+  enable_language(OBJCXX)
+endif()
 
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
@@ -24,6 +33,36 @@ option(CSOLVE_FETCH_EIGEN "Download Eigen if it is not installed" ON)
 option(CSOLVE_EMBED_BASES "Embed built-in tables into the binary" ON)
 option(CSOLVE_PLOT_INTERNAL "Native SVG plotting backend (Signalsmith plot)" ON)
 option(CSOLVE_BUILD_GUI "Build the Dear ImGui desktop application" OFF)
+option(CSOLVE_BUILD_WEBUI "Build the browser UI (csolve-web)" OFF)
+
+# Native WebView front-end (WKWebView / WebView2 / WebKitGTK). It reuses the
+# web server library, so it is only meaningful together with the webui target.
+if(APPLE OR WIN32)
+  set(_csolve_webview_default ON)
+else()
+  set(_csolve_webview_default OFF)
+  find_package(PkgConfig QUIET)
+  if(PkgConfig_FOUND)
+    pkg_check_modules(_csolve_webkit2 QUIET webkit2gtk-4.1)
+    if(_csolve_webkit2_FOUND)
+      set(_csolve_webview_default ON)
+    endif()
+  endif()
+endif()
+option(CSOLVE_BUILD_WEBVIEW "Build the native WebView front-end"
+       ${_csolve_webview_default})
+
+include(cmake/CsolveAppIcons.cmake)
+
+# --- compiler warnings (shared by all first-party targets) ---------------
+# An INTERFACE target keeps the flags in one place; every first-party target
+# links it so the CLI, tests, the embed tool and the GUI are checked alike.
+add_library(csolve_warnings INTERFACE)
+if(MSVC)
+  target_compile_options(csolve_warnings INTERFACE /W4 /permissive- /utf-8)
+else()
+  target_compile_options(csolve_warnings INTERFACE -Wall -Wextra -Wpedantic)
+endif()
 
 # --- Eigen ---------------------------------------------------------------
 find_package(Eigen3 3.3 QUIET NO_MODULE)
@@ -38,6 +77,7 @@ if(NOT Eigen3_FOUND)
   FetchContent_Declare(
     eigen
     URL https://gitlab.com/libeigen/eigen/-/archive/3.4.0/eigen-3.4.0.tar.gz
+    URL_HASH SHA256=8586084f71f9bde545ee7fa6d00288b264a2b7ac3607b974e54d13e7162c1c72
     SOURCE_SUBDIR cmake/do-not-configure
   )
   FetchContent_MakeAvailable(eigen)
@@ -53,6 +93,8 @@ find_package(Threads REQUIRED)
 set(CSOLVE_EMBED_SRC)
 if(CSOLVE_EMBED_BASES)
   add_executable(csolve_embed_gen tools/embed_tables.cpp)
+  target_include_directories(csolve_embed_gen PRIVATE src)
+  target_link_libraries(csolve_embed_gen PRIVATE csolve_warnings)
 
   file(GLOB _csolve_base_sets LIST_DIRECTORIES true CONFIGURE_DEPENDS
        "${CMAKE_CURRENT_SOURCE_DIR}/bases/*")
@@ -83,6 +125,12 @@ if(CSOLVE_PLOT_INTERNAL)
   set(CSOLVE_PLOT_SRC src/plot_internal.cpp)
 endif()
 
+# --- precompiled header --------------------------------------------------
+# Stable system / third-party headers shared by the first-party targets. Only
+# the standard library and Eigen live in the PCH; project and platform headers
+# stay per translation unit (see src/pch.hpp).
+set(CSOLVE_PCH_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/src/pch.hpp")
+
 # --- core library --------------------------------------------------------
 add_library(csolve_core
   src/common.cpp
@@ -104,6 +152,10 @@ add_library(csolve_core
   src/plot.cpp
   ${CSOLVE_PLOT_SRC}
   src/batch.cpp
+  src/batch_io.cpp
+  src/batch_thin.cpp
+  src/batch_lidar.cpp
+  src/batch_output.cpp
   src/profile.cpp
   src/json.cpp
   src/args.cpp
@@ -130,15 +182,46 @@ if(NOT CSOLVE_EMBED_BASES)
   target_compile_definitions(csolve_core PRIVATE CSOLVE_NO_EMBEDDED_TABLES)
 endif()
 
-if(MSVC)
-  target_compile_options(csolve_core PRIVATE /W4 /permissive- /utf-8)
-else()
-  target_compile_options(csolve_core PRIVATE -Wall -Wextra -Wpedantic)
+target_link_libraries(csolve_core PRIVATE csolve_warnings)
+target_precompile_headers(csolve_core PRIVATE "${CSOLVE_PCH_HEADER}")
+
+# --- shared application layer --------------------------------------------
+# Framework-agnostic orchestration used by both the desktop (Dear ImGui) and
+# the browser (csolve-web) front-ends: the worker job, settings persistence,
+# memory probe and the run/save policy helpers. None of these pull in ImGui or
+# any windowing dependency, so headless targets can link them too.
+add_library(csolve_applib STATIC
+  gui/job.cpp
+  gui/settings.cpp
+  applib/tasks.cpp
+)
+target_include_directories(csolve_applib PUBLIC src gui applib)
+target_link_libraries(csolve_applib PUBLIC csolve_core)
+target_link_libraries(csolve_applib PRIVATE csolve_warnings)
+target_precompile_headers(csolve_applib PRIVATE "${CSOLVE_PCH_HEADER}")
+
+# --- optional unity build (big compile-time win) -------------------------
+# Merging csolve_core's translation units into batches lets the compiler
+# instantiate the shared Eigen/STL templates once per batch instead of once per
+# file. On an 8-core machine this is ~3x faster wall-clock and ~4x less CPU for
+# a clean build, at the cost of a larger peak memory footprint per batch.
+# Opt-in because unity builds are sensitive to same-named internal-linkage
+# symbols across TUs (the test helpers already collide, hence csolve_tests is
+# deliberately left out) and the batch size trades parallelism for memory.
+option(CSOLVE_UNITY_BUILD "Faster builds via a CMake unity build for csolve_core" OFF)
+if(CSOLVE_UNITY_BUILD)
+  set_target_properties(csolve_core PROPERTIES
+    UNITY_BUILD ON
+    UNITY_BUILD_BATCH_SIZE 8)
 endif()
 
 # --- binary --------------------------------------------------------------
 add_executable(csolve src/main.cpp)
-target_link_libraries(csolve PRIVATE csolve_core)
+set_target_properties(csolve PROPERTIES
+  OUTPUT_NAME "aerosol-inverse-solver-cpp")
+target_link_libraries(csolve PRIVATE csolve_core csolve_warnings)
+# No PCH here: the binary has a single translation unit (main.cpp), so building
+# a per-target PCH costs more than it saves. csolve_core already compiles one.
 
 # --- tests ---------------------------------------------------------------
 if(CSOLVE_BUILD_TESTS)
@@ -147,26 +230,31 @@ if(CSOLVE_BUILD_TESTS)
     tests/test_main.cpp
     tests/test_numeric.cpp
     tests/test_pipeline.cpp
+    tests/test_ensemble.cpp
     tests/test_report.cpp
+    tests/test_report_text.cpp
     tests/test_plot_internal.cpp
     tests/test_service.cpp
     tests/test_settings.cpp
-    gui/settings.cpp
+    tests/test_progress.cpp
   )
-  target_link_libraries(csolve_tests PRIVATE csolve_core)
+  target_link_libraries(csolve_tests PRIVATE csolve_core csolve_applib csolve_warnings)
   target_include_directories(csolve_tests PRIVATE tests gui)
   target_compile_definitions(csolve_tests PRIVATE
     CSOLVE_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   if(CSOLVE_PLOT_INTERNAL)
     target_compile_definitions(csolve_tests PRIVATE CSOLVE_PLOT_INTERNAL)
   endif()
-  if(MSVC)
-    target_compile_options(csolve_tests PRIVATE /utf-8)
-  endif()
   add_test(NAME csolve_tests COMMAND csolve_tests)
+  target_precompile_headers(csolve_tests PRIVATE "${CSOLVE_PCH_HEADER}")
 endif()
 
 # --- GUI (Dear ImGui + ImPlot) ------------------------------------------
 if(CSOLVE_BUILD_GUI)
   add_subdirectory(gui)
+endif()
+
+# --- Web UI (cpp-httplib + Plotly) --------------------------------------
+if(CSOLVE_BUILD_WEBUI OR CSOLVE_BUILD_WEBVIEW)
+  add_subdirectory(webui)
 endif()

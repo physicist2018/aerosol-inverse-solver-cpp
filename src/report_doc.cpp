@@ -18,6 +18,10 @@
 #include <utility>
 #include <vector>
 
+#include "strutil.hpp"
+
+#include "crc32.hpp"
+
 namespace csolve {
 
 namespace {
@@ -36,23 +40,6 @@ void put32(std::string& out, std::uint32_t v) {
   out.push_back(static_cast<char>((v >> 8) & 0xFFu));
   out.push_back(static_cast<char>((v >> 16) & 0xFFu));
   out.push_back(static_cast<char>((v >> 24) & 0xFFu));
-}
-
-std::uint32_t crc32(const std::string& data) {
-  static const std::array<std::uint32_t, 256> table = [] {
-    std::array<std::uint32_t, 256> t{};
-    for (std::uint32_t i = 0; i < 256; ++i) {
-      std::uint32_t c = i;
-      for (int k = 0; k < 8; ++k)
-        c = (c & 1u) != 0u ? 0xEDB88320u ^ (c >> 1) : c >> 1;
-      t[i] = c;
-    }
-    return t;
-  }();
-  std::uint32_t c = 0xFFFFFFFFu;
-  for (unsigned char b : data)
-    c = table[(c ^ b) & 0xFFu] ^ (c >> 8);
-  return c ^ 0xFFFFFFFFu;
 }
 
 std::tm localTime() {
@@ -171,28 +158,11 @@ void writeStoredZip(const std::string& path,
 
 // ------------------------------------------------------------ helpers ------
 
-std::string lower(std::string s) {
-  std::transform(s.begin(), s.end(), s.begin(), [](unsigned char c) {
-    return static_cast<char>(std::tolower(c));
-  });
-  return s;
-}
-
+// Like strutil::splitLines, but trailing newlines do not create empty lines.
 std::vector<std::string> splitLines(const std::string& s) {
-  std::string t = s;
-  while (!t.empty() && t.back() == '\n') t.pop_back();
-  std::vector<std::string> out;
-  std::size_t start = 0;
-  for (;;) {
-    const std::size_t pos = t.find('\n', start);
-    if (pos == std::string::npos) {
-      out.push_back(t.substr(start));
-      break;
-    }
-    out.push_back(t.substr(start, pos - start));
-    start = pos + 1;
-  }
-  return out;
+  std::string_view v = s;
+  while (!v.empty() && v.back() == '\n') v.remove_suffix(1);
+  return strutil::splitLines(v);
 }
 
 std::string xmlEscape(const std::string& s) {
@@ -338,7 +308,7 @@ std::vector<LoadedSection> loadSections(const std::vector<ReportSection>& in,
     for (const ReportFigure& f : s.figures) {
       std::string svg;
       if (!readFileBytes(f.path, svg) || svg.empty()) {
-        c.warnf("[warning] report: figure not found: %s\n", f.path.c_str());
+        c.warnf("[warning] report: figure not found: {}\n", f.path.c_str());
         continue;
       }
       LoadedFigure lf;
@@ -667,7 +637,7 @@ std::string reportNum(double v) {
 std::vector<std::string> appliedOptionLines(const Args& a) {
   if (a.argv.empty()) return {};
   std::vector<std::string> lines;
-  lines.push_back("Повторить: csolve " + joinArgs(a.argv));
+  lines.push_back("Повторить: aerosol-inverse-solver-cpp " + joinArgs(a.argv));
   lines.push_back("");
   std::vector<std::string> cur;
   auto flush = [&]() {
@@ -699,13 +669,13 @@ void writeReportDoc(const std::string& dir, const std::string& file,
   }
 
   const std::vector<LoadedSection> sections = loadSections(doc.sections, c);
-  const std::string ext = lower(p.extension().string());
+  const std::string ext = strutil::lower(p.extension().string());
   if (ext == ".odt")
     writeOdt(p.string(), doc, sections);
   else
     writeDocx(p.string(), doc, sections);
 
-  c.printf("report saved: %s\n", p.string().c_str());
+  c.printf("report saved: {}\n", p.string().c_str());
 }
 
 }  // namespace csolve

@@ -24,9 +24,9 @@ int Args::bestCount(int nTot) const {
 }
 
 std::string usageText() {
-  return R"(csolve - lidar size-distribution inversion (C++/Eigen port)
+  return R"(aerosol-inverse-solver-cpp - lidar size-distribution inversion (C++/Eigen port)
 
-Usage: csolve [options]
+Usage: aerosol-inverse-solver-cpp [options]
 
 Input:
   --data FILE                  measurements JSON (backscatter/extinction)
@@ -39,12 +39,12 @@ Input:
   --table-extrapolate          allow x outside the table range
 
 Method:
-  --method monotone|spline     inversion method (default monotone)
+  --method monotone|spline     inversion method (default spline)
   --degree N                   B-spline degree (spline, 1..4)
   --n-basis N                  basis functions per window (spline, default 7)
   --v-bins N                   monotone bins per window, 0 = auto
   --reg-order N                smoothness penalty order 0..2 (default 2)
-  --solver svd|chol|qr        linear solver for window systems (default svd);
+  --solver svd|chol|qr        linear solver for window systems (default chol);
                                chol = normal equations + Cholesky, qr = column-
                                pivoting QR; both fall back to SVD when needed
   --kernel-order N             solve for dN/dS/dV/d(r^4N) per dln r (1..4)
@@ -54,6 +54,7 @@ Method:
   --nr1 N
   --min-ratio V                require r1 >= min-ratio * r0 (default 4)
   --best V                     number (or fraction if <1) of best solutions
+                               (default 50)
 
 Regularization:
   --gamma-select fixed|cv|err  gamma selection (default fixed)
@@ -66,7 +67,7 @@ Regularization:
 Depolarization and spectra:
   --depol-ratio-cons           use measured delta_l (default on)
   --no-depol-ratio-cons
-  --depol-ratio-w V            constraint weight (default 1)
+  --depol-ratio-w V            constraint weight (default 0.001)
   --depol-ratio-mode func|rank constraint in the functional or ranking
   --spectra / --no-spectra     compute alpha(lambda), beta(lambda), S, delta_l
   --spectrum-points N          spectrum grid points (default 40)
@@ -80,7 +81,8 @@ Mixture (--type sphere+...):
 Batch:
   --batch FILE                 batch TXT profile
   --batch-out-dir DIR          output directory (default: batch file dir)
-  --batch-thin V               altitude averaging window, m (0 = off)
+  --batch-thin V               altitude averaging window, m (default 300,
+                               0 = off)
   --lidar-ratio-cons           smooth S = alpha/beta along altitude
   --lidar-ratio-w V            weight (default 1)
   --lidar-ratio-iter N         iterations (default 5)
@@ -89,8 +91,9 @@ Output:
   --json FILE                  write JSON result
   --out FILE                   plot output (default result.<ext>)
   --out-dir DIR                directory for relative output paths
-  --plotting gnuplot|internal   plotting backend (internal = native SVG)
-  --plot-format pdf|png|svg    plot format (default pdf)
+  --plotting gnuplot|internal   plotting backend (default internal;
+                               internal = native SVG)
+  --plot-format pdf|png|svg    plot format (default svg)
   --plot-dpi V                 accepted for compatibility
   --plot-font-size V           plot font size (default 12)
   --plot-best-limit N          max best-solution curves (0 = all)
@@ -172,6 +175,9 @@ std::vector<std::string> validateArgs(Args& a, bool tablesExplicit,
     a.best = rounded;
   }
   if (a.nBasis < 1) bad("option --n-basis must be >= 1");
+  if (a.nBasis > kMaxUnknowns)
+    bad("option --n-basis must be <= " + std::to_string(kMaxUnknowns) +
+        " (stack solve matrix limit)");
 
   static const std::set<std::string> types = {
       "sphere", "spheroid", "agglomerate", "agglomerate-cs",

@@ -1,12 +1,15 @@
 name: Release
 
-# Создаёт GitHub-релиз при пуше тега вида v1.2.3.
-# macOS arm64 и Windows x86_64 содержат csolve и csolve-gui с шрифтами;
-# Linux x86_64 — CLI.
+# Сборка и публикация по тегам вида v1.2.3 (MAJOR.MINOR.PATCH).
+# Три целевые сборки: linux-gcc-x86-64, win_x86_64, mac_arm64.
+# Все сборки включают CLI, GUI и web UI (CSOLVE_BUILD_WEBUI=ON).
+# Windows собирается динамически и везёт замыкание runtime-DLL MinGW рядом
+# с exe (package-windows.sh), тот же проверенный каталог уходит и в артефакт
+# `aerosol-inverse-solver-cpp-gui-windows-x64`.
 on:
   push:
     tags:
-      - 'v*.*.*'
+      - 'v[0-9]+.[0-9]+.[0-9]+'
 
 permissions:
   contents: read
@@ -38,7 +41,7 @@ jobs:
           fi
 
   build:
-    name: Build ${{ matrix.name }}
+    name: ${{ matrix.name }}
     needs: prepare
     if: needs.prepare.outputs.valid == 'true'
     runs-on: ${{ matrix.os }}
@@ -47,18 +50,30 @@ jobs:
       fail-fast: false
       matrix:
         include:
-          - name: linux-x86_64
+          # Linux x86_64: CLI + GUI + web UI (для GUI нужны X11/OpenGL).
+          - name: linux-gcc-x86-64
             os: ubuntu-24.04
-            archive: csolve-linux-x86_64.tar.gz
-            gui: "OFF"
-          - name: macos-arm64
-            os: macos-15
-            archive: csolve-macos-arm64.zip
+            arch: x86_64
+            cc: gcc
+            cxx: g++
             gui: "ON"
-          - name: windows-x86_64
+            archive: aerosol-inverse-solver-cpp-linux-x86_64.tar.gz
+          # Windows x86_64: CLI + GUI + web UI + runtime-DLL рядом.
+          - name: win_x86_64
             os: windows-latest
-            archive: csolve-windows-x86_64.zip
+            arch: x86_64
+            cc: ""
+            cxx: ""
             gui: "ON"
+            archive: aerosol-inverse-solver-cpp-windows-x86_64.zip
+          # macOS arm64: CLI + GUI (.app) + web UI.
+          - name: mac_arm64
+            os: macos-15
+            arch: arm64
+            cc: clang
+            cxx: clang++
+            gui: "ON"
+            archive: aerosol-inverse-solver-cpp-macos-arm64.zip
     steps:
       - uses: actions/checkout@v4
 
@@ -66,14 +81,10 @@ jobs:
         if: runner.os != 'Windows'
         shell: bash
         run: |
-          case "${{ matrix.name }}" in
-            linux-x86_64) expected=x86_64 ;;
-            macos-arm64)  expected=arm64 ;;
-            *)            expected="" ;;
-          esac
+          expected="${{ matrix.arch }}"
           actual="$(uname -m)"
           echo "Runner architecture: $actual (expected: $expected)"
-          if [ -n "$expected" ] && [ "$actual" != "$expected" ]; then
+          if [ "$actual" != "$expected" ]; then
             echo "::error::Expected $expected runner, got $actual"
             exit 1
           fi
@@ -82,15 +93,24 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           sudo apt-get update
-          sudo apt-get install -y ninja-build libeigen3-dev
+          sudo apt-get install -y \
+            ninja-build libeigen3-dev pkg-config \
+            libgl1-mesa-dev libx11-dev libxext-dev libxrandr-dev \
+            libxinerama-dev libxcursor-dev libxi-dev \
+            libgtk-3-dev libwebkit2gtk-4.1-dev
 
       - name: Configure (Linux/macOS)
         if: runner.os != 'Windows'
         shell: bash
+        env:
+          CC: ${{ matrix.cc }}
+          CXX: ${{ matrix.cxx }}
         run: |
           cmake -S . -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCSOLVE_BUILD_GUI="${{ matrix.gui }}" \
+            -DCSOLVE_BUILD_WEBUI=ON \
+            -DCSOLVE_BUILD_WEBVIEW=ON \
             -DCSOLVE_VERSION_OVERRIDE="${{ needs.prepare.outputs.version }}"
 
       - name: Setup MSYS2/MinGW-w64 (Windows)
@@ -110,20 +130,41 @@ jobs:
         if: runner.os == 'Windows'
         shell: msys2 {0}
         run: |
+          # Динамическая линковка: архив везёт замыкание runtime-DLL MinGW,
+          # которое собирает и проверяет package-windows.sh.
           cmake -S . -B build -G Ninja \
             -DCMAKE_BUILD_TYPE=Release \
             -DCSOLVE_BUILD_GUI="${{ matrix.gui }}" \
-            -DCSOLVE_VERSION_OVERRIDE="${{ needs.prepare.outputs.version }}" \
-            -DCMAKE_EXE_LINKER_FLAGS="-static"
+            -DCSOLVE_BUILD_WEBUI=ON \
+            -DCSOLVE_BUILD_WEBVIEW=ON \
+            -DCSOLVE_VERSION_OVERRIDE="${{ needs.prepare.outputs.version }}"
 
       - name: Build (Linux/macOS)
         if: runner.os != 'Windows'
-        run: cmake --build build --parallel
+        shell: bash
+        run: |
+          set -o pipefail
+          cmake --build build --parallel 2>&1 | tee build-linux.log
 
       - name: Build (Windows)
         if: runner.os == 'Windows'
         shell: msys2 {0}
-        run: cmake --build build --parallel
+        run: |
+          set -o pipefail
+          cmake --build build --parallel 2>&1 | tee build-windows.log
+
+      # Surface the first build errors as check annotations so a failed release
+      # is diagnosable from the Actions API without downloading the full log.
+      - name: Show build errors
+        if: failure()
+        shell: bash
+        run: |
+          log=build-linux.log
+          [ -f "$log" ] || log=build-windows.log
+          [ -f "$log" ] || exit 0
+          grep -nE 'error:|FAILED:|undefined reference|fatal error|No such file' "$log" \
+            | sed -n '1,25p' \
+            | while IFS= read -r line; do echo "::error::$line"; done || true
 
       - name: Test (Linux/macOS)
         if: runner.os != 'Windows'
@@ -134,52 +175,135 @@ jobs:
         shell: msys2 {0}
         run: ctest --test-dir build --output-on-failure
 
+      - name: Verify Windows icons and WebView
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          for exe in build/gui/aerosol-inverse-solver-cpp-gui.exe \
+                     build/webui/aerosol-inverse-solver-cpp-webview.exe; do
+            test -f "$exe"
+            objdump -h "$exe" | grep -q '\.rsrc' \
+              || { echo "::error::$exe has no .rsrc icon resource"; exit 1; }
+          done
+          build/webui/aerosol-inverse-solver-cpp-webview.exe --help >/dev/null
+          build/webui/aerosol-inverse-solver-cpp-webview.exe --selftest
+
+      - name: Verify web UI build (Linux/macOS)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          web=build/webui/aerosol-inverse-solver-cpp-web
+          test -x "$web"
+          "$web" --help >/dev/null
+
+          webview=build/webui/aerosol-inverse-solver-cpp-webview.app/Contents/MacOS/aerosol-inverse-solver-cpp-webview
+          if [ ! -x "$webview" ]; then
+            webview=build/webui/aerosol-inverse-solver-cpp-webview
+          fi
+          test -x "$webview"
+          "$webview" --help >/dev/null
+          # The web UI assets are compiled into both binaries; --selftest serves
+          # index.html/app.js from the embedded copy and checks the 404 path.
+          "$webview" --selftest
+
       - name: Verify macOS application bundle
         if: runner.os == 'macOS'
         run: |
-          plutil -lint build/gui/csolve-gui.app/Contents/Info.plist
-          codesign --verify --deep --strict --verbose=1 build/gui/csolve-gui.app
+          plutil -lint build/gui/aerosol-inverse-solver-cpp-gui.app/Contents/Info.plist
+          codesign --verify --deep --strict --verbose=1 build/gui/aerosol-inverse-solver-cpp-gui.app
+          test -f build/gui/aerosol-inverse-solver-cpp-gui.app/Contents/Resources/csolve-gui.icns
+          plutil -lint build/webui/aerosol-inverse-solver-cpp-webview.app/Contents/Info.plist
+          codesign --verify --deep --strict --verbose=1 build/webui/aerosol-inverse-solver-cpp-webview.app
+          test -f build/webui/aerosol-inverse-solver-cpp-webview.app/Contents/Resources/csolve-webview.icns
+
+      # Все разделяемые библиотеки (X11, OpenGL, libstdc++) должны
+      # разрешаться — иначе архив уедет с неработающим GUI.
+      - name: Verify Linux binaries
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          status=0
+          for exe in build/aerosol-inverse-solver-cpp \
+                     build/gui/aerosol-inverse-solver-cpp-gui \
+                     build/webui/aerosol-inverse-solver-cpp-web \
+                     build/webui/aerosol-inverse-solver-cpp-webview; do
+            if ldd "$exe" | grep -q 'not found'; then
+              echo "::error::$exe has unresolved shared libraries"
+              ldd "$exe"
+              status=1
+            fi
+          done
+          exit "$status"
 
       - name: Package (Linux)
         if: runner.os == 'Linux'
         shell: bash
         run: |
-          mkdir -p dist/csolve
-          cp build/csolve dist/csolve/
-          cp README.md LICENSE dist/csolve/
-          tar -C dist -czf "${{ matrix.archive }}" csolve
+          mkdir -p dist/aerosol-inverse-solver-cpp
+          cp build/aerosol-inverse-solver-cpp \
+             build/gui/aerosol-inverse-solver-cpp-gui \
+             build/webui/aerosol-inverse-solver-cpp-web \
+             build/webui/aerosol-inverse-solver-cpp-webview \
+             dist/aerosol-inverse-solver-cpp/
+          if [ -d build/gui/fonts ]; then
+            cp -R build/gui/fonts dist/aerosol-inverse-solver-cpp/
+          fi
+          mkdir -p dist/aerosol-inverse-solver-cpp/share/applications \
+                   dist/aerosol-inverse-solver-cpp/share/icons
+          cp icons/linux/*.desktop dist/aerosol-inverse-solver-cpp/share/applications/
+          cp -R icons/linux/hicolor dist/aerosol-inverse-solver-cpp/share/icons/
+          cp README.md LICENSE dist/aerosol-inverse-solver-cpp/
+          tar -C dist -czf "${{ matrix.archive }}" aerosol-inverse-solver-cpp
 
       - name: Package (macOS)
         if: runner.os == 'macOS'
         shell: bash
         run: |
-          mkdir -p dist/csolve
-          cp build/csolve dist/csolve/
-          cp -R build/gui/csolve-gui.app dist/csolve/
-          cp README.md LICENSE dist/csolve/
+          mkdir -p dist/aerosol-inverse-solver-cpp
+          cp build/aerosol-inverse-solver-cpp dist/aerosol-inverse-solver-cpp/
+          cp -R build/gui/aerosol-inverse-solver-cpp-gui.app dist/aerosol-inverse-solver-cpp/
+          cp -R build/webui/aerosol-inverse-solver-cpp-webview.app dist/aerosol-inverse-solver-cpp/
+          cp build/webui/aerosol-inverse-solver-cpp-web dist/aerosol-inverse-solver-cpp/
+          cp README.md LICENSE dist/aerosol-inverse-solver-cpp/
           # ditto preserves the bundle layout and code signature; without
           # --norsrc/--noextattr it injects AppleDouble ._ files inside the app.
-          ditto --norsrc --noextattr -c -k --keepParent dist/csolve "${{ matrix.archive }}"
+          ditto --norsrc --noextattr -c -k --keepParent dist/aerosol-inverse-solver-cpp "${{ matrix.archive }}"
 
+      # exe + GUI + web UI + fonts + README/LICENSE + замыкание MinGW-DLL.
+      # Скрипт падает на неразрешённой DLL и проверяет запуск CLI и web UI
+      # с PATH без MSYS2, поэтому битый архив не уедет ни в zip, ни в артефакт.
       - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          .github/scripts/package-windows.sh \
+            --build build \
+            --stage dist/aerosol-inverse-solver-cpp \
+            --webui \
+            --webview \
+            --extra README.md \
+            --extra LICENSE
+
+      - name: Compress Windows archive
         if: runner.os == 'Windows'
         shell: pwsh
         run: |
-          New-Item -ItemType Directory -Force -Path dist/csolve | Out-Null
-          Copy-Item build/csolve.exe dist/csolve/
-          if ("${{ matrix.gui }}" -eq "ON") {
-            Copy-Item build/gui/csolve-gui.exe dist/csolve/
-            New-Item -ItemType Directory -Force -Path dist/csolve/fonts | Out-Null
-            Copy-Item build/gui/fonts/* dist/csolve/fonts/
-          }
-          Copy-Item README.md, LICENSE dist/csolve/
-          Compress-Archive -Path dist/csolve -DestinationPath "${{ matrix.archive }}" -Force
+          Compress-Archive -Path dist/aerosol-inverse-solver-cpp -DestinationPath "${{ matrix.archive }}" -Force
 
-      - name: Upload artifact
+      - name: Upload release archive
         uses: actions/upload-artifact@v4
         with:
           name: ${{ matrix.name }}
           path: ${{ matrix.archive }}
+          if-no-files-found: error
+
+      # Удобный артефакт «распаковал и запустил» — тот же проверенный каталог.
+      - name: Upload aerosol-inverse-solver-cpp-gui Windows folder
+        if: matrix.name == 'win_x86_64'
+        uses: actions/upload-artifact@v4
+        with:
+          name: aerosol-inverse-solver-cpp-gui-windows-x64
+          path: dist/aerosol-inverse-solver-cpp
           if-no-files-found: error
 
   release:
@@ -205,9 +329,10 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
-            gh release upload "$TAG" dist/* --repo "$GITHUB_REPOSITORY" --clobber
+            gh release upload "$TAG" dist/*.zip dist/*.tar.gz \
+              --repo "$GITHUB_REPOSITORY" --clobber
           else
-            gh release create "$TAG" dist/* \
+            gh release create "$TAG" dist/*.zip dist/*.tar.gz \
               --repo "$GITHUB_REPOSITORY" \
               --title "$TAG" \
               --generate-notes \

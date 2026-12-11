@@ -63,24 +63,22 @@ endif()
 # --- application ---------------------------------------------------------
 add_library(csolve_gui_lib STATIC
   app.cpp
-  job.cpp
+  app_views.cpp
+  app_actions.cpp
   plot_views.cpp
   file_dialog.cpp
   fonts.cpp
-  settings.cpp
 )
 target_include_directories(csolve_gui_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(csolve_gui_lib PUBLIC csolve_core csolve_imgui csolve_implot)
+target_link_libraries(csolve_gui_lib PUBLIC csolve_core csolve_applib csolve_imgui csolve_implot)
 if(WIN32)
   # GetProcessMemoryInfo lives in Psapi; used by the memory indicator.
   target_link_libraries(csolve_gui_lib PUBLIC psapi)
 endif()
 
-if(MSVC)
-  target_compile_options(csolve_gui_lib PRIVATE /W4 /permissive- /utf-8)
-else()
-  target_compile_options(csolve_gui_lib PRIVATE -Wall -Wextra -Wpedantic)
-endif()
+target_link_libraries(csolve_gui_lib PRIVATE csolve_warnings)
+target_precompile_headers(csolve_gui_lib PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}/pch.hpp")
 
 if(APPLE)
   add_executable(csolve-gui MACOSX_BUNDLE main_gui.cpp)
@@ -89,40 +87,31 @@ elseif(WIN32)
 else()
   add_executable(csolve-gui main_gui.cpp)
 endif()
-target_link_libraries(csolve-gui PRIVATE csolve_gui_lib)
+set_target_properties(csolve-gui PROPERTIES
+  OUTPUT_NAME "aerosol-inverse-solver-cpp-gui")
+target_link_libraries(csolve-gui PRIVATE csolve_gui_lib csolve_warnings)
+# Reuse the GUI PCH (STL + Eigen + ImGui/ImPlot) for the executable too.
+# main_gui.cpp pulls Eigen transitively (app.hpp -> args.hpp -> inverse.hpp),
+# so the shared PCH pays off here as well. GLFW/OpenGL stay in the translation
+# unit: they need per-platform macros (GLFW_INCLUDE_NONE, NOMINMAX,
+# GL_SILENCE_DEPRECATION) defined before the include and differ by platform.
+target_precompile_headers(csolve-gui PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}/pch.hpp")
 
 if(APPLE)
-  set(CSOLVE_MACOS_BUNDLE_IDENTIFIER "ru.dvo.csolve" CACHE STRING
+  set(CSOLVE_MACOS_BUNDLE_IDENTIFIER "ru.dvo.aerosol-inverse-solver-cpp" CACHE STRING
       "CFBundleIdentifier of the macOS application bundle")
-  set(CSOLVE_MACOS_CODESIGN_IDENTITY "-" CACHE STRING
-      "Codesign identity for csolve-gui.app ('-' = ad-hoc, empty = skip)")
+  csolve_configure_macos_bundle(csolve-gui
+    BUNDLE_NAME "Aerosol Inverse Solver"
+    BUNDLE_IDENTIFIER "${CSOLVE_MACOS_BUNDLE_IDENTIFIER}"
+    ICON_FILE "${CSOLVE_ICONS_DIR}/macos/csolve-gui.icns")
+elseif(WIN32)
+  csolve_configure_windows_icon(csolve-gui
+    "${CSOLVE_ICONS_DIR}/windows/csolve-gui.ico")
+endif()
 
-  if(CMAKE_OSX_DEPLOYMENT_TARGET)
-    set(CSOLVE_MACOS_MIN_VERSION "${CMAKE_OSX_DEPLOYMENT_TARGET}")
-  else()
-    execute_process(COMMAND sw_vers -productVersion
-      OUTPUT_VARIABLE _csolve_macos_version OUTPUT_STRIP_TRAILING_WHITESPACE)
-    # clang defaults the deployment target to the host major version, so match
-    # that instead of claiming a newer minimum than the binary requires.
-    string(REGEX MATCH "^[0-9]+" _csolve_macos_major "${_csolve_macos_version}")
-    if(_csolve_macos_major)
-      set(CSOLVE_MACOS_MIN_VERSION "${_csolve_macos_major}.0")
-    else()
-      set(CSOLVE_MACOS_MIN_VERSION "14.0")
-    endif()
-  endif()
-
-  target_sources(csolve-gui PRIVATE csolve.icns)
-  set_source_files_properties(csolve.icns PROPERTIES
-    MACOSX_PACKAGE_LOCATION "Resources")
-  set_target_properties(csolve-gui PROPERTIES
-    MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in"
-    MACOSX_BUNDLE_BUNDLE_NAME "csolve"
-    MACOSX_BUNDLE_GUI_IDENTIFIER "${CSOLVE_MACOS_BUNDLE_IDENTIFIER}"
-    MACOSX_BUNDLE_BUNDLE_VERSION "${CSOLVE_VERSION_STRING}"
-    MACOSX_BUNDLE_SHORT_VERSION_STRING "${CSOLVE_VERSION_STRING}"
-    MACOSX_BUNDLE_COPYRIGHT "© 2026 Шмирко Константин Александрович"
-    MACOSX_BUNDLE_ICON_FILE "csolve.icns")
+if(UNIX AND NOT APPLE)
+  csolve_install_linux_icons(csolve-gui "aerosol-inverse-solver-cpp-gui")
 endif()
 
 # Keep a font with Cyrillic/Greek glyphs next to the binary; inside a macOS
@@ -150,20 +139,5 @@ if(EXISTS "${CSOLVE_GUI_FONT_FILE}")
               "${CSOLVE_GUI_FONT_LICENSE}"
               "${CSOLVE_GUI_RESOURCE_DIR}/fonts/LICENSE-NotoSans.txt"
       COMMENT "Copying bundled GUI font license")
-  endif()
-endif()
-
-if(APPLE AND NOT CSOLVE_MACOS_CODESIGN_IDENTITY STREQUAL "")
-  find_program(CSOLVE_CODESIGN_EXECUTABLE codesign)
-  if(CSOLVE_CODESIGN_EXECUTABLE)
-    # A separate target: the bundle's Info.plist and resources may be updated
-    # without relinking the executable, which would leave a stale signature.
-    add_custom_target(csolve-gui-sign ALL
-      COMMAND "${CSOLVE_CODESIGN_EXECUTABLE}" --force
-              --sign "${CSOLVE_MACOS_CODESIGN_IDENTITY}"
-              "$<TARGET_BUNDLE_DIR:csolve-gui>"
-      DEPENDS csolve-gui
-      COMMENT "Signing csolve-gui.app (${CSOLVE_MACOS_CODESIGN_IDENTITY})"
-      VERBATIM)
   endif()
 endif()

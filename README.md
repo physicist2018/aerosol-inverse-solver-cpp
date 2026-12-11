@@ -1,9 +1,5 @@
-# csolve (C++ / Eigen)
+# Aerosol Inverse Solver (C++ / Eigen)
 
-Переписывание [`csolve-go`](../Go/csolve-go) на C++23 с Eigen и CMake.
-Сохранены численные алгоритмы, форматы входных/выходных данных и структура
-отчётов. GUI реализован отдельным приложением `csolve-gui` на Dear ImGui +
-ImPlot; TUI не переносился.
 
 ## Что реализовано
 
@@ -74,7 +70,7 @@ ImPlot; TUI не переносился.
 - **Параллельный расчёт**: сборка матриц `A` и перебор решений распараллелены
   по независимым окнам `(m, r0, r1)`; число потоков — `--jobs N` (0 = авто)
   или `CSOLVE_JOBS`; результат детерминирован и не зависит от числа потоков.
-- **GUI (`csolve-gui`, опционально)**: Dear ImGui + ImPlot, docking-раскладка,
+- **GUI (`aerosol-inverse-solver-cpp-gui`, опционально)**: Dear ImGui + ImPlot, docking-раскладка,
   формы всех параметров, интерактивные графики (распределение, огибающие,
   коэффициенты, моменты, δ_l, спектры, ансамбль, диагностика `cond`/`||A||`),
   batch-таблица и сводные профили по высотам, автосохранение результатов в
@@ -86,7 +82,7 @@ ImPlot; TUI не переносился.
 
 ## Не портировано
 
-- `--tui` (GUI доступен отдельным бинарником `csolve-gui`, а не флагом CLI);
+- `--tui` (GUI доступен отдельным бинарником `aerosol-inverse-solver-cpp-gui`, а не флагом CLI);
 - растровый/PDF-вывод во внутреннем бэкенде: `--plotting internal` умеет
   только SVG; для `pdf|png` используйте `--plotting gnuplot`;
 - чтение сжатых таблиц `.gz` (поддерживается только несжатый `data.txt`).
@@ -128,7 +124,7 @@ cmake --build build -j
 ctest --test-dir build --output-on-failure
 ```
 
-Бинарник: `build/csolve` (`build\csolve.exe`).
+Бинарник: `build/aerosol-inverse-solver-cpp` (`build\aerosol-inverse-solver-cpp.exe`).
 
 ### GUI
 
@@ -144,37 +140,68 @@ cmake --build build -j
 
 ```bash
 # macOS — обычное приложение в формате .app
-open build/gui/csolve-gui.app
+open build/gui/aerosol-inverse-solver-cpp-gui.app
 # Linux / Windows
-./build/gui/csolve-gui
+./build/gui/aerosol-inverse-solver-cpp-gui
 ```
 
-На macOS GUI собирается как приложение `csolve-gui.app` (Info.plist,
+После завершения расчёта окно «Результаты» само открывается на вкладке
+«Распределение» (после пакетного — на «Batch»); из вкладок-редакторов
+(«JSON измерений», «Batch-файл») переключение не уводит. Полоса прогресса
+монотонна: доли идут только вперёд, без откатов между стадиями и высотами.
+
+На macOS GUI собирается как приложение `aerosol-inverse-solver-cpp-gui.app` (Info.plist,
 иконка, ad-hoc подпись). Идентификатор подписи задаётся переменной
 `CSOLVE_MACOS_CODESIGN_IDENTITY` (по умолчанию `-`, то есть ad-hoc; пустое
-значение отключает подпись).
+значение отключает подпись). На Windows иконка встраивается в `.exe` через
+`.rc` + `.ico`, на Linux — `.desktop` и PNG в тему `hicolor`.
 
 При первой конфигурации CMake скачивает GLFW 3.5.1, Dear ImGui 1.91.9-docking
 и ImPlot 0.16 через FetchContent (нужен доступ в сеть). Linux: нужны заголовки
-OpenGL и X11 (`libgl1-mesa-dev libx11-dev libxrandr-dev libxinerama-dev
-libxcursor-dev libxi-dev`); Wayland в этой сборке отключён. macOS: OpenGL 3.2
+OpenGL и X11 (`libgl1-mesa-dev libx11-dev libxext-dev libxrandr-dev
+libxinerama-dev libxcursor-dev libxi-dev`); Wayland в этой сборке отключён.
+macOS: OpenGL 3.2
 (фреймворк OpenGL, deprecated, но работает); Windows: MinGW-w64.
 
 Вместе с приложением кладётся `fonts/NotoSans-Regular.ttf` (Noto Sans, SIL OFL
 1.1; CMake копирует его из `third_party/fonts/`). На macOS шрифт лежит в
-`csolve-gui.app/Contents/Resources/fonts/`, на Linux и Windows — рядом с
+`aerosol-inverse-solver-cpp-gui.app/Contents/Resources/fonts/`, на Linux и Windows — рядом с
 бинарником. GUI сначала ищет этот файл, затем `CSOLVE_GUI_FONT`, затем
 системные шрифты. Если ни один не найден, GUI запускается со стандартным
 ASCII-шрифтом ImGui и предупреждает об этом в логе.
 
 Раскладка (`imgui.ini`) и параметры расчёта (`settings.ini`, включая редактор
-измерений) сохраняются при выходе и восстанавливаются при запуске. На macOS
-они лежат в `~/Library/Application Support/csolve-gui` (внутри `.app` писать
-нельзя: пакет может быть доступен только для чтения), на Linux и Windows —
-рядом с исполняемым файлом. Каталог переопределяется переменной
+измерений) сохраняются при выходе и восстанавливаются при запуске. Каталог
+настроек: `~/Library/Application Support/csolve-gui` (macOS),
+`%APPDATA%\csolve-gui` (Windows), `$XDG_CONFIG_HOME/csolve-gui` или
+`~/.config/csolve-gui` (Linux); рядом с исполняемым файлом — только как
+запасной вариант. Каталог переопределяется переменной
 `CSOLVE_GUI_CONFIG=/path/to/dir`. Старая `csolve-gui.ini` из текущего каталога
 при первом запуске автоматически копируется в каталог настроек. Режим
 `--selftest` не изменяет настройки и раскладку.
+
+Workflow `release.yml` запускается по тегам вида `v1.2.3` и делает всё в
+одном прогоне: сборка, тесты, упаковка и публикация GitHub Release. Три
+целевые сборки:
+
+| сборка | архив | содержимое |
+|---|---|---|
+| `linux-gcc-x86-64` | `aerosol-inverse-solver-cpp-linux-x86_64.tar.gz` | CLI + GUI + Web UI + WebView |
+| `win_x86_64` | `aerosol-inverse-solver-cpp-windows-x86_64.zip` | CLI + GUI + Web UI + WebView + DLL |
+| `mac_arm64` | `aerosol-inverse-solver-cpp-macos-arm64.zip` | CLI + GUI.app + Web UI + WebView.app |
+
+Windows собирается один раз и даёт два результата: релизный zip и артефакт
+`aerosol-inverse-solver-cpp-gui-windows-x64` (вкладка Actions) — тот же каталог,
+«распаковал и запустил». Оба содержат `aerosol-inverse-solver-cpp.exe`,
+`aerosol-inverse-solver-cpp-gui.exe`, `aerosol-inverse-solver-cpp-web.exe`,
+`aerosol-inverse-solver-cpp-webview.exe`, `fonts/`, `README.md`, `LICENSE`
+и все несистемные DLL рядом — запускаются без установленного MSYS2. Веб-статика
+встроена в `.exe`, отдельный `webui-vue/` не нужен.
+Набор DLL выводится из таблиц импорта PE-файлов (с рекурсией по зависимостям),
+поэтому архив всегда содержит замыкание runtime-библиотек MinGW. Скрипт
+`.github/scripts/package-windows.sh` заодно проверяет готовый каталог:
+запускает `aerosol-inverse-solver-cpp.exe --version` с `PATH`, ограниченным `System32` — если
+какого-то DLL не хватает, сборка падает и битый архив не публикуется.
 
 При запуске из Finder macOS передаёт приложению рабочий каталог `/`, куда
 нельзя писать; GUI в этом случае переключается на домашний каталог, поэтому
@@ -192,20 +219,148 @@ ASCII-шрифтом ImGui и предупреждает об этом в лог
 
 GUI и CLI используют один и тот же `csolve_core`: расчёт (`computeRun`),
 прогресс/отмена и экспорт вынесены в `src/service.*` и `src/progress.hpp`.
-Релизные архивы macOS arm64 (`csolve-macos-arm64.zip`) и Windows x86_64
-содержат оба приложения (`csolve` и `csolve-gui.app` / `csolve-gui.exe`);
-Linux x86_64 пока содержит CLI. Пакет macOS подписан ad-hoc и не нотаризован,
+Все релизные архивы содержат CLI, GUI, Web UI и WebView:
+Linux x86_64 — `aerosol-inverse-solver-cpp`, `aerosol-inverse-solver-cpp-gui`,
+`aerosol-inverse-solver-cpp-web`, `aerosol-inverse-solver-cpp-webview` (плюс
+`fonts/` и `share/` с иконками; веб-статика встроена в исполняемые файлы),
+macOS arm64 — те же
+исполняемые файлы плюс `aerosol-inverse-solver-cpp-gui.app` и
+`aerosol-inverse-solver-cpp-webview.app`, Windows x86_64 — соответствующие
+`.exe` и DLL рядом. Пакет macOS подписан ad-hoc и не нотаризован,
 поэтому после скачивания Gatekeeper может потребовать первый запуск через
 правый клик → «Открыть» (либо снять quarantine:
-`xattr -dr com.apple.quarantine csolve-gui.app`).
+`xattr -dr com.apple.quarantine aerosol-inverse-solver-cpp-gui.app`).
 
 Smoke-проверка GUI (запускает небольшой демо-расчёт через рабочий поток и
 завершает процесс с кодом 0/1):
 
 ```bash
-./build/gui/csolve-gui.app/Contents/MacOS/csolve-gui --selftest   # macOS
-./build/gui/csolve-gui --selftest                                # Linux/Windows
+./build/gui/aerosol-inverse-solver-cpp-gui.app/Contents/MacOS/aerosol-inverse-solver-cpp-gui --selftest   # macOS
+./build/gui/aerosol-inverse-solver-cpp-gui --selftest                                # Linux/Windows
 ```
+
+### Web UI
+
+Браузерный интерфейс `aerosol-inverse-solver-cpp-web` повторяет функциональность Dear ImGui
+приложения (параметры, редакторы, лог, все вкладки результатов, экспорт) и
+работает как однопользовательское локальное приложение. Графики — Plotly
+(WebGL-рендеринг, `scattergl`; без WebGL-контекста — откат на SVG),
+ядро то же (`csolve_core`), а общая оркестрация (job, настройки, автосохранение)
+вынесена в `csolve_applib`.
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCSOLVE_BUILD_WEBUI=ON
+cmake --build build -j
+./build/webui/aerosol-inverse-solver-cpp-web --open        # http://127.0.0.1:8765
+```
+
+При первой конфигурации CMake скачивает cpp-httplib (header-only) и
+`plotly.min.js` (для офлайна; `-DCSOLVE_FETCH_PLOTLY=OFF` оставляет загрузку
+Plotly с CDN). Сервер по умолчанию слушает `127.0.0.1` и не требует
+аутентификации — это локальное однопользовательское приложение, не выставляйте
+порт наружу без обратного прокси/авторизации.
+
+Кривые и маркеры рисуются через WebGL (`scattergl`), поэтому зум и
+панорамирование остаются плавными на плотных сериях; если WebGL-контекст
+недоступен, клиент автоматически откатывается на SVG. Тепловая карта
+диагностики остаётся в SVG (`heatmapgl` в Plotly 2.x объявлен устаревшим,
+а сетка там небольшая). Доверительные «огибающие» строятся одной замкнутой
+полилинией (`fill: 'toself'`), потому что `tonexty` в WebGL-движке
+заполняется не в ту сторону, что в SVG (`tools/test_bandtrace.js` проверяет
+построение полигона).
+
+После завершения расчёта активной становится вкладка с результатами:
+«Распределение» для одиночного расчёта и «Batch» для пакетного. Вкладки-редакторы
+(«JSON измерений», «Batch-файл») при завершении не закрываются, а при ошибке или
+отмене вкладка не меняется.
+
+Опции: `--host`, `--port`, `--static-dir DIR`, `--open`
+(открыть браузер), `--selftest` (демо-расчёт без запуска сервера, код 0/1).
+Статические файлы (Vue-клиент, `plotly.min.js`, `vue.esm-browser.prod.js`)
+встраиваются в бинарник при сборке (`-DCSOLVE_EMBED_WEBUI=ON`, по умолчанию),
+поэтому `webui-vue/` рядом с исполняемым файлом не нужен. `--static-dir DIR`
+по-прежнему работает как запасной источник файлов, которых нет во встроенном
+наборе.
+
+### WebView
+
+`aerosol-inverse-solver-cpp-webview` — отдельный исполняемый файл с нативным
+окном: WKWebView на macOS, WebView2 на Windows и WebKitGTK на Linux. Внутри
+окна — тот же Vue/Plotly интерфейс, что и у `csolve-web`; HTTP-сервер
+поднимается в фоновом потоке на `127.0.0.1` и свободном порту.
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCSOLVE_BUILD_WEBVIEW=ON
+cmake --build build -j
+# macOS
+open build/webui/aerosol-inverse-solver-cpp-webview.app
+# Linux / Windows
+./build/webui/aerosol-inverse-solver-cpp-webview
+```
+
+Опция `CSOLVE_BUILD_WEBVIEW` по умолчанию включена на macOS/Windows и на
+Linux при наличии `webkit2gtk-4.1`. Для Linux нужны `libgtk-3-dev` и
+`libwebkit2gtk-4.1-dev`; на Windows требуется установленный WebView2 Runtime
+(есть в Windows 11 и большинстве Windows 10).
+
+Опции: `--host`, `--port 0` (0 — свободный порт), `--static-dir DIR`,
+`--selftest` (проверка сервера без окна), `--help`.
+На macOS WebView собирается в `.app` с иконкой; на Windows иконка встроена в
+`.exe`, на Linux поставляются `.desktop` и PNG для `hicolor`.
+
+Интерфейс — Vue 3 ESM-клиент: компонентная структура, декларативная
+реактивность, Plotly; без сборщика. Статика и рантаймы Plotly/Vue
+встраиваются в бинарник (`-DCSOLVE_EMBED_WEBUI=ON`, по умолчанию), так что
+`.app`/`.exe` самодостаточны; `webui-vue/` рядом не требуется.
+
+Открытие JSON/batch и кнопки «Сохранить в файл…» в WebView используют
+**нативные диалоги ОС** (`NSOpenPanel`/`NSSavePanel` на macOS,
+`GetOpenFileName`/`GetSaveFileName` на Windows, GTK FileChooser на Linux);
+в обычном браузере — штатный file picker, File System Access API или
+скачивание.
+
+`--static-dir DIR` — запасной каталог статики для файлов, которых нет во
+встроенном наборе (встроенные всегда в приоритете). `-DCSOLVE_EMBED_WEBUI=OFF`
+отключает встраивание (тогда статика снова раскладывается в `webui-vue/` рядом
+с бинарником или в `Contents/Resources` бандла). `-DCSOLVE_FETCH_VUE=OFF`
+отключает скачивание рантайма Vue (тогда положите `vue.esm-browser.prod.js` в
+`webui/vue/`).
+
+#### Скриншоты Vue-клиента
+
+![Распределение](docs/screenshots/vue-distribution.png)
+
+![Коэффициенты](docs/screenshots/vue-coefficients.png)
+
+![Спектры](docs/screenshots/vue-spectra.png)
+
+![JSON измерений](docs/screenshots/vue-json.png)
+
+![Batch](docs/screenshots/vue-batch.png)
+
+#### Паритет Vue ↔ Dear ImGui (ручной чеклист)
+
+- [x] Режим (одиночный/Batch), блоки «Измерения» и «Batch-профиль».
+- [x] Условные поля и disable: `spline`/`monotone`, `γ fixed`/`cv`/`err`,
+  `depolRatioCons`, `spectra`, смесь `sphere+...`, демо, `hasMReal/hasMImag`;
+  `regOrder`/`nonneg` — disabled.
+- [x] Запуск/отмена, прогресс, статус, память, лог (автопрокрутка/очистка).
+- [x] Вкладки: Распределение (+ кумулятивный объём), Коэффициенты (+таблица),
+  Моменты, δ_l, Спектры, Ансамбль, Диагностика, Batch (таблица/высота/сводные),
+  JSON измерений, Batch-файл.
+- [x] Редакторы: структурные таблицы + «Текстовый режим» (применение при
+  выключении), загрузка/сохранение по пути.
+- [x] Экспорт JSON/SVG/отчёт (.docx/.odt), отчёт batch.
+- [x] `--static-dir` для переопределения каталога статики.
+
+API (JSON): `GET /api/state`, `POST /api/args`, `POST /api/flags`,
+`POST /api/measurement`, `POST /api/measurement/parse`,
+`POST /api/batch`, `POST /api/run?mode=single|batch`, `POST /api/cancel`,
+`GET /api/status`, `GET /api/log?since=N`, `POST /api/log/clear`,
+`GET /api/result/*`, `GET /api/batch/*`,
+`POST /api/export/{json,plots,report,batch-report}`.
+Единицы величин совпадают с GUI; конвертация в µm³/см³ и маскирование
+неположительных значений для лог-шкал выполняется на клиенте как в ImPlot.
 
 ## Запуск
 
@@ -213,14 +368,14 @@ Smoke-проверка GUI (запускает небольшой демо-ра�
 `bases/` нужен только для `CSOLVE_BASES` и `--tables`.
 
 ```bash
-./build/csolve                                   # демо, agglomerate
-./build/csolve --data measurements.json --json out.json
-./build/csolve --data measurements.json --type sphere --table-cback 4pi
-./build/csolve --type sphere+agglomerate --sphere-frac 0.5
-./build/csolve --batch profile.txt --batch-out-dir results --lidar-ratio-cons
-./build/csolve --data measurements.json --out result.png --plot-format png
-./build/csolve --data measurements.json --report report.docx
-./build/csolve --batch profile.txt --batch-out-dir results --report report.odt
+./build/aerosol-inverse-solver-cpp                                   # демо, agglomerate
+./build/aerosol-inverse-solver-cpp --data measurements.json --json out.json
+./build/aerosol-inverse-solver-cpp --data measurements.json --type sphere --table-cback 4pi
+./build/aerosol-inverse-solver-cpp --type sphere+agglomerate --sphere-frac 0.5
+./build/aerosol-inverse-solver-cpp --batch profile.txt --batch-out-dir results --lidar-ratio-cons
+./build/aerosol-inverse-solver-cpp --data measurements.json --out result.png --plot-format png
+./build/aerosol-inverse-solver-cpp --data measurements.json --report report.docx
+./build/aerosol-inverse-solver-cpp --batch profile.txt --batch-out-dir results --report report.odt
 ```
 
 При `--report` формат графиков всегда `svg` (это требуется для встраивания в
@@ -249,14 +404,14 @@ Altitude b355 b532 b1064 a355 a532 dep532
 
 Столбцы: `b<nm>` — β, `a<nm>` — α, `dep<nm>` — измеренная δ_l (%). Полный
 список опций — в разделе «Опции командной строки» ниже (краткая сводка:
-`./build/csolve --help`).
+`./build/aerosol-inverse-solver-cpp --help`).
 
 Единицы: `β` — `1/(m·sr)`, `α` — `1/m`, радиусы — мкм, `dV/dln r` и `V` — в
 `µm³/cm³`.
 
 ## Опции командной строки
 
-`./build/csolve --help` печатает краткую сводку. Логические флаги принимают
+`./build/aerosol-inverse-solver-cpp --help` печатает краткую сводку. Логические флаги принимают
 необязательное значение `=true|false|1|0` (например, `--nonneg=false`). Опции
 `--tables` и `--type` взаимоисключающие. Радиусы — мкм, `β` — `1/(m·sr)`,
 `α` — `1/m`.
@@ -276,19 +431,19 @@ Altitude b355 b532 b1064 a355 a532 dep532
 
 | Опция | По умолчанию | Назначение |
 |---|---|---|
-| `--method monotone\|spline` | `monotone` | монотонные неотрицательные приращения (NNLS) или B-сплайн. |
+| `--method monotone\|spline` | `spline` | монотонные неотрицательные приращения (NNLS) или B-сплайн. |
 | `--degree N` | `1` | степень B-сплайна, 1..4 (только `spline`). |
 | `--n-basis N` | `7` | число базисных функций на окно (`spline`). |
 | `--v-bins N` | `0` | число бинов на окно (`monotone`), `0` — авто. |
 | `--reg-order N` | `2` | порядок оператора гладкости `D`, 0..2 (0 — Тихонов, 1 — 1-я разность, 2 — 2-я); только `monotone` — для `spline` фиксируется в 2. |
-| `--solver svd\|chol\|qr` | `svd` | решатель окна: SVD, нормальные уравнения + Холецкий или ColPiv QR; при вырождении `chol`/`qr` откатываются на SVD. При `chol` число SVD-откатов печатается в лог после перебора (`solver chol: SVD fallback count = N`). |
+| `--solver svd\|chol\|qr` | `chol` | решатель окна: SVD, нормальные уравнения + Холецкий или ColPiv QR; при вырождении `chol`/`qr` откатываются на SVD. При `chol` число SVD-откатов печатается в лог после перебора (`solver chol: SVD fallback count = N`). |
 | `--kernel-order N` | `3` | искомое `dN/dS/dV/d(r⁴N)` по `dln r` (1..4); результат пересчитывается в `dV/dln r`. |
 | `--r0-min/--r0-max V` | `0.05/0.3` | сканирование начала окна, мкм. |
 | `--nr0 N` | `7` | число значений `r0`. |
 | `--r1-min/--r1-max V` | `0.45/3.0` | сканирование конца окна, мкм (сверху ограничивается покрытием таблиц). |
 | `--nr1 N` | `7` | число значений `r1`. |
 | `--min-ratio V` | `4` | требование `r1 ≥ min-ratio·r0`; более узкие окна отбрасываются. |
-| `--best V` | `0.05` | сколько лучших решений усреднять: целое число или доля (<1) от всех. |
+| `--best V` | `50` | сколько лучших решений усреднять: целое число или доля (<1) от всех. |
 
 > Для смеси (`sphere+...`) нижняя граница покрытия восстанавливается
 > автоматически: если `--r0-min` ниже пересечения x-диапазонов таблиц, он
@@ -346,7 +501,7 @@ Altitude b355 b532 b1064 a355 a532 dep532
 | Опция | По умолчанию | Назначение |
 |---|---|---|
 | `--depol-ratio-cons` / `--no-depol-ratio-cons` | вкл. | учитывать измеренную `δ_l` как ограничение (применяется только при наличии измерений деполяризации). |
-| `--depol-ratio-w V` | `1` | вес ограничения `δ_l`. |
+| `--depol-ratio-w V` | `0.001` | вес ограничения `δ_l`. |
 | `--depol-ratio-mode func\|rank` | `func` | ограничение в функционале (`func`) или ранжирование решений (`rank`). |
 | `--spectra` / `--no-spectra` | вкл. | считать `α(λ)`, `β(λ)`, `S=α/β`, `δ_l(λ)`. |
 | `--spectrum-points N` | `40` | число точек спектральной сетки, 2..512. |
@@ -366,7 +521,7 @@ Altitude b355 b532 b1064 a355 a532 dep532
 |---|---|---|
 | `--batch FILE` | — | TXT-профиль по высотам (заголовок `Altitude ...`). |
 | `--batch-out-dir DIR` | каталог файла | каталог выходных файлов batch. |
-| `--batch-thin V` | `0` | окно усреднения по высоте, м (`0` — выкл.). |
+| `--batch-thin V` | `300` | окно усреднения по высоте, м (`0` — выкл.). |
 | `--lidar-ratio-cons` | `false` | сглаживание `S=α/β` вдоль высоты. |
 | `--lidar-ratio-w V` | `1` | вес ограничения `S(alt)`. |
 | `--lidar-ratio-iter N` | `5` | число итераций ограничения. |
@@ -378,8 +533,8 @@ Altitude b355 b532 b1064 a355 a532 dep532
 | `--json FILE` | — | записать JSON-результат. |
 | `--out FILE` | `result.<ext>` | файл графика (при `--report` расширение форсируется в `.svg`). |
 | `--out-dir DIR` | — | каталог для относительных путей вывода. |
-| `--plotting gnuplot\|internal` | `gnuplot` | бэкенд графиков (`internal` — нативный SVG без внешних зависимостей). |
-| `--plot-format pdf\|png\|svg` | `pdf` | формат графиков (`internal` умеет только `svg`). |
+| `--plotting gnuplot\|internal` | `internal` | бэкенд графиков (`internal` — нативный SVG без внешних зависимостей). |
+| `--plot-format pdf\|png\|svg` | `svg` | формат графиков (`internal` умеет только `svg`). |
 | `--plot-dpi V` | `150` | принимается для совместимости. |
 | `--plot-font-size V` | `12` | размер шрифта (`0` — авто, иначе 4..72). |
 | `--plot-best-limit N` | `0` | максимум кривых лучших решений (`0` — все). |
@@ -423,21 +578,27 @@ Altitude b355 b532 b1064 a355 a532 dep532
 
 ```bash
 ctest --test-dir build --output-on-failure
+# либо напрямую, со списком тестов и фильтром по подстроке имени:
+./build/csolve_tests --list
+./build/csolve_tests Ensembl
 ```
 
-69 тестов: сплайн, квадратура, B-сплайны, NNLS, разбор таблиц, геометрия бинов,
+85 тестов: сплайн, квадратура, B-сплайны, NNLS, разбор таблиц, геометрия бинов,
 кумулятивный объём, порядки ядра, SVD-обусловленность, сглаживание, CLI,
 аналитическая проверка δ_l, сетка спектров, встроенные таблицы, нормировка
 смеси, билинейная интерполяция смеси по `(mre, mim)` и пересечение x-диапазонов,
 сквозные прогоны monotone/spline/embedded, пакетный режим, смесь,
 именование графиков, отчёты `.docx/.odt` (ZIP, XML, SVG), сервисный API
 (`computeRun`, прогресс, отмена), round-trip JSON измерений, batch-текста и
-настроек GUI, экспорт результата в заданный каталог.
+настроек GUI, экспорт результата в заданный каталог, золотые тексты
+консольных отчётов, ансамбль решений, значения `result.json`.
 
 ## Структура
 
 ```
-src/common.*      константы, сетки, интерполяция
+src/common.*      константы, сетки, интерполяция, findInterval
+src/strutil.hpp   общие строковые утилиты (trim, поля, parseDouble)
+src/crc32.hpp     общий CRC-32 (CSB1-контейнер, ZIP-отчёты)
 src/spline.*      кубический сплайн not-a-knot
 src/linalg.*      SVD-МНК, NNLS, нормальные уравнения + LLT/LDLT, ленточный Холецкий
 src/basis.*       Гаусс–Лежандр, B-сплайны, геометрия окон/бинов
@@ -466,9 +627,16 @@ src/report.*      консольный отчёт
 src/report_doc.*  отчёты .docx/.odt: ZIP, DOCX/ODT XML, встраивание SVG
 src/run.*         конвейер и main
 tests/            unit + сквозные тесты
-tools/            генератор встроенных таблиц и иконки .icns (make_icon.py)
-gui/              Dear ImGui приложение: формы, редакторы, ImPlot, batch,
-                  Info.plist.in и csolve.icns для macOS-пакета
+tools/            генераторы встроенных таблиц и статики Web UI; make_icons.py (.icns/.ico/PNG)
+gui/              Dear ImGui приложение: формы, редакторы, ImPlot, batch
+applib/           общая оркестрация GUI и веба (job, настройки, автосохранение)
+webui/            браузерный UI (csolve-web) и WebView-окно (csolve-webview):
+                  cpp-httplib, JSON API, Plotly, webview/webview; Vue-статика
+                  встраивается в бинарник при сборке (webui_assets.*)
+icons/            готовые иконки (macOS/Windows/Linux); исходник WebView —
+                  icons/src/csolve-webview.svg, исходник GUI —
+                  gui/csolve-icon.svg
+cmake/            Info.plist.in и CsolveAppIcons.cmake (бандлы/иконки)
 third_party/      vendored Signalsmith plot (0BSD), Noto Sans (OFL)
 bases/            исходные таблицы (data.txt), встраиваются при сборке
 ```
@@ -488,5 +656,3 @@ Eigen::Matrix<double, Dynamic, Dynamic, ColMajor, 96, 64>
 ## Лицензия
 
 GPL-3.0-or-later. См. `LICENSE`.
-
-

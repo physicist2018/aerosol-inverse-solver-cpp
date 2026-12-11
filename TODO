@@ -1,0 +1,6 @@
+1. Каркас: vue/index.html, app.js, store.js, api.js, PlotlyChart; layout (левая панель/центр/лог); polling status/log. Запуск через --static-dir .../webui-vue.
+2. ParamsForm (основной выигрыш): перенос 60 полей + условия/reactivity/disable + правила; сверка паритета.
+3. LogPanel + статус/память/очистка/автоскролл.
+4. Вкладки результатов по одной: Distribution → Coefficients → Moments/Depol/Spectra → Ensemble/Diagnostics → Batch.
+5. Редакторы: Measurements (JSON-вкладка) и Batch-файл с «Текстовым режимом».
+6. Экспорт/About — готово; legacy удалён, Vue — единственный интерфейс.

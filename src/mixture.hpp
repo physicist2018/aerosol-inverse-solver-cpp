@@ -28,6 +28,9 @@ struct MixtureData {
   std::vector<std::unique_ptr<Table>> sphInterp;
   std::vector<const Table*> aSphTab, aNonTab;
   std::vector<KTable> ktsSph, ktsNon;
+  // Per-anchor depolarization kernels (S11/S22) used as the blend bases for
+  // `ds.kt` views; kept here so the borrowed pointers stay valid.
+  std::vector<std::vector<std::optional<KTable>>> depSph, depNon;  // [anchor][iw]
 
   int nSf = 1;
   std::vector<double> sfracGrid;
@@ -53,7 +56,7 @@ int nearestAnchorIdx(const MixtureData& md, double re, double im);
 std::shared_ptr<MixtureData> buildMixtureKernels(
     const Args& a, Console& c, const std::vector<Channel>& baseCh);
 
-DepolSet depolSetBuildMixed(const MixtureData& md,
+DepolSet depolSetBuildMixed(MixtureData& md,
                             const std::vector<double>& wl, double refWl,
                             double rMin, double rMax, double dxMax,
                             Console& c);

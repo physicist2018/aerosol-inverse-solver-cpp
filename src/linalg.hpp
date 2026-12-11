@@ -2,23 +2,15 @@
 // Copyright (C) 2026 Шмирко Константин Александрович <kshmirko@dvo.ru>
 #pragma once
 
+#include <optional>
 #include <vector>
 
 #include <Eigen/Dense>
 
 #include "common.hpp"
+#include "types.hpp"
 
 namespace csolve {
-
-// Linear solver used for the per-window least-squares systems.
-//   Svd      - JacobiSVD least squares (rank revealing, safe default).
-//   Cholesky - normal equations a^T a x = a^T b solved with Cholesky, with a
-//              deterministic SVD fallback whenever the normal matrix is not
-//              numerically positive definite (e.g. rank-deficient windows).
-//   ColPivQR - column-pivoting Householder QR on the (augmented) system,
-//              without forming normal equations; SVD fallback when rank
-//              deficient.
-enum class SolveBackend { Svd, Cholesky, ColPivQR };
 
 struct NormCond {
   double norm = 0.0;
@@ -52,8 +44,8 @@ VecT lstsqImpl(const MatT& a, const VecT& b) {
   }
   if (rank == 0) return x;
 
-  const auto U = svd.matrixU();
-  const auto V = svd.matrixV();
+  const auto& U = svd.matrixU();
+  const auto& V = svd.matrixV();
   for (int k = 0; k < rank; ++k)
     x += (U.col(k).dot(b) / sv(k)) * V.col(k);
   return x;
@@ -105,8 +97,11 @@ Vec nnlsBackend(const Mat& a, const Vec& b, SolveBackend backend);
 
 // Cholesky solve for a symmetric positive-definite band matrix.
 // band[i*(2*kb+1) + (j-i+kb)] = M[i][j]; factorized in place.
-std::vector<double> bandCholSolve(std::vector<double> band, int n, int kb,
-                                  const std::vector<double>& b);
+// Returns std::nullopt when a pivot is not positive (the system is not
+// numerically SPD), so the caller can fall back or propagate NaN.
+std::optional<std::vector<double>> bandCholSolve(std::vector<double> band, int n,
+                                                 int kb,
+                                                 const std::vector<double>& b);
 
 // Non-negative least squares (Lawson-Hanson): min ||a x - b||, x >= 0.
 Vec nnls(const Mat& a, const Vec& b);

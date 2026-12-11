@@ -66,7 +66,7 @@ TEST(ReportAppliedOptions) {
   a.argv = {"--data", "x y.json", "--r0-min", "-1", "-h"};
   const std::vector<std::string> lines = appliedOptionLines(a);
   CHECK(lines.size() == 5);
-  CHECK(lines[0] == "Повторить: csolve --data 'x y.json' --r0-min -1 -h");
+  CHECK(lines[0] == "Повторить: aerosol-inverse-solver-cpp --data 'x y.json' --r0-min -1 -h");
   CHECK(lines[1].empty());
   CHECK(lines[2] == "--data 'x y.json'");
   CHECK(lines[3] == "--r0-min -1");
@@ -87,7 +87,7 @@ TEST(WriteDocxStored) {
   ReportDoc doc;
   doc.title = "Title";
   doc.meta = "meta";
-  doc.options = {"Повторить: csolve --data x.json", "", "--data x.json"};
+  doc.options = {"Повторить: aerosol-inverse-solver-cpp --data x.json", "", "--data x.json"};
   doc.text = "=== Channel agreement ===\ng = 1 < 2 & 3\n";
   doc.warnings = "[warning] something happened";
 

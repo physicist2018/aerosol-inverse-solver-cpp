@@ -100,10 +100,31 @@ TEST(BandCholesky) {
       if (std::abs(i - j) <= kb)
         band[static_cast<std::size_t>(i * bw + (j - i + kb))] = M[i][j];
     }
-  const std::vector<double> x = bandCholSolve(band, n, kb, b);
+  const std::optional<std::vector<double>> x = bandCholSolve(band, n, kb, b);
+  CHECK(x.has_value());
+  if (!x) return;
   for (int i = 0; i < n; ++i)
-    CHECK_CLOSE("banded Cholesky", x[static_cast<std::size_t>(i)],
+    CHECK_CLOSE("banded Cholesky", (*x)[static_cast<std::size_t>(i)],
                 xt[static_cast<std::size_t>(i)], 1e-12);
+}
+
+TEST(BandCholeskySingular) {
+  // A zero band matrix is not positive definite: the solver must report
+  // failure instead of silently flooring the pivot.
+  const int n = 3, kb = 1;
+  const int bw = 2 * kb + 1;
+  const std::vector<double> band(static_cast<std::size_t>(n * bw), 0.0);
+  const std::vector<double> b(static_cast<std::size_t>(n), 1.0);
+  CHECK(!bandCholSolve(band, n, kb, b).has_value());
+}
+
+TEST(SmoothingDegenerateReturnsNaN) {
+  // Coincident x values make the fit system non-SPD; the documented NaN
+  // contract must hold instead of a silently corrupted fit.
+  const std::vector<double> x = {0.5, 0.5, 0.5, 0.5, 0.5};
+  const std::vector<double> y = {1.0, 2.0, 3.0, 4.0, 5.0};
+  const std::vector<double> fit = smoothingSplineFit(x, y, nullptr, 1.0, x);
+  for (double v : fit) CHECK(std::isnan(v));
 }
 
 TEST(Nnls) {
@@ -517,7 +538,7 @@ TEST(SmoothingConstant) {
 
 TEST(ArgsDefaults) {
   const Args a = parseArgs({"--tables", "dir"});
-  CHECK(a.method == Method::Monotone);
+  CHECK(a.method == Method::Spline);
   CHECK(a.regOrder == 2 && a.vBins == 0);
   CHECK(a.kernelOrder == kDefaultKernelOrder);
 
@@ -559,7 +580,15 @@ TEST(ArgsRejections) {
   CHECK(threw);
   threw = false;
   try {
-    (void)parseArgs({"--tables", "dir", "--no-nonneg"});
+    (void)parseArgs({"--tables", "dir", "--method", "monotone", "--no-nonneg"});
+  } catch (const std::exception&) {
+    threw = true;
+  }
+  CHECK(threw);
+  threw = false;
+  try {
+    (void)parseArgs({"--tables", "dir", "--n-basis",
+                     std::to_string(kMaxUnknowns + 1).c_str()});
   } catch (const std::exception&) {
     threw = true;
   }
@@ -675,8 +704,7 @@ TEST(DepolAnalytic) {
 
 TEST(EmbeddedTablesAvailable) {
   if (embedded::tables().empty()) {
-    std::printf("SKIP EmbeddedTablesAvailable: no embedded data\n");
-    return;
+    SKIP("no embedded data");
   }
   TableSource src = TableSource::embeddedType("sphere");
   CHECK(src.isBuiltin());
@@ -728,16 +756,13 @@ TEST(EmbeddedMatchesFile) {
   const auto entry =
       embedded::find("base_sph_25/average/mre_1.45_mim_0.00589/data.txt");
   if (!entry) {
-    std::printf("SKIP EmbeddedMatchesFile: table is not embedded\n");
-    return;
+    SKIP("table is not embedded");
   }
 #ifdef CSOLVE_SOURCE_DIR
   const std::filesystem::path p = std::filesystem::path(CSOLVE_SOURCE_DIR) /
                                   "bases" / std::string(entry->name);
   if (!std::filesystem::is_regular_file(p)) {
-    std::printf("SKIP EmbeddedMatchesFile: %s not found\n",
-                p.string().c_str());
-    return;
+    SKIP((std::string(p.string() + " not found").c_str()));
   }
   std::ifstream in(p, std::ios::binary);
   std::ostringstream ss;
@@ -746,14 +771,13 @@ TEST(EmbeddedMatchesFile) {
   const ParsedTable got = parseEmbeddedTable(*entry, false);
   checkSameParsedTable(got, want);
 #else
-  std::printf("SKIP EmbeddedMatchesFile: CSOLVE_SOURCE_DIR is not defined\n");
+  SKIP("CSOLVE_SOURCE_DIR is not defined");
 #endif
 }
 
 TEST(EmbeddedMatchesAllSources) {
   if (embedded::tables().empty()) {
-    std::printf("SKIP EmbeddedMatchesAllSources: no embedded data\n");
-    return;
+    SKIP("no embedded data");
   }
 #ifdef CSOLVE_SOURCE_DIR
   const std::filesystem::path root = CSOLVE_SOURCE_DIR;
@@ -775,7 +799,17 @@ TEST(EmbeddedMatchesAllSources) {
   CHECK(checked > 0);
   std::printf("checked %d embedded tables against sources\n", checked);
 #else
-  std::printf(
-      "SKIP EmbeddedMatchesAllSources: CSOLVE_SOURCE_DIR is not defined\n");
+  SKIP("CSOLVE_SOURCE_DIR is not defined");
 #endif
+}
+
+TEST(VolumeFractionMatchesNumberFraction) {
+  // Under the mixture model (shared r-grid, see README "Смесь sphere+...")
+  // the volume fraction of spheres equals their number (concentration)
+  // fraction; this characterization test pins that invariant.
+  CHECK_CLOSE("volume fraction 0", volumeFraction(0.0), 0.0, 1e-15);
+  CHECK_CLOSE("volume fraction 1", volumeFraction(1.0), 1.0, 1e-15);
+  CHECK_CLOSE("volume fraction 0.25", volumeFraction(0.25), 0.25, 1e-15);
+  CHECK(std::isnan(volumeFraction(
+      std::numeric_limits<double>::quiet_NaN())));
 }

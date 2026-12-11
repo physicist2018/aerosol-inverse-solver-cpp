@@ -43,7 +43,8 @@ std::string toUtf8(const fs::path& p) {
 #endif
 }
 
-// Directory of the running executable; configuration lives next to it.
+// Directory of the running executable; last-resort fallback for the
+// configuration directory when no per-user location is available.
 fs::path executableDir() {
 #if defined(_WIN32)
   std::wstring buf(MAX_PATH, L'\0');
@@ -76,13 +77,7 @@ fs::path executableDir() {
 }
 
 #if defined(__APPLE__)
-// A bundled executable lives in <bundle>/Contents/MacOS.
-bool insideAppBundle(const fs::path& exe) {
-  return exe.filename() == "MacOS" &&
-         exe.parent_path().filename() == "Contents";
-}
-
-// Per-user configuration for the .app: the bundle itself may be read-only
+// Per-user configuration: the bundle itself may be read-only
 // (Gatekeeper translocation) or installed system-wide.
 fs::path appSupportDir() {
   if (const char* home = std::getenv("HOME"); home != nullptr && *home != '\0')
@@ -154,23 +149,29 @@ bool split2(const std::string& text, std::string& a, std::string& b) {
 }  // namespace
 
 fs::path configDir() {
-  static const fs::path dir = [] {
-    if (const char* override = std::getenv("CSOLVE_GUI_CONFIG");
-        override != nullptr && *override != '\0')
-      return fs::path(override);
-    const fs::path exe = executableDir();
+  if (const char* override = std::getenv("CSOLVE_GUI_CONFIG");
+      override != nullptr && *override != '\0')
+    return fs::path(override);
 #if defined(__APPLE__)
-    if (insideAppBundle(exe)) {
-      const fs::path support = appSupportDir();
-      if (!support.empty()) return support;
-    }
+  const fs::path support = appSupportDir();
+  if (!support.empty()) return support;
+#elif defined(_WIN32)
+  if (const char* appdata = std::getenv("APPDATA");
+      appdata != nullptr && *appdata != '\0')
+    return fs::path(appdata) / "csolve-gui";
+#elif defined(__linux__)
+  if (const char* xdg = std::getenv("XDG_CONFIG_HOME");
+      xdg != nullptr && *xdg != '\0')
+    return fs::path(xdg) / "csolve-gui";
+  if (const char* home = std::getenv("HOME"); home != nullptr && *home != '\0')
+    return fs::path(home) / ".config" / "csolve-gui";
 #endif
-    if (!exe.empty()) return exe;
-    std::error_code ec;
-    const fs::path cwd = fs::current_path(ec);
-    return ec ? fs::path(".") : cwd;
-  }();
-  return dir;
+  // Portable fallback: keep the configuration next to the executable.
+  const fs::path exe = executableDir();
+  if (!exe.empty()) return exe;
+  std::error_code ec;
+  const fs::path cwd = fs::current_path(ec);
+  return ec ? fs::path(".") : cwd;
 }
 
 fs::path settingsPath() { return configDir() / "settings.ini"; }
@@ -329,18 +330,34 @@ bool saveSettings(const GuiSettings& s, std::string* error) {
         numStr(s.input.depWl[i]) + "," + numStr(value));
   }
 
-  std::ofstream file(settingsPath(), std::ios::binary | std::ios::trunc);
+  // Write to a temporary file and rename, so a crash or disk-full cannot
+  // corrupt an existing settings file.
+  const fs::path finalPath = settingsPath();
+  fs::path tmpPath = finalPath;
+  tmpPath += ".tmp";
+  std::ofstream file(tmpPath, std::ios::binary | std::ios::trunc);
   if (!file) {
     if (error != nullptr)
-      *error = "не удалось открыть файл настроек: " +
-               toUtf8(settingsPath());
+      *error = "не удалось открыть файл настроек: " + toUtf8(finalPath);
     return false;
   }
   file << out.str();
+  file.close();
   if (!file) {
     if (error != nullptr)
-      *error = "не удалось записать файл настроек: " +
-               toUtf8(settingsPath());
+      *error = "не удалось записать файл настроек: " + toUtf8(finalPath);
+    std::error_code ecRemove;
+    fs::remove(tmpPath, ecRemove);
+    return false;
+  }
+  std::error_code ecRename;
+  fs::rename(tmpPath, finalPath, ecRename);
+  if (ecRename) {
+    if (error != nullptr)
+      *error = "не удалось сохранить файл настроек: " + toUtf8(finalPath) +
+               ": " + ecRename.message();
+    std::error_code ecRemove;
+    fs::remove(tmpPath, ecRemove);
     return false;
   }
   return true;

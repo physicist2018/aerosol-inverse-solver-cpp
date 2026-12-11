@@ -83,7 +83,8 @@ std::vector<double> smoothingSplineFit(const std::vector<double>& x,
     }
   }
 
-  const std::vector<double> c = bandCholSolve(M, nbf, kb, rhs);
+  const std::optional<std::vector<double>> c = bandCholSolve(M, nbf, kb, rhs);
+  if (!c) return out;  // degenerate fit (e.g. coincident x): keep the NaN fill
 
   for (std::size_t k = 0; k < xeval.size(); ++k) {
     const auto [loc, span] = bsplineDerivWindow(U, p, 0, xeval[k]);
@@ -92,7 +93,7 @@ std::vector<double> smoothingSplineFit(const std::vector<double>& x,
     for (int a = 0; a < p + 1; ++a) {
       const int ia = base + a;
       if (ia >= 0 && ia < nbf)
-        val += c[static_cast<std::size_t>(ia)] * loc[static_cast<std::size_t>(a)];
+        val += (*c)[static_cast<std::size_t>(ia)] * loc[static_cast<std::size_t>(a)];
     }
     out[k] = val;
   }

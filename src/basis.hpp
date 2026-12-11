@@ -5,6 +5,8 @@
 #include <utility>
 #include <vector>
 
+#include "types.hpp"
+
 namespace csolve {
 
 std::pair<std::vector<double>, std::vector<double>> glNodesWeights(int order);
@@ -12,6 +14,12 @@ std::pair<std::vector<double>, std::vector<double>> glNodesWeights(int order);
 int findSpan(const std::vector<double>& knots, int nbf, int p, double u);
 std::vector<double> bsplineValues(const std::vector<double>& knots, int p,
                                   double t);
+// Non-allocating sibling of bsplineValues: writes the p+1 non-zero B-spline
+// values at t into N[0..p] (N must hold at least p+1 entries; 17 is safe) and
+// returns the knot span, so the values belong to basis indices
+// [span - p, span]. Returns -1 when there are no basis functions.
+int bsplineLocalSpan(const std::vector<double>& knots, int p, double t,
+                     double* N);
 std::vector<double> localBasis(const std::vector<double>& knots, int q,
                                double u, int i0, int m);
 std::vector<double> localDeriv(const std::vector<double>& knots, int p,
@@ -24,8 +32,6 @@ std::pair<std::vector<double>, int> bsplineDerivWindow(
 // that every sub-interval is at most maxLogSpan wide in ln r.
 std::pair<std::vector<double>, std::vector<double>> quadratureGrid(
     const std::vector<double>& breaks, int order, double maxLogSpan);
-
-enum class BasisKind { Spline, Bins };
 
 // Basis, quadrature and window geometry for [r0, r1].
 struct Geom {
