@@ -2,6 +2,7 @@
 #include "server.hpp"
 
 #include <atomic>
+#include <cctype>
 #include <cstdio>
 #include <fstream>
 #include <memory>
@@ -13,6 +14,7 @@
 #include <httplib.h>
 
 #include "json_value.hpp"
+#include "webui_assets.hpp"
 
 namespace webui {
 
@@ -65,6 +67,27 @@ bool readWhole(const std::string& path, std::string& out) {
   ss << in.rdbuf();
   out = ss.str();
   return true;
+}
+
+// Content type for the --static-dir fallback (embedded assets carry their own).
+std::string contentTypeForPath(const std::string& path) {
+  const std::size_t dot = path.find_last_of('.');
+  std::string ext;
+  if (dot != std::string::npos) {
+    ext = path.substr(dot + 1);
+    for (char& c : ext)
+      c = static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
+  }
+  if (ext == "html" || ext == "htm") return "text/html; charset=utf-8";
+  if (ext == "js" || ext == "mjs") return "text/javascript; charset=utf-8";
+  if (ext == "css") return "text/css; charset=utf-8";
+  if (ext == "json" || ext == "map") return "application/json; charset=utf-8";
+  if (ext == "svg") return "image/svg+xml";
+  if (ext == "png") return "image/png";
+  if (ext == "ico") return "image/x-icon";
+  if (ext == "wasm") return "application/wasm";
+  if (ext == "txt") return "text/plain; charset=utf-8";
+  return "application/octet-stream";
 }
 
 }  // namespace
@@ -400,17 +423,35 @@ void configureServer(httplib::Server& svr, Session& session,
   });
 
   // ---- static files -----------------------------------------------------
-  if (!opts.staticDir.empty()) {
-    svr.Get("/", [&](const httplib::Request&, httplib::Response& res) {
-      std::string html;
-      if (readWhole(opts.staticDir + "/index.html", html))
-        res.set_content(html, "text/html; charset=utf-8");
-      else
-        sendError(res, "index.html not found", 500);
+  // Embedded assets always win; --static-dir is a fallback for extra files
+  // (useful during development). Registered last so /api/* routes match first.
+  const bool haveEmbedded = hasEmbeddedAssets();
+  if (haveEmbedded || !opts.staticDir.empty()) {
+    svr.Get(R"(/.*)", [&, haveEmbedded](const httplib::Request& req,
+                                        httplib::Response& res) {
+      std::string rel = req.path;
+      if (rel.empty() || rel == "/")
+        rel = "index.html";
+      else if (rel.front() == '/')
+        rel.erase(rel.begin());
+
+      if (haveEmbedded) {
+        if (const EmbeddedAsset* asset = findEmbeddedAsset(rel)) {
+          res.set_content(asset->bytes->data(), asset->bytes->size(),
+                          asset->mime->c_str());
+          return;
+        }
+      }
+      if (!opts.staticDir.empty()) {
+        std::string body;
+        if (readWhole(opts.staticDir + "/" + rel, body)) {
+          res.set_content(body, contentTypeForPath(rel).c_str());
+          return;
+        }
+      }
+      res.status = 404;
+      res.set_content("Not found", "text/plain; charset=utf-8");
     });
-    if (!svr.set_mount_point("/", opts.staticDir))
-      std::fprintf(stderr, "warning: cannot mount static dir %s\n",
-                   opts.staticDir.c_str());
   }
 
 }

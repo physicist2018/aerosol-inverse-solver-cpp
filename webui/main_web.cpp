@@ -14,6 +14,7 @@
 #include "selftest.hpp"
 #include "session.hpp"
 #include "server.hpp"
+#include "webui_assets.hpp"
 
 namespace {
 
@@ -68,11 +69,14 @@ int main(int argc, char** argv) {
   if (opts.selftest) return selfTest();
 
   opts.staticDir = resolveStatic(opts, argc > 0 ? argv[0] : nullptr);
-  if (opts.staticDir.empty())
+  if (!opts.staticDir.empty())
+    std::fprintf(stderr, "static: %s%s\n", opts.staticDir.c_str(),
+                 webui::hasEmbeddedAssets() ? " (embedded wins)" : "");
+  else if (webui::hasEmbeddedAssets())
+    std::fprintf(stderr, "static: embedded\n");
+  else
     std::fprintf(stderr,
                  "warning: web UI assets not found; API only. Use --static-dir.\n");
-  else
-    std::fprintf(stderr, "static: %s\n", opts.staticDir.c_str());
 
   const std::string url = webui::makeUrl(opts.host, opts.port);
   if (opts.open) {

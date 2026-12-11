@@ -4,6 +4,12 @@
 
 include(FetchContent)
 
+# Embed the web UI assets (index.html, JS, CSS and the vendored Plotly/Vue
+# runtimes) directly into csolve-web and csolve-webview, so no webui-vue/
+# directory is needed next to the executable. --static-dir remains a fallback
+# for extra/dev files.
+option(CSOLVE_EMBED_WEBUI "Embed web UI assets into the binaries" ON)
+
 find_package(Threads REQUIRED)
 
 set(HTTPLIB_COMPILE OFF CACHE BOOL "" FORCE)
@@ -22,6 +28,7 @@ add_library(csolve_webui_lib STATIC
   server.cpp
   launcher.cpp
   selftest.cpp
+  webui_assets.cpp
 )
 target_include_directories(csolve_webui_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(csolve_webui_lib PUBLIC
@@ -64,6 +71,48 @@ if(CSOLVE_FETCH_VUE AND NOT EXISTS ${_webui_assets}/vue.esm-browser.prod.js)
   endif()
 endif()
 
+# --- embed assets into the binaries -------------------------------------
+if(CSOLVE_EMBED_WEBUI)
+  add_executable(csolve_embed_webui ${CMAKE_CURRENT_SOURCE_DIR}/../tools/embed_webui.cpp)
+  target_link_libraries(csolve_embed_webui PRIVATE csolve_warnings)
+
+  file(GLOB_RECURSE _webui_vue_src CONFIGURE_DEPENDS
+       "${CMAKE_CURRENT_SOURCE_DIR}/vue/*")
+
+  set(_webui_embed_extra)
+  set(_webui_embed_deps)
+  if(EXISTS ${_webui_assets}/plotly.min.js)
+    list(APPEND _webui_embed_extra
+         --extra plotly.min.js=${_webui_assets}/plotly.min.js)
+    list(APPEND _webui_embed_deps ${_webui_assets}/plotly.min.js)
+  endif()
+  if(EXISTS ${_webui_assets}/vue.esm-browser.prod.js)
+    list(APPEND _webui_embed_extra
+         --extra vue.esm-browser.prod.js=${_webui_assets}/vue.esm-browser.prod.js)
+    list(APPEND _webui_embed_deps ${_webui_assets}/vue.esm-browser.prod.js)
+  endif()
+
+  set(_webui_data_hpp
+      "${CMAKE_CURRENT_BINARY_DIR}/generated/embedded_webui_data.hpp")
+  file(MAKE_DIRECTORY "${CMAKE_CURRENT_BINARY_DIR}/generated")
+  add_custom_command(
+    OUTPUT "${_webui_data_hpp}"
+    COMMAND csolve_embed_webui
+            --root "${CMAKE_CURRENT_SOURCE_DIR}/vue"
+            --out "${_webui_data_hpp}"
+            ${_webui_embed_extra}
+    DEPENDS csolve_embed_webui ${_webui_vue_src} ${_webui_embed_deps}
+    COMMENT "Embedding web UI assets"
+    VERBATIM)
+
+  target_include_directories(csolve_webui_lib
+    PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/generated")
+  target_compile_definitions(csolve_webui_lib PRIVATE CSOLVE_EMBED_WEBUI=1)
+  set_source_files_properties(webui_assets.cpp PROPERTIES
+    OBJECT_DEPENDS "${_webui_data_hpp}")
+  add_dependencies(csolve_webui_lib csolve_embed_webui)
+endif()
+
 # --- assets next to the executable / inside the bundle ------------------
 # An always-run target so edits to the web sources are re-copied on every
 # build without a C++ recompile. The Vue 3 ESM client (no bundler) is the
@@ -98,8 +147,10 @@ if(CSOLVE_BUILD_WEBUI)
   target_link_libraries(csolve-web PRIVATE
     csolve_webui_lib csolve_applib csolve_core csolve_warnings)
 
-  csolve_stage_webui_assets(csolve_web_assets "$<TARGET_FILE_DIR:csolve-web>")
-  add_dependencies(csolve-web csolve_web_assets)
+  if(NOT CSOLVE_EMBED_WEBUI)
+    csolve_stage_webui_assets(csolve_web_assets "$<TARGET_FILE_DIR:csolve-web>")
+    add_dependencies(csolve-web csolve_web_assets)
+  endif()
 endif()
 
 # --- csolve-webview (native window) ------------------------------------
@@ -157,11 +208,16 @@ if(CSOLVE_BUILD_WEBVIEW)
       BUNDLE_NAME "Aerosol Inverse Solver WebView"
       BUNDLE_IDENTIFIER "ru.dvo.aerosol-inverse-solver-cpp.webview"
       ICON_FILE "${CSOLVE_ICONS_DIR}/macos/csolve-webview.icns")
-    csolve_stage_webui_assets(csolve_webview_assets
-      "$<TARGET_BUNDLE_CONTENT_DIR:csolve-webview>/Resources")
-  else()
-    csolve_stage_webui_assets(csolve_webview_assets
-      "$<TARGET_FILE_DIR:csolve-webview>")
+  endif()
+
+  if(NOT CSOLVE_EMBED_WEBUI)
+    if(APPLE)
+      csolve_stage_webui_assets(csolve_webview_assets
+        "$<TARGET_BUNDLE_CONTENT_DIR:csolve-webview>/Resources")
+    else()
+      csolve_stage_webui_assets(csolve_webview_assets
+        "$<TARGET_FILE_DIR:csolve-webview>")
+    endif()
   endif()
 
   if(WIN32)
@@ -175,5 +231,7 @@ if(CSOLVE_BUILD_WEBVIEW)
       "aerosol-inverse-solver-cpp-webview")
   endif()
 
-  add_dependencies(csolve-webview csolve_webview_assets)
+  if(NOT CSOLVE_EMBED_WEBUI)
+    add_dependencies(csolve-webview csolve_webview_assets)
+  endif()
 endif()

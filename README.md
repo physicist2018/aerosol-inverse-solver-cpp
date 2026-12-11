@@ -275,8 +275,11 @@ Plotly с CDN). Сервер по умолчанию слушает `127.0.0.1` 
 
 Опции: `--host`, `--port`, `--static-dir DIR`, `--open`
 (открыть браузер), `--selftest` (демо-расчёт без запуска сервера, код 0/1).
-Статические файлы берутся рядом с бинарником (`webui-vue/`, копируются при
-сборке).
+Статические файлы (Vue-клиент, `plotly.min.js`, `vue.esm-browser.prod.js`)
+встраиваются в бинарник при сборке (`-DCSOLVE_EMBED_WEBUI=ON`, по умолчанию),
+поэтому `webui-vue/` рядом с исполняемым файлом не нужен. `--static-dir DIR`
+по-прежнему работает как запасной источник файлов, которых нет во встроенном
+наборе.
 
 ### WebView
 
@@ -304,9 +307,10 @@ Linux при наличии `webkit2gtk-4.1`. Для Linux нужны `libgtk-3-
 На macOS WebView собирается в `.app` с иконкой; на Windows иконка встроена в
 `.exe`, на Linux поставляются `.desktop` и PNG для `hicolor`.
 
-Интерфейс — Vue 3 ESM-клиент (`webui-vue/`): компонентная структура,
-декларативная реактивность, Plotly; без сборщика (рантайм вендорится
-локально, скачивается при конфигурации).
+Интерфейс — Vue 3 ESM-клиент: компонентная структура, декларативная
+реактивность, Plotly; без сборщика. Статика и рантаймы Plotly/Vue
+встраиваются в бинарник (`-DCSOLVE_EMBED_WEBUI=ON`, по умолчанию), так что
+`.app`/`.exe` самодостаточны; `webui-vue/` рядом не требуется.
 
 Открытие JSON/batch и кнопки «Сохранить в файл…» в WebView используют
 **нативные диалоги ОС** (`NSOpenPanel`/`NSSavePanel` на macOS,
@@ -314,7 +318,10 @@ Linux при наличии `webkit2gtk-4.1`. Для Linux нужны `libgtk-3-
 в обычном браузере — штатный file picker, File System Access API или
 скачивание.
 
-`--static-dir DIR` переопределяет каталог статики. `-DCSOLVE_FETCH_VUE=OFF`
+`--static-dir DIR` — запасной каталог статики для файлов, которых нет во
+встроенном наборе (встроенные всегда в приоритете). `-DCSOLVE_EMBED_WEBUI=OFF`
+отключает встраивание (тогда статика снова раскладывается в `webui-vue/` рядом
+с бинарником или в `Contents/Resources` бандла). `-DCSOLVE_FETCH_VUE=OFF`
 отключает скачивание рантайма Vue (тогда положите `vue.esm-browser.prod.js` в
 `webui/vue/`).
 
@@ -619,11 +626,12 @@ src/report.*      консольный отчёт
 src/report_doc.*  отчёты .docx/.odt: ZIP, DOCX/ODT XML, встраивание SVG
 src/run.*         конвейер и main
 tests/            unit + сквозные тесты
-tools/            генератор встроенных таблиц; make_icons.py (.icns/.ico/PNG)
+tools/            генераторы встроенных таблиц и статики Web UI; make_icons.py (.icns/.ico/PNG)
 gui/              Dear ImGui приложение: формы, редакторы, ImPlot, batch
 applib/           общая оркестрация GUI и веба (job, настройки, автосохранение)
 webui/            браузерный UI (csolve-web) и WebView-окно (csolve-webview):
-                  cpp-httplib, JSON API, Plotly, webview/webview
+                  cpp-httplib, JSON API, Plotly, webview/webview; Vue-статика
+                  встраивается в бинарник при сборке (webui_assets.*)
 icons/            готовые иконки (macOS/Windows/Linux); исходник WebView —
                   icons/src/csolve-webview.svg, исходник GUI —
                   gui/csolve-icon.svg

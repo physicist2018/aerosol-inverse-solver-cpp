@@ -6,6 +6,15 @@
 
 ## [Unreleased]
 
+## [1.1.15] — 2026-12-11
+
+### Добавлено
+- Web UI / WebView: статика (Vue-клиент, `plotly.min.js`,
+  `vue.esm-browser.prod.js`) встраивается в бинарник при сборке
+  (`-DCSOLVE_EMBED_WEBUI=ON`, по умолчанию). `csolve-web` и `csolve-webview`
+  работают без каталога `webui-vue/` рядом; `--static-dir` остаётся запасным
+  источником для файлов, которых нет во встроенном наборе.
+
 ### Изменено
 - Web UI: удалён legacy vanilla-клиент; Vue 3 ESM — единственный интерфейс
   для `csolve-web` и `csolve-webview` (`webui-vue/`).

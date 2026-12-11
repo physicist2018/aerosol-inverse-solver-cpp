@@ -12,6 +12,7 @@
 #include "selftest.hpp"
 #include "server.hpp"
 #include "session.hpp"
+#include "webui_assets.hpp"
 #include "webview_glue.hpp"
 
 #if defined(_WIN32)
@@ -69,7 +70,7 @@ int run(int argc, char** argv) {
 
   const std::string staticDir =
       webui::resolveStaticDir(opts.staticDir, argc > 0 ? argv[0] : nullptr);
-  if (staticDir.empty())
+  if (staticDir.empty() && !webui::hasEmbeddedAssets())
     std::fprintf(stderr,
                  "warning: web UI assets not found; API only. "
                  "Use --static-dir.\n");

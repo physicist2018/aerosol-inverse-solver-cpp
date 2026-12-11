@@ -12,6 +12,7 @@
 #include "json_value.hpp"
 #include "server.hpp"
 #include "session.hpp"
+#include "webui_assets.hpp"
 
 namespace webui {
 
@@ -92,6 +93,19 @@ int runServerSelfTest() {
     const auto state = cli.Get("/api/state");
     ok = ok && state && state->status == 200 &&
          state->body.find("\"args\"") != std::string::npos;
+
+    if (hasEmbeddedAssets()) {
+      const auto root = cli.Get("/");
+      ok = ok && root && root->status == 200 &&
+           root->body.find("<!doctype html") != std::string::npos;
+
+      const auto app = cli.Get("/app.js");
+      ok = ok && app && app->status == 200 &&
+           !app->get_header_value("Content-Type").empty();
+
+      const auto missing = cli.Get("/no-such-asset.xyz");
+      ok = ok && missing && missing->status == 404;
+    }
   }
 
   handle.stop();
