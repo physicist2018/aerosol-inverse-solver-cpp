@@ -6,7 +6,8 @@
 import { defineComponent, ref, computed, onMounted } from '../vue.esm-browser.prod.js';
 import { store } from '../store.js';
 import * as api from '../api.js';
-import { showAlert, askText } from '../dialog.js';
+import { showAlert } from '../dialog.js';
+import { saveTextFile } from '../native.js';
 
 function fmt(x, d = 6) {
   if (x === null || x === undefined || (typeof x === 'number' && !isFinite(x))) return '—';
@@ -14,22 +15,8 @@ function fmt(x, d = 6) {
   return Number(x.toPrecision(d)).toString();
 }
 
-// Trigger a client-side "save as" download (the file is written on the user's
-// machine, not on the server).
-function downloadText(text, filename) {
-  const blob = new Blob([text], { type: 'text/plain;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
-}
-
 function baseName(path, fallback) {
-  const p = (path || '').split('/').pop();
+  const p = (path || '').split(/[\\/]/).pop();
   return p || fallback;
 }
 
@@ -116,13 +103,10 @@ export default defineComponent({
       } catch (ex) { err.value = ex.message; }
     }
     async function saveFile() {
-      const name = await askText('Сохранить batch-профиль как:',
-                                 baseName(store.state.batchPath, 'profile.txt'));
-      if (!name) return;
       try {
         let text = rawText.value;
         if (!text) { const d = await api.getBatchText(); text = d.text || ''; }
-        downloadText(text, name);
+        await saveTextFile('batch', baseName(store.state.batchPath, 'profile.txt'), text);
       } catch (e) { showAlert(e.message, 'Ошибка'); }
     }
 

@@ -7,7 +7,8 @@
 import { defineComponent, computed, watch } from '../vue.esm-browser.prod.js';
 import { store } from '../store.js';
 import * as api from '../api.js';
-import { showAlert, askText } from '../dialog.js';
+import { showAlert } from '../dialog.js';
+import { openFile } from '../native.js';
 
 const TYPES = ['sphere', 'spheroid', 'agglomerate', 'agglomerate-cs',
   'sphere+spheroid', 'sphere+agglomerate'];
@@ -174,14 +175,28 @@ export default defineComponent({
     });
 
     async function loadJson() {
-      const p = await askText('Путь к JSON измерений на сервере:', store.state.jsonPath || 'measurements.json');
-      if (!p) return;
-      try { await api.loadMeasurement(p); } catch (e) { showAlert(e.message, 'Ошибка'); }
+      try {
+        const picked = await openFile('measurement', '.json,application/json');
+        if (!picked) return;
+        if (picked.path) {
+          await api.loadMeasurement(picked.path);
+        } else {
+          const text = await picked.file.text();
+          store.state = await api.parseMeasurementText(text);
+        }
+      } catch (e) { showAlert(e.message, 'Ошибка'); }
     }
     async function loadBatch() {
-      const p = await askText('Путь к batch-профилю на сервере:', store.state.batchPath || 'profile.txt');
-      if (!p) return;
-      try { await api.loadBatch(p); } catch (e) { showAlert(e.message, 'Ошибка'); }
+      try {
+        const picked = await openFile('batch', '.txt,text/plain');
+        if (!picked) return;
+        if (picked.path) {
+          await api.loadBatch(picked.path);
+        } else {
+          const text = await picked.file.text();
+          store.state = await api.parseBatchText(text);
+        }
+      } catch (e) { showAlert(e.message, 'Ошибка'); }
     }
 
     return {

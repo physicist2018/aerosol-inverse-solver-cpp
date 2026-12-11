@@ -124,11 +124,18 @@ if(CSOLVE_BUILD_WEBVIEW)
     add_executable(csolve-webview MACOSX_BUNDLE
       webview_main.cpp
       webview_glue.cpp
-      webview_macos.mm)
+      webview_macos.mm
+      native_dialog_macos.mm)
   elseif(WIN32)
-    add_executable(csolve-webview WIN32 webview_main.cpp webview_glue.cpp)
+    add_executable(csolve-webview WIN32
+      webview_main.cpp
+      webview_glue.cpp
+      native_dialog_windows.cpp)
   else()
-    add_executable(csolve-webview webview_main.cpp webview_glue.cpp)
+    add_executable(csolve-webview
+      webview_main.cpp
+      webview_glue.cpp
+      native_dialog_linux.cpp)
   endif()
   set_target_properties(csolve-webview PROPERTIES
     OUTPUT_NAME "aerosol-inverse-solver-cpp-webview")
@@ -140,7 +147,9 @@ if(CSOLVE_BUILD_WEBVIEW)
     csolve_webui_lib csolve_applib csolve_core csolve_warnings webview::core)
   if(APPLE)
     find_library(CSOLVE_COCOA_FRAMEWORK Cocoa REQUIRED)
-    target_link_libraries(csolve-webview PRIVATE ${CSOLVE_COCOA_FRAMEWORK})
+    find_library(CSOLVE_UNIFORMTYPE_FRAMEWORK UniformTypeIdentifiers REQUIRED)
+    target_link_libraries(csolve-webview PRIVATE
+      ${CSOLVE_COCOA_FRAMEWORK} ${CSOLVE_UNIFORMTYPE_FRAMEWORK})
   endif()
 
   if(APPLE)
@@ -156,6 +165,7 @@ if(CSOLVE_BUILD_WEBVIEW)
   endif()
 
   if(WIN32)
+    target_link_libraries(csolve-webview PRIVATE comdlg32)
     csolve_configure_windows_icon(csolve-webview
       "${CSOLVE_ICONS_DIR}/windows/csolve-webview.ico")
   endif()

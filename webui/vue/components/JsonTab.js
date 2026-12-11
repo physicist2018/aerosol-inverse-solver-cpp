@@ -7,24 +7,11 @@
 import { defineComponent, ref, computed } from '../vue.esm-browser.prod.js';
 import { store } from '../store.js';
 import * as api from '../api.js';
-import { showAlert, askText } from '../dialog.js';
-
-// Trigger a client-side "save as" download (the file is written on the user's
-// machine, not on the server).
-function downloadText(text, filename) {
-  const blob = new Blob([text], { type: 'application/json;charset=utf-8' });
-  const url = URL.createObjectURL(blob);
-  const a = document.createElement('a');
-  a.href = url;
-  a.download = filename;
-  document.body.appendChild(a);
-  a.click();
-  a.remove();
-  URL.revokeObjectURL(url);
-}
+import { showAlert } from '../dialog.js';
+import { saveTextFile } from '../native.js';
 
 function baseName(path, fallback) {
-  const p = (path || '').split('/').pop();
+  const p = (path || '').split(/[\\/]/).pop();
   return p || fallback;
 }
 
@@ -108,13 +95,11 @@ export default defineComponent({
       } catch (ex) { err.value = ex.message; }
     }
     async function saveFile() {
-      const name = await askText('Сохранить JSON как:',
-                                 baseName(store.state.jsonPath, 'measurements.json'));
-      if (!name) return;
       try {
         let text = raw.value ? rawText.value : '';
         if (!text) { const d = await api.getMeasurementJsonText(); text = d.text || ''; }
-        downloadText(text, name);
+        await saveTextFile('measurement',
+          baseName(store.state.jsonPath, 'measurements.json'), text);
       } catch (e) { showAlert(e.message, 'Ошибка'); }
     }
 

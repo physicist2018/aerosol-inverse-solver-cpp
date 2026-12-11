@@ -308,6 +308,12 @@ Linux при наличии `webkit2gtk-4.1`. Для Linux нужны `libgtk-3-
 декларативная реактивность, Plotly; без сборщика (рантайм вендорится
 локально, скачивается при конфигурации).
 
+Открытие JSON/batch и кнопки «Сохранить в файл…» в WebView используют
+**нативные диалоги ОС** (`NSOpenPanel`/`NSSavePanel` на macOS,
+`GetOpenFileName`/`GetSaveFileName` на Windows, GTK FileChooser на Linux);
+в обычном браузере — штатный file picker, File System Access API или
+скачивание.
+
 `--static-dir DIR` переопределяет каталог статики. `-DCSOLVE_FETCH_VUE=OFF`
 отключает скачивание рантайма Vue (тогда положите `vue.esm-browser.prod.js` в
 `webui/vue/`).
