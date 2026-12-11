@@ -205,10 +205,11 @@ TEST(EndToEndMonotone) {
   const fs::path json = writeInputJson(dir);
 
   const Args a = parseArgs({"--tables", dir.string(), "--data", json.string(),
-                            "--v-bins", "6", "--r0-min", "0.05", "--r0-max",
-                            "0.05", "--nr0", "1", "--r1-min", "3",
-                            "--r1-max", "3", "--nr1", "1", "--nr-out",
-                            "200", "--gamma-rel", "0", "--no-smooth"});
+                            "--method", "monotone", "--v-bins", "6", "--r0-min",
+                            "0.05", "--r0-max", "0.05", "--nr0", "1",
+                            "--r1-min", "3", "--r1-max", "3", "--nr1", "1",
+                            "--nr-out", "200", "--gamma-rel", "0",
+                            "--no-smooth"});
   const CoreResult r = runCore(a, dir.string(), json.string());
 
   CHECK(r.sols.n > 0);

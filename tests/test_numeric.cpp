@@ -538,7 +538,7 @@ TEST(SmoothingConstant) {
 
 TEST(ArgsDefaults) {
   const Args a = parseArgs({"--tables", "dir"});
-  CHECK(a.method == Method::Monotone);
+  CHECK(a.method == Method::Spline);
   CHECK(a.regOrder == 2 && a.vBins == 0);
   CHECK(a.kernelOrder == kDefaultKernelOrder);
 
@@ -580,7 +580,7 @@ TEST(ArgsRejections) {
   CHECK(threw);
   threw = false;
   try {
-    (void)parseArgs({"--tables", "dir", "--no-nonneg"});
+    (void)parseArgs({"--tables", "dir", "--method", "monotone", "--no-nonneg"});
   } catch (const std::exception&) {
     threw = true;
   }
