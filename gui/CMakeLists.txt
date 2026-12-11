@@ -101,35 +101,17 @@ target_precompile_headers(csolve-gui PRIVATE
 if(APPLE)
   set(CSOLVE_MACOS_BUNDLE_IDENTIFIER "ru.dvo.aerosol-inverse-solver-cpp" CACHE STRING
       "CFBundleIdentifier of the macOS application bundle")
-  set(CSOLVE_MACOS_CODESIGN_IDENTITY "-" CACHE STRING
-      "Codesign identity for the GUI .app bundle ('-' = ad-hoc, empty = skip)")
+  csolve_configure_macos_bundle(csolve-gui
+    BUNDLE_NAME "Aerosol Inverse Solver"
+    BUNDLE_IDENTIFIER "${CSOLVE_MACOS_BUNDLE_IDENTIFIER}"
+    ICON_FILE "${CSOLVE_ICONS_DIR}/macos/csolve-gui.icns")
+elseif(WIN32)
+  csolve_configure_windows_icon(csolve-gui
+    "${CSOLVE_ICONS_DIR}/windows/csolve-gui.ico")
+endif()
 
-  if(CMAKE_OSX_DEPLOYMENT_TARGET)
-    set(CSOLVE_MACOS_MIN_VERSION "${CMAKE_OSX_DEPLOYMENT_TARGET}")
-  else()
-    execute_process(COMMAND sw_vers -productVersion
-      OUTPUT_VARIABLE _csolve_macos_version OUTPUT_STRIP_TRAILING_WHITESPACE)
-    # clang defaults the deployment target to the host major version, so match
-    # that instead of claiming a newer minimum than the binary requires.
-    string(REGEX MATCH "^[0-9]+" _csolve_macos_major "${_csolve_macos_version}")
-    if(_csolve_macos_major)
-      set(CSOLVE_MACOS_MIN_VERSION "${_csolve_macos_major}.0")
-    else()
-      set(CSOLVE_MACOS_MIN_VERSION "14.0")
-    endif()
-  endif()
-
-  target_sources(csolve-gui PRIVATE csolve.icns)
-  set_source_files_properties(csolve.icns PROPERTIES
-    MACOSX_PACKAGE_LOCATION "Resources")
-  set_target_properties(csolve-gui PROPERTIES
-    MACOSX_BUNDLE_INFO_PLIST "${CMAKE_CURRENT_SOURCE_DIR}/Info.plist.in"
-    MACOSX_BUNDLE_BUNDLE_NAME "aerosol-inverse-solver-cpp"
-    MACOSX_BUNDLE_GUI_IDENTIFIER "${CSOLVE_MACOS_BUNDLE_IDENTIFIER}"
-    MACOSX_BUNDLE_BUNDLE_VERSION "${CSOLVE_VERSION_STRING}"
-    MACOSX_BUNDLE_SHORT_VERSION_STRING "${CSOLVE_VERSION_STRING}"
-    MACOSX_BUNDLE_COPYRIGHT "© 2026 Шмирко Константин Александрович"
-    MACOSX_BUNDLE_ICON_FILE "csolve.icns")
+if(UNIX AND NOT APPLE)
+  csolve_install_linux_icons(csolve-gui "aerosol-inverse-solver-cpp-gui")
 endif()
 
 # Keep a font with Cyrillic/Greek glyphs next to the binary; inside a macOS
@@ -157,20 +139,5 @@ if(EXISTS "${CSOLVE_GUI_FONT_FILE}")
               "${CSOLVE_GUI_FONT_LICENSE}"
               "${CSOLVE_GUI_RESOURCE_DIR}/fonts/LICENSE-NotoSans.txt"
       COMMENT "Copying bundled GUI font license")
-  endif()
-endif()
-
-if(APPLE AND NOT CSOLVE_MACOS_CODESIGN_IDENTITY STREQUAL "")
-  find_program(CSOLVE_CODESIGN_EXECUTABLE codesign)
-  if(CSOLVE_CODESIGN_EXECUTABLE)
-    # A separate target: the bundle's Info.plist and resources may be updated
-    # without relinking the executable, which would leave a stale signature.
-    add_custom_target(csolve-gui-sign ALL
-      COMMAND "${CSOLVE_CODESIGN_EXECUTABLE}" --force
-              --sign "${CSOLVE_MACOS_CODESIGN_IDENTITY}"
-              "$<TARGET_BUNDLE_DIR:csolve-gui>"
-      DEPENDS csolve-gui
-      COMMENT "Signing aerosol-inverse-solver-cpp-gui.app (${CSOLVE_MACOS_CODESIGN_IDENTITY})"
-      VERBATIM)
   endif()
 endif()

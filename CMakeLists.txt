@@ -2,6 +2,15 @@ cmake_minimum_required(VERSION 3.20)
 
 project(csolve VERSION 1.1.14 LANGUAGES CXX)
 
+if(WIN32)
+  # Needed so .rc icon resources can be compiled into the GUI/WebView exes.
+  enable_language(RC)
+endif()
+if(APPLE)
+  # webview_macos.mm provides the minimal App/Edit/Window menu.
+  enable_language(OBJCXX)
+endif()
+
 set(CMAKE_CXX_STANDARD 23)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 set(CMAKE_CXX_EXTENSIONS OFF)
@@ -25,6 +34,25 @@ option(CSOLVE_EMBED_BASES "Embed built-in tables into the binary" ON)
 option(CSOLVE_PLOT_INTERNAL "Native SVG plotting backend (Signalsmith plot)" ON)
 option(CSOLVE_BUILD_GUI "Build the Dear ImGui desktop application" OFF)
 option(CSOLVE_BUILD_WEBUI "Build the browser UI (csolve-web)" OFF)
+
+# Native WebView front-end (WKWebView / WebView2 / WebKitGTK). It reuses the
+# web server library, so it is only meaningful together with the webui target.
+if(APPLE OR WIN32)
+  set(_csolve_webview_default ON)
+else()
+  set(_csolve_webview_default OFF)
+  find_package(PkgConfig QUIET)
+  if(PkgConfig_FOUND)
+    pkg_check_modules(_csolve_webkit2 QUIET webkit2gtk-4.1)
+    if(_csolve_webkit2_FOUND)
+      set(_csolve_webview_default ON)
+    endif()
+  endif()
+endif()
+option(CSOLVE_BUILD_WEBVIEW "Build the native WebView front-end"
+       ${_csolve_webview_default})
+
+include(cmake/CsolveAppIcons.cmake)
 
 # --- compiler warnings (shared by all first-party targets) ---------------
 # An INTERFACE target keeps the flags in one place; every first-party target
@@ -227,6 +255,6 @@ if(CSOLVE_BUILD_GUI)
 endif()
 
 # --- Web UI (cpp-httplib + Plotly) --------------------------------------
-if(CSOLVE_BUILD_WEBUI)
+if(CSOLVE_BUILD_WEBUI OR CSOLVE_BUILD_WEBVIEW)
   add_subdirectory(webui)
 endif()

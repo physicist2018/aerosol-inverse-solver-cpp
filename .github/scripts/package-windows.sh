@@ -7,17 +7,19 @@
 #
 #   1. copy aerosol-inverse-solver-cpp.exe, aerosol-inverse-solver-cpp-gui.exe,
 #      fonts/ and any --extra files; with --webui also
-#      aerosol-inverse-solver-cpp-web.exe, webui/ and webui-vue/;
+#      aerosol-inverse-solver-cpp-web.exe, webui/ and webui-vue/; with
+#      --webview also aerosol-inverse-solver-cpp-webview.exe;
 #   2. walk the PE import tables (objdump -p) of the staged binaries and copy
 #      the transitive closure of non-system DLLs from the MinGW runtime;
 #   3. fail loudly on any unresolved import (no silent empty copy, which is how
 #      earlier archives ended up without their runtime DLLs);
-#   4. run the staged CLI and web UI with PATH reduced to System32, so a DLL
-#      that is only reachable through /mingw64/bin cannot mask a missing file.
+#   4. run the staged CLI, web UI and WebView with PATH reduced to System32,
+#      so a DLL that is only reachable through /mingw64/bin cannot mask a
+#      missing file.
 #
 # Usage (inside an MSYS2 MINGW64 shell):
 #   package-windows.sh --build <build-dir> --stage <stage-dir> \
-#                      [--webui] [--extra <file>]...
+#                      [--webui] [--webview] [--extra <file>]...
 #
 # Environment:
 #   CSOLVE_DLL_DIRS  search dirs for runtime DLLs (default: /mingw64/bin)
@@ -28,6 +30,7 @@ build_dir=
 stage_dir=
 extras=
 webui=no
+webview=no
 
 while [ $# -gt 0 ]; do
   case "$1" in
@@ -45,13 +48,17 @@ while [ $# -gt 0 ]; do
       webui=yes
       shift
       ;;
+    --webview)
+      webview=yes
+      shift
+      ;;
     --extra)
       [ $# -ge 2 ] || { echo 'error: --extra needs a value' >&2; exit 2; }
       extras="$extras $2"
       shift 2
       ;;
     -h|--help)
-      sed -n '5,23p' "$0" | sed 's/^# \{0,1\}//'
+      sed -n '5,24p' "$0" | sed 's/^# \{0,1\}//'
       exit 0
       ;;
     *)
@@ -149,6 +156,12 @@ if [ "$webui" = yes ]; then
     || { echo "error: $stage_dir/webui-vue/vue.esm-browser.prod.js not found" >&2; exit 1; }
 fi
 
+if [ "$webview" = yes ]; then
+  webview_exe="$build_dir/webui/aerosol-inverse-solver-cpp-webview.exe"
+  [ -f "$webview_exe" ] || { echo "error: --webview requested but $webview_exe not found" >&2; exit 1; }
+  cp -f "$webview_exe" "$stage_dir/"
+fi
+
 # --- resolve the DLL closure --------------------------------------------
 
 runtime_dirs=${CSOLVE_DLL_DIRS:-/mingw64/bin}
@@ -225,6 +238,21 @@ if [ "$webui" = yes ]; then
     *aerosol-inverse-solver-cpp-web*) echo '  ok' ;;
     *)
       echo "error: unexpected aerosol-inverse-solver-cpp-web.exe --help output: $web_help" >&2
+      exit 1
+      ;;
+  esac
+fi
+
+if [ "$webview" = yes ]; then
+  echo 'verifying staged WebView with PATH restricted to System32:'
+  webview_help=$(cd "$stage_dir" && env PATH="$sys32" ./aerosol-inverse-solver-cpp-webview.exe --help) || {
+    echo 'error: staged aerosol-inverse-solver-cpp-webview.exe failed to start (missing DLL or bad binary)' >&2
+    exit 1
+  }
+  case "$webview_help" in
+    *aerosol-inverse-solver-cpp-webview*) echo '  ok' ;;
+    *)
+      echo "error: unexpected aerosol-inverse-solver-cpp-webview.exe --help output: $webview_help" >&2
       exit 1
       ;;
   esac

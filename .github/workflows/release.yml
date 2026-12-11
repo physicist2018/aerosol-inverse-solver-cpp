@@ -94,9 +94,10 @@ jobs:
         run: |
           sudo apt-get update
           sudo apt-get install -y \
-            ninja-build libeigen3-dev \
+            ninja-build libeigen3-dev pkg-config \
             libgl1-mesa-dev libx11-dev libxext-dev libxrandr-dev \
-            libxinerama-dev libxcursor-dev libxi-dev
+            libxinerama-dev libxcursor-dev libxi-dev \
+            libgtk-3-dev libwebkit2gtk-4.1-dev
 
       - name: Configure (Linux/macOS)
         if: runner.os != 'Windows'
@@ -109,6 +110,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DCSOLVE_BUILD_GUI="${{ matrix.gui }}" \
             -DCSOLVE_BUILD_WEBUI=ON \
+            -DCSOLVE_BUILD_WEBVIEW=ON \
             -DCSOLVE_VERSION_OVERRIDE="${{ needs.prepare.outputs.version }}"
 
       - name: Setup MSYS2/MinGW-w64 (Windows)
@@ -134,6 +136,7 @@ jobs:
             -DCMAKE_BUILD_TYPE=Release \
             -DCSOLVE_BUILD_GUI="${{ matrix.gui }}" \
             -DCSOLVE_BUILD_WEBUI=ON \
+            -DCSOLVE_BUILD_WEBVIEW=ON \
             -DCSOLVE_VERSION_OVERRIDE="${{ needs.prepare.outputs.version }}"
 
       - name: Build (Linux/macOS)
@@ -154,6 +157,19 @@ jobs:
         shell: msys2 {0}
         run: ctest --test-dir build --output-on-failure
 
+      - name: Verify Windows icons and WebView
+        if: runner.os == 'Windows'
+        shell: msys2 {0}
+        run: |
+          for exe in build/gui/aerosol-inverse-solver-cpp-gui.exe \
+                     build/webui/aerosol-inverse-solver-cpp-webview.exe; do
+            test -f "$exe"
+            objdump -h "$exe" | grep -q '\.rsrc' \
+              || { echo "::error::$exe has no .rsrc icon resource"; exit 1; }
+          done
+          build/webui/aerosol-inverse-solver-cpp-webview.exe --help >/dev/null
+          build/webui/aerosol-inverse-solver-cpp-webview.exe --selftest
+
       - name: Verify web UI build (Linux/macOS)
         if: runner.os != 'Windows'
         shell: bash
@@ -167,11 +183,23 @@ jobs:
           test -f build/webui/webui-vue/vue.esm-browser.prod.js
           "$web" --help >/dev/null
 
+          webview=build/webui/aerosol-inverse-solver-cpp-webview.app/Contents/MacOS/aerosol-inverse-solver-cpp-webview
+          if [ ! -x "$webview" ]; then
+            webview=build/webui/aerosol-inverse-solver-cpp-webview
+          fi
+          test -x "$webview"
+          "$webview" --help >/dev/null
+          "$webview" --selftest
+
       - name: Verify macOS application bundle
         if: runner.os == 'macOS'
         run: |
           plutil -lint build/gui/aerosol-inverse-solver-cpp-gui.app/Contents/Info.plist
           codesign --verify --deep --strict --verbose=1 build/gui/aerosol-inverse-solver-cpp-gui.app
+          test -f build/gui/aerosol-inverse-solver-cpp-gui.app/Contents/Resources/csolve-gui.icns
+          plutil -lint build/webui/aerosol-inverse-solver-cpp-webview.app/Contents/Info.plist
+          codesign --verify --deep --strict --verbose=1 build/webui/aerosol-inverse-solver-cpp-webview.app
+          test -f build/webui/aerosol-inverse-solver-cpp-webview.app/Contents/Resources/csolve-webview.icns
 
       # Все разделяемые библиотеки (X11, OpenGL, libstdc++) должны
       # разрешаться — иначе архив уедет с неработающим GUI.
@@ -182,7 +210,8 @@ jobs:
           status=0
           for exe in build/aerosol-inverse-solver-cpp \
                      build/gui/aerosol-inverse-solver-cpp-gui \
-                     build/webui/aerosol-inverse-solver-cpp-web; do
+                     build/webui/aerosol-inverse-solver-cpp-web \
+                     build/webui/aerosol-inverse-solver-cpp-webview; do
             if ldd "$exe" | grep -q 'not found'; then
               echo "::error::$exe has unresolved shared libraries"
               ldd "$exe"
@@ -199,11 +228,16 @@ jobs:
           cp build/aerosol-inverse-solver-cpp \
              build/gui/aerosol-inverse-solver-cpp-gui \
              build/webui/aerosol-inverse-solver-cpp-web \
+             build/webui/aerosol-inverse-solver-cpp-webview \
              dist/aerosol-inverse-solver-cpp/
           cp -R build/webui/webui build/webui/webui-vue dist/aerosol-inverse-solver-cpp/
           if [ -d build/gui/fonts ]; then
             cp -R build/gui/fonts dist/aerosol-inverse-solver-cpp/
           fi
+          mkdir -p dist/aerosol-inverse-solver-cpp/share/applications \
+                   dist/aerosol-inverse-solver-cpp/share/icons
+          cp icons/linux/*.desktop dist/aerosol-inverse-solver-cpp/share/applications/
+          cp -R icons/linux/hicolor dist/aerosol-inverse-solver-cpp/share/icons/
           cp README.md LICENSE dist/aerosol-inverse-solver-cpp/
           tar -C dist -czf "${{ matrix.archive }}" aerosol-inverse-solver-cpp
 
@@ -214,6 +248,7 @@ jobs:
           mkdir -p dist/aerosol-inverse-solver-cpp
           cp build/aerosol-inverse-solver-cpp dist/aerosol-inverse-solver-cpp/
           cp -R build/gui/aerosol-inverse-solver-cpp-gui.app dist/aerosol-inverse-solver-cpp/
+          cp -R build/webui/aerosol-inverse-solver-cpp-webview.app dist/aerosol-inverse-solver-cpp/
           cp build/webui/aerosol-inverse-solver-cpp-web dist/aerosol-inverse-solver-cpp/
           cp -R build/webui/webui build/webui/webui-vue dist/aerosol-inverse-solver-cpp/
           cp README.md LICENSE dist/aerosol-inverse-solver-cpp/
@@ -232,6 +267,7 @@ jobs:
             --build build \
             --stage dist/aerosol-inverse-solver-cpp \
             --webui \
+            --webview \
             --extra README.md \
             --extra LICENSE
 

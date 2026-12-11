@@ -68,8 +68,8 @@ fs::path statePath() { return gui::configDir() / "web-state.json"; }
 
 }  // namespace
 
-Session::Session() {
-  loadState();
+Session::Session(bool restoreState) {
+  if (restoreState) loadState();
   poller_ = std::thread([this] { pollLoop(); });
 }
 

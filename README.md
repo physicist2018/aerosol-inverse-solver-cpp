@@ -153,7 +153,8 @@ open build/gui/aerosol-inverse-solver-cpp-gui.app
 На macOS GUI собирается как приложение `aerosol-inverse-solver-cpp-gui.app` (Info.plist,
 иконка, ad-hoc подпись). Идентификатор подписи задаётся переменной
 `CSOLVE_MACOS_CODESIGN_IDENTITY` (по умолчанию `-`, то есть ad-hoc; пустое
-значение отключает подпись).
+значение отключает подпись). На Windows иконка встраивается в `.exe` через
+`.rc` + `.ico`, на Linux — `.desktop` и PNG в тему `hicolor`.
 
 При первой конфигурации CMake скачивает GLFW 3.5.1, Dear ImGui 1.91.9-docking
 и ImPlot 0.16 через FetchContent (нужен доступ в сеть). Linux: нужны заголовки
@@ -185,15 +186,17 @@ Workflow `release.yml` запускается по тегам вида `v1.2.3` 
 
 | сборка | архив | содержимое |
 |---|---|---|
-| `linux-gcc-x86-64` | `aerosol-inverse-solver-cpp-linux-x86_64.tar.gz` | CLI + GUI |
-| `win_x86_64` | `aerosol-inverse-solver-cpp-windows-x86_64.zip` | CLI + GUI + DLL |
-| `mac_arm64` | `aerosol-inverse-solver-cpp-macos-arm64.zip` | CLI + `aerosol-inverse-solver-cpp-gui.app` |
+| `linux-gcc-x86-64` | `aerosol-inverse-solver-cpp-linux-x86_64.tar.gz` | CLI + GUI + Web UI + WebView |
+| `win_x86_64` | `aerosol-inverse-solver-cpp-windows-x86_64.zip` | CLI + GUI + Web UI + WebView + DLL |
+| `mac_arm64` | `aerosol-inverse-solver-cpp-macos-arm64.zip` | CLI + GUI.app + Web UI + WebView.app |
 
 Windows собирается один раз и даёт два результата: релизный zip и артефакт
 `aerosol-inverse-solver-cpp-gui-windows-x64` (вкладка Actions) — тот же каталог,
 «распаковал и запустил». Оба содержат `aerosol-inverse-solver-cpp.exe`,
-`aerosol-inverse-solver-cpp-gui.exe`, `fonts/`, `README.md`,
-`LICENSE` и все несистемные DLL рядом — запускаются без установленного MSYS2.
+`aerosol-inverse-solver-cpp-gui.exe`, `aerosol-inverse-solver-cpp-web.exe`,
+`aerosol-inverse-solver-cpp-webview.exe`, `webui/`, `webui-vue/`, `fonts/`,
+`README.md`, `LICENSE` и все несистемные DLL рядом — запускаются без
+установленного MSYS2.
 Набор DLL выводится из таблиц импорта PE-файлов (с рекурсией по зависимостям),
 поэтому архив всегда содержит замыкание runtime-библиотек MinGW. Скрипт
 `.github/scripts/package-windows.sh` заодно проверяет готовый каталог:
@@ -216,11 +219,13 @@ Windows собирается один раз и даёт два результа
 
 GUI и CLI используют один и тот же `csolve_core`: расчёт (`computeRun`),
 прогресс/отмена и экспорт вынесены в `src/service.*` и `src/progress.hpp`.
-Все релизные архивы содержат оба приложения: Linux x86_64 —
-`aerosol-inverse-solver-cpp` и `aerosol-inverse-solver-cpp-gui` (плюс `fonts/`),
-macOS arm64 — `aerosol-inverse-solver-cpp` и `aerosol-inverse-solver-cpp-gui.app`,
-Windows x86_64 — `aerosol-inverse-solver-cpp.exe`, `aerosol-inverse-solver-cpp-gui.exe` и DLL
-рядом. Пакет macOS подписан ad-hoc и не нотаризован,
+Все релизные архивы содержат CLI, GUI, Web UI и WebView:
+Linux x86_64 — `aerosol-inverse-solver-cpp`, `aerosol-inverse-solver-cpp-gui`,
+`aerosol-inverse-solver-cpp-web`, `aerosol-inverse-solver-cpp-webview` (плюс
+`fonts/`, `webui/`, `webui-vue/` и `share/` с иконками), macOS arm64 — те же
+исполняемые файлы плюс `aerosol-inverse-solver-cpp-gui.app` и
+`aerosol-inverse-solver-cpp-webview.app`, Windows x86_64 — соответствующие
+`.exe` и DLL рядом. Пакет macOS подписан ad-hoc и не нотаризован,
 поэтому после скачивания Gatekeeper может потребовать первый запуск через
 правый клик → «Открыть» (либо снять quarantine:
 `xattr -dr com.apple.quarantine aerosol-inverse-solver-cpp-gui.app`).
@@ -272,6 +277,32 @@ Plotly с CDN). Сервер по умолчанию слушает `127.0.0.1` 
 (открыть браузер), `--selftest` (демо-расчёт без запуска сервера, код 0/1).
 Статические файлы берутся рядом с бинарником (`webui-vue/` или `webui/`,
 копируются при сборке).
+
+### WebView
+
+`aerosol-inverse-solver-cpp-webview` — отдельный исполняемый файл с нативным
+окном: WKWebView на macOS, WebView2 на Windows и WebKitGTK на Linux. Внутри
+окна — тот же Vue/Plotly интерфейс, что и у `csolve-web`; HTTP-сервер
+поднимается в фоновом потоке на `127.0.0.1` и свободном порту.
+
+```bash
+cmake -S . -B build -DCMAKE_BUILD_TYPE=Release -DCSOLVE_BUILD_WEBVIEW=ON
+cmake --build build -j
+# macOS
+open build/webui/aerosol-inverse-solver-cpp-webview.app
+# Linux / Windows
+./build/webui/aerosol-inverse-solver-cpp-webview
+```
+
+Опция `CSOLVE_BUILD_WEBVIEW` по умолчанию включена на macOS/Windows и на
+Linux при наличии `webkit2gtk-4.1`. Для Linux нужны `libgtk-3-dev` и
+`libwebkit2gtk-4.1-dev`; на Windows требуется установленный WebView2 Runtime
+(есть в Windows 11 и большинстве Windows 10).
+
+Опции: `--ui vue|legacy`, `--host`, `--port 0` (0 — свободный порт),
+`--static-dir DIR`, `--selftest` (проверка сервера без окна), `--help`.
+На macOS WebView собирается в `.app` с иконкой; на Windows иконка встроена в
+`.exe`, на Linux поставляются `.desktop` и PNG для `hicolor`.
 
 Интерфейс поставляется в двух вариантах и выбирается флагом `--ui`:
 
@@ -589,11 +620,15 @@ src/report.*      консольный отчёт
 src/report_doc.*  отчёты .docx/.odt: ZIP, DOCX/ODT XML, встраивание SVG
 src/run.*         конвейер и main
 tests/            unit + сквозные тесты
-tools/            генератор встроенных таблиц и иконки .icns (make_icon.py)
-gui/              Dear ImGui приложение: формы, редакторы, ImPlot, batch,
-                  Info.plist.in и csolve.icns для macOS-пакета
+tools/            генератор встроенных таблиц; make_icons.py (.icns/.ico/PNG)
+gui/              Dear ImGui приложение: формы, редакторы, ImPlot, batch
 applib/           общая оркестрация GUI и веба (job, настройки, автосохранение)
-webui/            браузерный UI: cpp-httplib, JSON API, Plotly, статика
+webui/            браузерный UI (csolve-web) и WebView-окно (csolve-webview):
+                  cpp-httplib, JSON API, Plotly, webview/webview
+icons/            готовые иконки (macOS/Windows/Linux); исходник WebView —
+                  icons/src/csolve-webview.svg, исходник GUI —
+                  gui/csolve-icon.svg
+cmake/            Info.plist.in и CsolveAppIcons.cmake (бандлы/иконки)
 third_party/      vendored Signalsmith plot (0BSD), Noto Sans (OFL)
 bases/            исходные таблицы (data.txt), встраиваются при сборке
 ```

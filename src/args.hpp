@@ -21,19 +21,19 @@ struct Args {
   double tableRefWl = kTableRefWlUm;
   bool tableCback4pi = false;
 
-  Method method = Method::Monotone;
+  Method method = Method::Spline;
   int degree = 1;
   int nBasis = 7;
   int vBins = 0;
   int regOrder = 2;
-  SolveBackend solver = SolveBackend::Svd;
+  SolveBackend solver = SolveBackend::Cholesky;
 
   double r0Min = 0.05, r0Max = 0.3;
   int nr0 = 7;
   double r1Min = 0.45, r1Max = 3.0;
   int nr1 = 7;
   double minRatio = 4.0;
-  double best = 0.05;
+  double best = 50;
 
   double gammaMin = -7.0, gammaMax = 5.0;
   int ngamma = 41;
@@ -67,8 +67,8 @@ struct Args {
   std::string report;
 
   // Plotting (gnuplot backend).
-  std::string plotting = "gnuplot";
-  std::string plotFormat = "pdf";
+  std::string plotting = "internal";
+  std::string plotFormat = "svg";
   double plotDpi = 150.0;
   double plotFontSize = 12.0;
   int plotBestLimit = 0;
@@ -84,13 +84,13 @@ struct Args {
   // Measured depolarization constraint.
   bool depolRatioCons = true;
   bool depolRatioExplicit = false;
-  double depolRatioW = 1.0;
+  double depolRatioW = 0.001;
   DepolMode depolRatioMode = DepolMode::Func;
 
   // Batch processing.
   std::string batch;
   std::string batchOutDir;
-  double batchThin = 0.0;
+  double batchThin = 300.0;
   bool lidarRatioCons = false;
   double lidarRatioW = 1.0;
   int lidarRatioIter = 5;

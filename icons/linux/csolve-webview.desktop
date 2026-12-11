@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Aerosol Inverse Solver (WebView)
+Comment=Восстановление распределения частиц — нативное окно WebView
+Exec=aerosol-inverse-solver-cpp-webview
+TryExec=aerosol-inverse-solver-cpp-webview
+Icon=aerosol-inverse-solver-cpp-webview
+Terminal=false
+Categories=Education;Science;Physics;
+Keywords=aerosol;lidar;inverse;webview;

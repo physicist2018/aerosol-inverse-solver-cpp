@@ -1,10 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "server.hpp"
 
+#include <atomic>
 #include <cstdio>
 #include <fstream>
+#include <memory>
 #include <sstream>
 #include <string>
+#include <thread>
+#include <utility>
 
 #include <httplib.h>
 
@@ -65,8 +69,10 @@ bool readWhole(const std::string& path, std::string& out) {
 
 }  // namespace
 
-bool runServer(Session& session, const ServerOptions& opts, std::string& err) {
-  httplib::Server svr;
+namespace {
+
+void configureServer(httplib::Server& svr, Session& session,
+                     const ServerOptions& opts) {
   svr.set_payload_max_length(64ull * 1024ull * 1024ull);
 
   // ---- state ------------------------------------------------------------
@@ -407,12 +413,93 @@ bool runServer(Session& session, const ServerOptions& opts, std::string& err) {
                    opts.staticDir.c_str());
   }
 
-  std::fprintf(stderr, "aerosol-inverse-solver-cpp-web: http://%s:%d\n", opts.host.c_str(),
-               opts.port);
-  if (!svr.listen(opts.host, opts.port)) {
-    err = "не удалось занять " + opts.host + ":" + std::to_string(opts.port);
-    return false;
+}
+
+}  // namespace
+
+struct ServerHandle::Impl {
+  // `opts` must outlive `svr`: the route handlers capture a reference to it.
+  ServerOptions opts;
+  httplib::Server svr;
+  std::thread thread;
+  int actualPort = 0;
+  std::atomic<bool> stopped{false};
+
+  ~Impl() { stop(); }
+
+  void stop() {
+    if (stopped.exchange(true)) return;
+    svr.stop();
+    if (thread.joinable()) thread.join();
   }
+
+  void wait() {
+    if (thread.joinable()) thread.join();
+  }
+};
+
+ServerHandle::ServerHandle(std::unique_ptr<Impl> impl)
+    : impl_(std::move(impl)) {}
+ServerHandle::~ServerHandle() = default;
+ServerHandle::ServerHandle(ServerHandle&&) noexcept = default;
+ServerHandle& ServerHandle::operator=(ServerHandle&&) noexcept = default;
+
+bool ServerHandle::valid() const noexcept {
+  return impl_ != nullptr && impl_->actualPort > 0;
+}
+
+int ServerHandle::port() const noexcept {
+  return impl_ != nullptr ? impl_->actualPort : 0;
+}
+
+void ServerHandle::stop() {
+  if (impl_ != nullptr) impl_->stop();
+}
+
+void ServerHandle::wait() {
+  if (impl_ != nullptr) impl_->wait();
+}
+
+ServerHandle startServer(Session& session, const ServerOptions& opts,
+                         std::string& err) {
+  auto impl = std::make_unique<ServerHandle::Impl>();
+  impl->opts = opts;
+
+  int port = -1;
+  if (opts.port <= 0) {
+    port = impl->svr.bind_to_any_port(opts.host);
+    if (port < 0) {
+      err = "не удалось занять " + opts.host + ":0";
+      return {};
+    }
+  } else {
+    if (!impl->svr.bind_to_port(opts.host, opts.port)) {
+      err = "не удалось занять " + opts.host + ":" +
+            std::to_string(opts.port);
+      return {};
+    }
+    port = opts.port;
+  }
+  impl->actualPort = port;
+
+  configureServer(impl->svr, session, impl->opts);
+  impl->thread = std::thread([svr = &impl->svr] { svr->listen_after_bind(); });
+  impl->svr.wait_until_ready();
+  if (!impl->svr.is_running()) {
+    err = "не удалось запустить сервер на " + opts.host + ":" +
+          std::to_string(port);
+    impl->stop();
+    return {};
+  }
+  std::fprintf(stderr, "aerosol-inverse-solver-cpp-web: http://%s:%d\n",
+               opts.host.c_str(), port);
+  return ServerHandle(std::move(impl));
+}
+
+bool runServer(Session& session, const ServerOptions& opts, std::string& err) {
+  ServerHandle handle = startServer(session, opts, err);
+  if (!handle.valid()) return false;
+  handle.wait();
   return true;
 }
 

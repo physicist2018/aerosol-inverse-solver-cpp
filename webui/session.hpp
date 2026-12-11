@@ -25,7 +25,9 @@ namespace webui {
 
 class Session {
  public:
-  Session();
+  // `restoreState` loads the persisted web-state.json (normal front-end use).
+  // Tests/selftests pass false to get a deterministic clean model.
+  explicit Session(bool restoreState = true);
   ~Session();
 
   Session(const Session&) = delete;

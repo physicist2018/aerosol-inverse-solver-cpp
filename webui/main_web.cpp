@@ -3,20 +3,16 @@
 // csolve-web: single-user browser front-end for csolve. Serves the Plotly UI
 // and a small JSON API over the same csolve_core engine as the desktop app.
 
-#include <chrono>
 #include <cstdio>
 #include <cstdlib>
-#include <cstring>
-#include <filesystem>
 #include <string>
 #include <thread>
-#include <vector>
 
 #include "json_value.hpp"
+#include "launcher.hpp"
+#include "selftest.hpp"
 #include "session.hpp"
 #include "server.hpp"
-
-namespace fs = std::filesystem;
 
 namespace {
 
@@ -29,33 +25,8 @@ struct Options {
   bool selftest = false;
 };
 
-std::string parentOf(const char* argv0) {
-  if (argv0 == nullptr || *argv0 == '\0') return {};
-  std::error_code ec;
-  const fs::path p(argv0);
-  if (!p.has_parent_path()) return {};
-  return fs::absolute(p, ec).parent_path().string();
-}
-
 std::string resolveStatic(const Options& opts, const char* argv0) {
-  if (!opts.staticDir.empty()) return opts.staticDir;
-  std::vector<fs::path> bases;
-  const std::string parent = parentOf(argv0);
-  if (!parent.empty()) bases.emplace_back(parent);
-  std::error_code ec;
-  bases.push_back(fs::current_path(ec));
-  std::vector<std::string> subs;
-  if (opts.ui == "legacy")
-    subs = {"webui", "webui/static", "static", "."};
-  else
-    subs = {"webui-vue", "webui-vue/static", "webui", "static", "."};
-  for (const fs::path& base : bases) {
-    for (const std::string& sub : subs) {
-      const fs::path dir = base / sub;
-      if (fs::exists(dir / "index.html", ec)) return dir.string();
-    }
-  }
-  return {};
+  return webui::resolveStaticDir(opts.ui, opts.staticDir, argv0);
 }
 
 void openBrowser(const std::string& url) {
@@ -68,41 +39,7 @@ void openBrowser(const std::string& url) {
 #endif
 }
 
-int selfTest() {
-  webui::Session session;
-  std::string err;
-  webui::Json flags = webui::Json::object();
-  flags["demo"] = true;
-  flags["batchMode"] = false;
-  session.setFlags(flags, err);
-  webui::Json patch = webui::Json::object();
-  std::error_code ec;
-  patch["outDir"] = fs::temp_directory_path(ec).string();
-  session.patchArgs(patch, err);
-
-  session.startRun(false, err);
-  if (!err.empty()) {
-    std::fprintf(stderr, "selftest: start failed: %s\n", err.c_str());
-    return 1;
-  }
-  using namespace std::chrono_literals;
-  for (int i = 0; i < 600; ++i) {
-    std::this_thread::sleep_for(200ms);
-    const webui::Json st = session.status();
-    if (!st.boolOr("running", true)) break;
-  }
-  const webui::Json st = session.status();
-  bool ok = st.boolOr("hasSingle", false) && st.strOr("error", "").empty();
-  const webui::Json state = session.state();
-  ok = ok && state.has("args") && state.has("measurement");
-  std::string derr;
-  const webui::Json dist = session.distribution(false, true, 20, derr);
-  ok = ok && derr.empty() && dist.numOr("n", 0) > 0;
-  const webui::Json mom = session.moments(derr);
-  ok = ok && derr.empty() && mom.has("moments");
-  std::printf("selftest: %s\n", ok ? "ok" : "FAILED");
-  return ok ? 0 : 1;
-}
+int selfTest() { return webui::runSessionSelfTest(); }
 
 }  // namespace
 
@@ -149,8 +86,7 @@ int main(int argc, char** argv) {
   else
     std::fprintf(stderr, "static: %s\n", opts.staticDir.c_str());
 
-  const std::string url =
-      "http://" + opts.host + ":" + std::to_string(opts.port) + "/";
+  const std::string url = webui::makeUrl(opts.host, opts.port);
   if (opts.open) {
     std::thread([url] {
       std::this_thread::sleep_for(std::chrono::milliseconds(500));

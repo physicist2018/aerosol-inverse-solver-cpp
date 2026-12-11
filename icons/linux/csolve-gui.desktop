@@ -1,0 +1,10 @@
+[Desktop Entry]
+Type=Application
+Name=Aerosol Inverse Solver
+Comment=Восстановление распределения частиц по данным лидара
+Exec=aerosol-inverse-solver-cpp-gui
+TryExec=aerosol-inverse-solver-cpp-gui
+Icon=aerosol-inverse-solver-cpp-gui
+Terminal=false
+Categories=Education;Science;Physics;
+Keywords=aerosol;lidar;inverse;
