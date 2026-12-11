@@ -6,6 +6,7 @@
 import { defineComponent, ref, computed, watch, onMounted } from '../vue.esm-browser.prod.js';
 import { store } from '../store.js';
 import * as api from '../api.js';
+import { showAlert, askText } from '../dialog.js';
 import PlotlyChart from './PlotlyChart.js';
 import JsonTab from './JsonTab.js';
 import BatchFileTab from './BatchFileTab.js';
@@ -237,11 +238,14 @@ export default defineComponent({
     function selectBatch(i) { batchSel.value = i; loadBatchAltitude(); }
     function tabName(id) { const t = TABS.find(x => x[0] === id); return t ? t[1] : id; }
 
-    function promptPath(ep, def) {
+    async function promptPath(ep, def) {
       const base = (store.state.args && store.state.args.outDir) ? store.state.args.outDir + '/' : '';
-      const p = prompt('Путь для сохранения на сервере:', base + def);
+      const p = await askText('Путь для сохранения на сервере:', base + def);
       if (!p) return;
-      api.exportFile(ep, p).then(r => alert('Сохранено: ' + (r.path || p))).catch(e => alert(e.message));
+      try {
+        const r = await api.exportFile(ep, p);
+        showAlert('Сохранено: ' + ((r && r.path) || p), 'Экспорт');
+      } catch (e) { showAlert(e.message, 'Ошибка'); }
     }
     const expJson = () => promptPath('/api/export/json', 'result.json');
     const expSvg = () => promptPath('/api/export/plots', 'result.svg');

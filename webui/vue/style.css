@@ -70,3 +70,21 @@ textarea {
   font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 12px;
   background: #2d2d34; color: #eee; border: 1px solid #444; border-radius: 3px;
 }
+
+.dialog-overlay {
+  position: fixed; inset: 0; z-index: 1000;
+  display: flex; align-items: center; justify-content: center;
+  background: rgba(0, 0, 0, .5); padding: 20px;
+}
+.dialog {
+  width: min(560px, 100%); max-height: 80vh; overflow: auto;
+  background: #26262c; border: 1px solid #4a4a55; border-radius: 8px;
+  padding: 16px; box-shadow: 0 12px 40px rgba(0, 0, 0, .5);
+}
+.dialog h2 { margin: 0 0 10px; }
+.dialog-text {
+  margin: 0 0 14px; white-space: pre-wrap; color: #dcdce0;
+  font: inherit;
+}
+.dialog input { width: 100%; margin-bottom: 12px; }
+.dialog-actions { display: flex; justify-content: flex-end; gap: 8px; }

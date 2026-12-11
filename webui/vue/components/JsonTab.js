@@ -7,6 +7,7 @@
 import { defineComponent, ref, computed } from '../vue.esm-browser.prod.js';
 import { store } from '../store.js';
 import * as api from '../api.js';
+import { showAlert, askText } from '../dialog.js';
 
 // Trigger a client-side "save as" download (the file is written on the user's
 // machine, not on the server).
@@ -107,14 +108,14 @@ export default defineComponent({
       } catch (ex) { err.value = ex.message; }
     }
     async function saveFile() {
-      const name = prompt('Сохранить JSON как:',
-                          baseName(store.state.jsonPath, 'measurements.json'));
+      const name = await askText('Сохранить JSON как:',
+                                 baseName(store.state.jsonPath, 'measurements.json'));
       if (!name) return;
       try {
         let text = raw.value ? rawText.value : '';
         if (!text) { const d = await api.getMeasurementJsonText(); text = d.text || ''; }
         downloadText(text, name);
-      } catch (e) { alert(e.message); }
+      } catch (e) { showAlert(e.message, 'Ошибка'); }
     }
 
     return {

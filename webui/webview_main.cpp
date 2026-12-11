@@ -24,15 +24,14 @@ namespace {
 struct Options {
   std::string host = "127.0.0.1";
   int port = 0;  // 0 = pick a free port
-  std::string ui = "vue";
   std::string staticDir;
   bool selftest = false;
 };
 
 void printHelp() {
   std::printf(
-      "aerosol-inverse-solver-cpp-webview [--ui vue|legacy] [--host 127.0.0.1]\n"
-      "           [--port 0] [--static-dir DIR] [--selftest]\n");
+      "aerosol-inverse-solver-cpp-webview [--host 127.0.0.1] [--port 0]\n"
+      "           [--static-dir DIR] [--selftest]\n");
 }
 
 std::string errorPage(const std::string& message) {
@@ -56,10 +55,6 @@ int run(int argc, char** argv) {
       opts.host = argv[++i];
     else if (a == "--static-dir" && i + 1 < argc)
       opts.staticDir = argv[++i];
-    else if (a.rfind("--ui=", 0) == 0)
-      opts.ui = a.substr(5);
-    else if (a == "--ui" && i + 1 < argc)
-      opts.ui = argv[++i];
     else if (a == "--selftest")
       opts.selftest = true;
     else if (a == "--help" || a == "-h") {
@@ -68,24 +63,16 @@ int run(int argc, char** argv) {
     }
   }
 
-  if (opts.ui != "vue" && opts.ui != "legacy") {
-    std::fprintf(stderr,
-                 "aerosol-inverse-solver-cpp-webview: unknown --ui '%s' "
-                 "(expected vue|legacy)\n",
-                 opts.ui.c_str());
-    return 2;
-  }
-
   if (opts.selftest) return webui::runServerSelfTest();
 
   webui::fixWorkingDirectoryForGuiLaunch();
 
   const std::string staticDir =
-      webui::resolveStaticDir(opts.ui, opts.staticDir, argc > 0 ? argv[0] : nullptr);
+      webui::resolveStaticDir(opts.staticDir, argc > 0 ? argv[0] : nullptr);
   if (staticDir.empty())
     std::fprintf(stderr,
                  "warning: web UI assets not found; API only. "
-                 "Use --ui or --static-dir.\n");
+                 "Use --static-dir.\n");
 
   webui::Session session;
   webui::ServerOptions so;

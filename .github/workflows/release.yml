@@ -176,10 +176,8 @@ jobs:
         run: |
           web=build/webui/aerosol-inverse-solver-cpp-web
           test -x "$web"
-          for dir in webui webui-vue; do
-            test -f "build/webui/$dir/index.html"
-            test -f "build/webui/$dir/plotly.min.js"
-          done
+          test -f build/webui/webui-vue/index.html
+          test -f build/webui/webui-vue/plotly.min.js
           test -f build/webui/webui-vue/vue.esm-browser.prod.js
           "$web" --help >/dev/null
 
@@ -230,7 +228,7 @@ jobs:
              build/webui/aerosol-inverse-solver-cpp-web \
              build/webui/aerosol-inverse-solver-cpp-webview \
              dist/aerosol-inverse-solver-cpp/
-          cp -R build/webui/webui build/webui/webui-vue dist/aerosol-inverse-solver-cpp/
+          cp -R build/webui/webui-vue dist/aerosol-inverse-solver-cpp/
           if [ -d build/gui/fonts ]; then
             cp -R build/gui/fonts dist/aerosol-inverse-solver-cpp/
           fi
@@ -250,7 +248,7 @@ jobs:
           cp -R build/gui/aerosol-inverse-solver-cpp-gui.app dist/aerosol-inverse-solver-cpp/
           cp -R build/webui/aerosol-inverse-solver-cpp-webview.app dist/aerosol-inverse-solver-cpp/
           cp build/webui/aerosol-inverse-solver-cpp-web dist/aerosol-inverse-solver-cpp/
-          cp -R build/webui/webui build/webui/webui-vue dist/aerosol-inverse-solver-cpp/
+          cp -R build/webui/webui-vue dist/aerosol-inverse-solver-cpp/
           cp README.md LICENSE dist/aerosol-inverse-solver-cpp/
           # ditto preserves the bundle layout and code signature; without
           # --norsrc/--noextattr it injects AppleDouble ._ files inside the app.

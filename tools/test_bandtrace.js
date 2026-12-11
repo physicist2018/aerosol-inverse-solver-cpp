@@ -1,5 +1,5 @@
-// Quick self-check for the small Plotly helpers duplicated in the two web UIs.
-// It extracts the real function sources from each file, so the copies cannot
+// Quick self-check for the small Plotly helpers duplicated between the Vue
+// components. It extracts the real function sources, so the copies cannot
 // silently drift apart. Run: node tools/test_bandtrace.js
 'use strict';
 
@@ -17,9 +17,6 @@ function extract(file, name) {
   }
   throw new Error('unbalanced braces in ' + file);
 }
-
-const FILES = ['webui/static/app.js', 'webui/vue/components/ResultsTabs.js',
-  'webui/static/app.js', 'webui/vue/components/PlotlyChart.js'];
 
 // bandTrace: upper edge forward, lower edge back, null-separated runs.
 function checkBand(file) {
@@ -71,8 +68,6 @@ function checkGl(file) {
   assert.strictEqual(orig[0].type, undefined);
 }
 
-checkBand(FILES[0]);
-checkBand(FILES[1]);
-checkGl(FILES[2]);
-checkGl(FILES[3]);
-console.log('ok: bandTrace (2 files), glTraces (2 files)');
+checkBand('webui/vue/components/ResultsTabs.js');
+checkGl('webui/vue/components/PlotlyChart.js');
+console.log('ok: bandTrace (Vue), glTraces (Vue)');

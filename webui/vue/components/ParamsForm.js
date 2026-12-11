@@ -7,6 +7,7 @@
 import { defineComponent, computed, watch } from '../vue.esm-browser.prod.js';
 import { store } from '../store.js';
 import * as api from '../api.js';
+import { showAlert, askText } from '../dialog.js';
 
 const TYPES = ['sphere', 'spheroid', 'agglomerate', 'agglomerate-cs',
   'sphere+spheroid', 'sphere+agglomerate'];
@@ -173,14 +174,14 @@ export default defineComponent({
     });
 
     async function loadJson() {
-      const p = prompt('Путь к JSON измерений на сервере:', store.state.jsonPath || 'measurements.json');
+      const p = await askText('Путь к JSON измерений на сервере:', store.state.jsonPath || 'measurements.json');
       if (!p) return;
-      try { await api.loadMeasurement(p); } catch (e) { alert(e.message); }
+      try { await api.loadMeasurement(p); } catch (e) { showAlert(e.message, 'Ошибка'); }
     }
     async function loadBatch() {
-      const p = prompt('Путь к batch-профилю на сервере:', store.state.batchPath || 'profile.txt');
+      const p = await askText('Путь к batch-профилю на сервере:', store.state.batchPath || 'profile.txt');
       if (!p) return;
-      try { await api.loadBatch(p); } catch (e) { alert(e.message); }
+      try { await api.loadBatch(p); } catch (e) { showAlert(e.message, 'Ошибка'); }
     }
 
     return {

@@ -3,6 +3,7 @@
 // csolve-web: single-user browser front-end for csolve. Serves the Plotly UI
 // and a small JSON API over the same csolve_core engine as the desktop app.
 
+#include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <string>
@@ -19,14 +20,13 @@ namespace {
 struct Options {
   std::string host = "127.0.0.1";
   int port = 8765;
-  std::string ui = "vue";  // "vue" | "legacy"
   std::string staticDir;
   bool open = false;
   bool selftest = false;
 };
 
 std::string resolveStatic(const Options& opts, const char* argv0) {
-  return webui::resolveStaticDir(opts.ui, opts.staticDir, argv0);
+  return webui::resolveStaticDir(opts.staticDir, argv0);
 }
 
 void openBrowser(const std::string& url) {
@@ -53,17 +53,13 @@ int main(int argc, char** argv) {
       opts.host = argv[++i];
     else if (a == "--static-dir" && i + 1 < argc)
       opts.staticDir = argv[++i];
-    else if (a.rfind("--ui=", 0) == 0)
-      opts.ui = a.substr(5);
-    else if (a == "--ui" && i + 1 < argc)
-      opts.ui = argv[++i];
     else if (a == "--open")
       opts.open = true;
     else if (a == "--selftest")
       opts.selftest = true;
     else if (a == "--help" || a == "-h") {
       std::printf(
-          "aerosol-inverse-solver-cpp-web [--ui vue|legacy] [--host 127.0.0.1] [--port 8765]\n"
+          "aerosol-inverse-solver-cpp-web [--host 127.0.0.1] [--port 8765]\n"
           "           [--static-dir DIR] [--open] [--selftest]\n");
       return 0;
     }
@@ -71,18 +67,10 @@ int main(int argc, char** argv) {
 
   if (opts.selftest) return selfTest();
 
-  if (opts.ui != "vue" && opts.ui != "legacy") {
-    std::fprintf(stderr,
-                 "aerosol-inverse-solver-cpp-web: unknown --ui '%s' (expected vue|legacy)\n",
-                 opts.ui.c_str());
-    return 2;
-  }
-
   opts.staticDir = resolveStatic(opts, argc > 0 ? argv[0] : nullptr);
-  std::fprintf(stderr, "ui: %s\n", opts.ui.c_str());
   if (opts.staticDir.empty())
     std::fprintf(stderr,
-                 "warning: web UI assets not found; API only. Use --ui or --static-dir.\n");
+                 "warning: web UI assets not found; API only. Use --static-dir.\n");
   else
     std::fprintf(stderr, "static: %s\n", opts.staticDir.c_str());
 

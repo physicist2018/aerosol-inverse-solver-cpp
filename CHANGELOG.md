@@ -4,6 +4,14 @@
 [Keep a Changelog](https://keepachangelog.com/ru/1.0.0/); версии следуют
 семантическому версионированию.
 
+## [Unreleased]
+
+### Изменено
+- Web UI: удалён legacy vanilla-клиент; Vue 3 ESM — единственный интерфейс
+  для `csolve-web` и `csolve-webview` (`webui-vue/`).
+- WebView: `alert()`/`prompt()` заменены встроенными Vue-диалогами;
+  кнопка «О программе» и диалоги путей снова работают.
+
 ## [1.1.14] — 2026-12-10
 
 Web UI: графики Plotly переведены на WebGL-рендерер (`scatter` → `scattergl`)

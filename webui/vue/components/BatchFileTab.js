@@ -6,6 +6,7 @@
 import { defineComponent, ref, computed, onMounted } from '../vue.esm-browser.prod.js';
 import { store } from '../store.js';
 import * as api from '../api.js';
+import { showAlert, askText } from '../dialog.js';
 
 function fmt(x, d = 6) {
   if (x === null || x === undefined || (typeof x === 'number' && !isFinite(x))) return '—';
@@ -115,14 +116,14 @@ export default defineComponent({
       } catch (ex) { err.value = ex.message; }
     }
     async function saveFile() {
-      const name = prompt('Сохранить batch-профиль как:',
-                          baseName(store.state.batchPath, 'profile.txt'));
+      const name = await askText('Сохранить batch-профиль как:',
+                                 baseName(store.state.batchPath, 'profile.txt'));
       if (!name) return;
       try {
         let text = rawText.value;
         if (!text) { const d = await api.getBatchText(); text = d.text || ''; }
         downloadText(text, name);
-      } catch (e) { alert(e.message); }
+      } catch (e) { showAlert(e.message, 'Ошибка'); }
     }
 
     onMounted(refreshText);

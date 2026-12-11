@@ -66,17 +66,13 @@ endif()
 
 # --- assets next to the executable / inside the bundle ------------------
 # An always-run target so edits to the web sources are re-copied on every
-# build without a C++ recompile. Two independent UIs are shipped:
-#   webui/       - vanilla legacy
-#   webui-vue/   - Vue 3 ESM (no bundler)
+# build without a C++ recompile. The Vue 3 ESM client (no bundler) is the
+# only web UI shipped.
 function(csolve_stage_webui_assets name out_dir)
-  set(_webui_dir "${out_dir}/webui")
   set(_vue_dir "${out_dir}/webui-vue")
   set(_asset_extra)
   if(EXISTS ${_webui_assets}/plotly.min.js)
     list(APPEND _asset_extra
-      COMMAND ${CMAKE_COMMAND} -E copy_if_different
-              ${_webui_assets}/plotly.min.js ${_webui_dir}/plotly.min.js
       COMMAND ${CMAKE_COMMAND} -E copy_if_different
               ${_webui_assets}/plotly.min.js ${_vue_dir}/plotly.min.js)
   endif()
@@ -87,14 +83,11 @@ function(csolve_stage_webui_assets name out_dir)
               ${_vue_dir}/vue.esm-browser.prod.js)
   endif()
   add_custom_target(${name} ALL
-    COMMAND ${CMAKE_COMMAND} -E make_directory ${_webui_dir}
     COMMAND ${CMAKE_COMMAND} -E make_directory ${_vue_dir}
-    COMMAND ${CMAKE_COMMAND} -E copy_directory
-            ${CMAKE_CURRENT_SOURCE_DIR}/static ${_webui_dir}
     COMMAND ${CMAKE_COMMAND} -E copy_directory
             ${CMAKE_CURRENT_SOURCE_DIR}/vue ${_vue_dir}
     ${_asset_extra}
-    COMMENT "Copying web UI assets (${name})")
+    COMMENT "Copying Vue web UI assets (${name})")
 endfunction()
 
 # --- csolve-web (browser server) ---------------------------------------

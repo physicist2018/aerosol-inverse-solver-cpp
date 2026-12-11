@@ -42,15 +42,10 @@ std::string executableDirectory(const char* argv0) {
   return fs::absolute(p, ec).parent_path().string();
 }
 
-std::string resolveStaticDir(const std::string& ui, const std::string& explicitDir,
-                             const char* argv0) {
+std::string resolveStaticDir(const std::string& explicitDir, const char* argv0) {
   if (!explicitDir.empty()) return explicitDir;
 
-  std::vector<std::string> subs;
-  if (ui == "legacy")
-    subs = {"webui", "webui/static", "static", "."};
-  else
-    subs = {"webui-vue", "webui-vue/static", "webui", "static", "."};
+  const std::vector<std::string> subs = {"webui-vue", "."};
 
   std::error_code ec;
   for (const fs::path& base : candidateRoots(argv0)) {

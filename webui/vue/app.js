@@ -8,10 +8,12 @@ import * as api from './api.js';
 import LogPanel from './components/LogPanel.js';
 import ResultsTabs from './components/ResultsTabs.js';
 import ParamsForm from './components/ParamsForm.js';
+import DialogHost from './components/DialogHost.js';
+import { showAlert } from './dialog.js';
 
 const App = defineComponent({
   name: 'App',
-  components: { LogPanel, ResultsTabs, ParamsForm },
+  components: { LogPanel, ResultsTabs, ParamsForm, DialogHost },
   setup() {
     let statusTimer = 0;
     let logTimer = 0;
@@ -28,14 +30,14 @@ const App = defineComponent({
       clearInterval(logTimer);
     });
 
-    function runSingle() { api.startRun(false).then(() => { store.runStartKey++; }).catch(e => alert(e.message)); }
-    function runBatch() { api.startRun(true).then(() => { store.runStartKey++; }).catch(e => alert(e.message)); }
+    function runSingle() { api.startRun(false).then(() => { store.runStartKey++; }).catch(e => showAlert(e.message, 'Ошибка')); }
+    function runBatch() { api.startRun(true).then(() => { store.runStartKey++; }).catch(e => showAlert(e.message, 'Ошибка')); }
     function cancel() { api.cancelRun().catch(() => {}); }
     async function about() {
       try {
         const a = await api.getAbout();
-        alert(`${a.title}\n\n${a.author}\n${a.institute}\n\n${a.note}`);
-      } catch (e) { alert(e.message); }
+        showAlert(`${a.title}\n\n${a.author}\n${a.institute}\n\n${a.note}`, 'О программе', true);
+      } catch (e) { showAlert(e.message, 'Ошибка'); }
     }
 
     const memoryText = computed(() => {
@@ -65,6 +67,7 @@ const App = defineComponent({
         </section>
       </main>
       <log-panel></log-panel>
+      <dialog-host></dialog-host>
     </div>`,
 });
 

@@ -194,7 +194,7 @@ Windows собирается один раз и даёт два результа
 `aerosol-inverse-solver-cpp-gui-windows-x64` (вкладка Actions) — тот же каталог,
 «распаковал и запустил». Оба содержат `aerosol-inverse-solver-cpp.exe`,
 `aerosol-inverse-solver-cpp-gui.exe`, `aerosol-inverse-solver-cpp-web.exe`,
-`aerosol-inverse-solver-cpp-webview.exe`, `webui/`, `webui-vue/`, `fonts/`,
+`aerosol-inverse-solver-cpp-webview.exe`, `webui-vue/`, `fonts/`,
 `README.md`, `LICENSE` и все несистемные DLL рядом — запускаются без
 установленного MSYS2.
 Набор DLL выводится из таблиц импорта PE-файлов (с рекурсией по зависимостям),
@@ -222,7 +222,7 @@ GUI и CLI используют один и тот же `csolve_core`: расч�
 Все релизные архивы содержат CLI, GUI, Web UI и WebView:
 Linux x86_64 — `aerosol-inverse-solver-cpp`, `aerosol-inverse-solver-cpp-gui`,
 `aerosol-inverse-solver-cpp-web`, `aerosol-inverse-solver-cpp-webview` (плюс
-`fonts/`, `webui/`, `webui-vue/` и `share/` с иконками), macOS arm64 — те же
+`fonts/`, `webui-vue/` и `share/` с иконками), macOS arm64 — те же
 исполняемые файлы плюс `aerosol-inverse-solver-cpp-gui.app` и
 `aerosol-inverse-solver-cpp-webview.app`, Windows x86_64 — соответствующие
 `.exe` и DLL рядом. Пакет macOS подписан ad-hoc и не нотаризован,
@@ -273,10 +273,10 @@ Plotly с CDN). Сервер по умолчанию слушает `127.0.0.1` 
 («JSON измерений», «Batch-файл») при завершении не закрываются, а при ошибке или
 отмене вкладка не меняется.
 
-Опции: `--ui vue|legacy`, `--host`, `--port`, `--static-dir DIR`, `--open`
+Опции: `--host`, `--port`, `--static-dir DIR`, `--open`
 (открыть браузер), `--selftest` (демо-расчёт без запуска сервера, код 0/1).
-Статические файлы берутся рядом с бинарником (`webui-vue/` или `webui/`,
-копируются при сборке).
+Статические файлы берутся рядом с бинарником (`webui-vue/`, копируются при
+сборке).
 
 ### WebView
 
@@ -299,17 +299,14 @@ Linux при наличии `webkit2gtk-4.1`. Для Linux нужны `libgtk-3-
 `libwebkit2gtk-4.1-dev`; на Windows требуется установленный WebView2 Runtime
 (есть в Windows 11 и большинстве Windows 10).
 
-Опции: `--ui vue|legacy`, `--host`, `--port 0` (0 — свободный порт),
-`--static-dir DIR`, `--selftest` (проверка сервера без окна), `--help`.
+Опции: `--host`, `--port 0` (0 — свободный порт), `--static-dir DIR`,
+`--selftest` (проверка сервера без окна), `--help`.
 На macOS WebView собирается в `.app` с иконкой; на Windows иконка встроена в
 `.exe`, на Linux поставляются `.desktop` и PNG для `hicolor`.
 
-Интерфейс поставляется в двух вариантах и выбирается флагом `--ui`:
-
-- `--ui=vue` (**по умолчанию**) — Vue 3 ESM-клиент (`webui-vue/`): компонентная
-  структура, декларативная реактивность, Plotly; без сборщика (рантайм
-  вендорится локально, скачивается при конфигурации).
-- `--ui=legacy` — исходный vanilla-клиент (`webui/`).
+Интерфейс — Vue 3 ESM-клиент (`webui-vue/`): компонентная структура,
+декларативная реактивность, Plotly; без сборщика (рантайм вендорится
+локально, скачивается при конфигурации).
 
 `--static-dir DIR` переопределяет каталог статики. `-DCSOLVE_FETCH_VUE=OFF`
 отключает скачивание рантайма Vue (тогда положите `vue.esm-browser.prod.js` в
@@ -327,10 +324,6 @@ Linux при наличии `webkit2gtk-4.1`. Для Linux нужны `libgtk-3-
 
 ![Batch](docs/screenshots/vue-batch.png)
 
-Для сравнения — исходный legacy-клиент:
-
-![Legacy](docs/screenshots/legacy-distribution.png)
-
 #### Паритет Vue ↔ Dear ImGui (ручной чеклист)
 
 - [x] Режим (одиночный/Batch), блоки «Измерения» и «Batch-профиль».
@@ -344,7 +337,7 @@ Linux при наличии `webkit2gtk-4.1`. Для Linux нужны `libgtk-3-
 - [x] Редакторы: структурные таблицы + «Текстовый режим» (применение при
   выключении), загрузка/сохранение по пути.
 - [x] Экспорт JSON/SVG/отчёт (.docx/.odt), отчёт batch.
-- [x] `--ui=vue|legacy` (по умолчанию `vue`), `--static-dir` для переопределения.
+- [x] `--static-dir` для переопределения каталога статики.
 
 API (JSON): `GET /api/state`, `POST /api/args`, `POST /api/flags`,
 `POST /api/measurement`, `POST /api/measurement/parse`,
