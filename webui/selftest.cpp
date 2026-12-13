@@ -56,6 +56,8 @@ int runSessionSelfTest() {
   }
   const Json st = session.status();
   bool ok = st.boolOr("hasSingle", false) && st.strOr("error", "").empty();
+  ok = ok && st.numOr("threads", 0) >= 1.0;
+  ok = ok && st.numOr("activeWorkers", -1) >= 0.0;
   const Json state = session.state();
   ok = ok && state.has("args") && state.has("measurement");
   std::string derr;

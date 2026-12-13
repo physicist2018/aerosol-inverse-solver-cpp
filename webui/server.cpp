@@ -435,6 +435,10 @@ void configureServer(httplib::Server& svr, Session& session,
       else if (rel.front() == '/')
         rel.erase(rel.begin());
 
+      // A WebView can keep the previous bundle between launches; local assets
+      // are cheap to re-read, so never let it serve a stale UI.
+      res.set_header("Cache-Control", "no-store");
+
       if (haveEmbedded) {
         if (const EmbeddedAsset* asset = findEmbeddedAsset(rel)) {
           res.set_content(asset->bytes->data(), asset->bytes->size(),

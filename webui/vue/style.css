@@ -20,6 +20,7 @@ button {
 button:hover { background: #474753; }
 button:disabled { opacity: .45; cursor: default; }
 #status { color: #9ad; font-size: 12px; }
+#threads { color: #8ac; font-size: 12px; }
 #memory { color: #8c8; font-size: 12px; }
 
 main { flex: 1; display: flex; min-height: 0; }

@@ -22,6 +22,7 @@
 #include "common.hpp"
 #include "console.hpp"
 #include "mixture.hpp"
+#include "parallel.hpp"
 #include "plot.hpp"
 #include "plot_views.hpp"
 #include "process_memory.hpp"
@@ -502,9 +503,15 @@ void App::drawMemoryIndicator() {
 
   const std::string cur = formatMemoryBytes(memBytes_);
   const std::string peak = formatMemoryBytes(memPeak_);
+  const int threads = csolve::resolveJobs(args_.jobs);
+  const int active = csolve::activeWorkerCount();
+  const char* autoTag = args_.jobs == 0 ? "(авто)" : "";
+  char threadsText[48];
+  std::snprintf(threadsText, sizeof(threadsText), "%d из %d%s", active, threads,
+                autoTag);
   char text[192];
-  std::snprintf(text, sizeof(text), "Память: %s (пик %s)", cur.c_str(),
-                peak.c_str());
+  std::snprintf(text, sizeof(text), "Потоки: %s  |  Память: %s (пик %s)",
+                threadsText, cur.c_str(), peak.c_str());
 
   const ImGuiStyle& style = ImGui::GetStyle();
   const float width = ImGui::CalcTextSize(text).x + style.ItemSpacing.x;
@@ -523,11 +530,12 @@ void App::drawMemoryIndicator() {
   ImGui::TextColored(color, "%s", text);
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip(
+        "Рабочих потоков решателя сейчас: %d, всего: %d (0 в настройках = авто)\n"
         "Память процесса (рабочий набор / RSS)\n"
         "Текущая: %s\n"
         "Пиковая с начала последнего расчёта: %s\n"
         "Обновляется несколько раз в секунду",
-        cur.c_str(), peak.c_str());
+        active, threads, cur.c_str(), peak.c_str());
 }
 
 }  // namespace gui

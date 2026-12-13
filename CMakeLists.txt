@@ -1,6 +1,6 @@
 cmake_minimum_required(VERSION 3.20)
 
-project(csolve VERSION 1.1.17 LANGUAGES CXX)
+project(csolve VERSION 1.1.19 LANGUAGES CXX)
 
 if(WIN32)
   # Needed so .rc icon resources can be compiled into the GUI/WebView exes.
@@ -237,6 +237,7 @@ if(CSOLVE_BUILD_TESTS)
     tests/test_service.cpp
     tests/test_settings.cpp
     tests/test_progress.cpp
+    tests/test_parallel.cpp
   )
   target_link_libraries(csolve_tests PRIVATE csolve_core csolve_applib csolve_warnings)
   target_include_directories(csolve_tests PRIVATE tests gui)

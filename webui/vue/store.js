@@ -19,7 +19,7 @@ export const store = reactive({
   // /api/status snapshot.
   status: {
     running: false, stage: '', fraction: -1, message: '',
-    status: 'Готово', error: '', memory: 0, hasSingle: false, hasBatch: false,
+    status: 'Готово', error: '', memory: 0, threads: 0, activeWorkers: 0, hasSingle: false, hasBatch: false,
   },
   log: [],
   logSeq: 0,

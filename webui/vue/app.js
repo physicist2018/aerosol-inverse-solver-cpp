@@ -30,8 +30,11 @@ const App = defineComponent({
       clearInterval(logTimer);
     });
 
-    function runSingle() { api.startRun(false).then(() => { store.runStartKey++; }).catch(e => showAlert(e.message, 'Ошибка')); }
-    function runBatch() { api.startRun(true).then(() => { store.runStartKey++; }).catch(e => showAlert(e.message, 'Ошибка')); }
+    function run() {
+      api.startRun(store.state.batchMode)
+        .then(() => { store.runStartKey++; })
+        .catch(e => showAlert(e.message, 'Ошибка'));
+    }
     function cancel() { api.cancelRun().catch(() => {}); }
     async function about() {
       try {
@@ -40,21 +43,32 @@ const App = defineComponent({
       } catch (e) { showAlert(e.message, 'Ошибка'); }
     }
 
+    const runLabel = computed(() =>
+      store.state.batchMode ? 'Запустить batch-расчёт' : 'Запустить расчёт');
+    const threadsText = computed(() => {
+      const t = store.status.threads;
+      if (!t) return '';
+      const a = store.status.activeWorkers || 0;
+      return 'Потоки: ' + a + ' из ' + t +
+        (store.state.args.jobs === 0 ? '(авто)' : '');
+    });
+
     const memoryText = computed(() => {
       const m = store.status.memory;
       return m ? 'Память: ' + (m / 1048576).toFixed(1) + ' МБ' : '';
     });
-    return { store, runSingle, runBatch, cancel, about, memoryText };
+    return { store, run, runLabel, cancel, about, memoryText, threadsText };
   },
   template: `
     <div id="app-root">
       <header id="menubar">
         <span class="brand">Aerosol Inverse Solver</span>
-        <button @click="runSingle">Запустить расчёт</button>
-        <button @click="runBatch">Batch-расчёт</button>
+        <button @click="run" :disabled="store.status.running"
+                :title="'Текущий режим: ' + (store.state.batchMode ? 'Batch' : 'одиночный')">{{ runLabel }}</button>
         <button @click="cancel" :disabled="!store.status.running">Отмена</button>
         <span id="status">{{ store.status.status }}</span>
         <span class="spacer"></span>
+        <span id="threads" title="Активных/всего рабочих потоков решателя; 0 в настройках = авто">{{ threadsText }}</span>
         <span id="memory">{{ memoryText }}</span>
         <button @click="about">О программе</button>
       </header>

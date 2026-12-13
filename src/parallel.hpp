@@ -37,12 +37,35 @@ inline int resolveJobs(int requested) {
 
 namespace detail {
 
+// Live number of worker threads currently inside parallelFor(). The static
+// lives in an inline function, so every translation unit shares one counter.
+inline std::atomic<int>& activeWorkersCounter() {
+  static std::atomic<int> counter{0};
+  return counter;
+}
+
+// A participant (a spawned helper or the calling thread, which also takes part
+// in the work) is counted as active from the moment it starts draining the
+// shared task queue until it exits (no work left, cancelled or failed).
+struct ActiveWorkerGuard {
+  ActiveWorkerGuard() {
+    activeWorkersCounter().fetch_add(1, std::memory_order_relaxed);
+  }
+  ~ActiveWorkerGuard() {
+    activeWorkersCounter().fetch_sub(1, std::memory_order_relaxed);
+  }
+  ActiveWorkerGuard(const ActiveWorkerGuard&) = delete;
+  ActiveWorkerGuard& operator=(const ActiveWorkerGuard&) = delete;
+};
+
 #if defined(_WIN32)
 
-inline void runWorkers(std::vector<std::function<void()>>& fns) {
+inline void runWorkers(std::vector<std::function<void()>>& fns,
+                       const std::function<void()>& lead) {
   std::vector<std::thread> pool;
   pool.reserve(fns.size());
   for (auto& f : fns) pool.emplace_back(f);
+  lead();
   for (auto& th : pool) th.join();
 }
 
@@ -57,7 +80,8 @@ inline void* workerTrampoline(void* p) {
   return nullptr;
 }
 
-inline void runWorkers(std::vector<std::function<void()>>& fns) {
+inline void runWorkers(std::vector<std::function<void()>>& fns,
+                       const std::function<void()>& lead) {
   std::vector<pthread_t> ids(fns.size());
   std::vector<char> isThread(fns.size(), 0);
   for (std::size_t i = 0; i < fns.size(); ++i) {
@@ -74,6 +98,7 @@ inline void runWorkers(std::vector<std::function<void()>>& fns) {
       fns[i]();  // fall back to the calling thread if a thread can't start
     }
   }
+  lead();
   for (std::size_t i = 0; i < fns.size(); ++i)
     if (isThread[i]) pthread_join(ids[i], nullptr);
 }
@@ -81,6 +106,14 @@ inline void runWorkers(std::vector<std::function<void()>>& fns) {
 #endif
 
 }  // namespace detail
+
+// Number of solver worker threads (including the calling thread) currently
+// executing work across all live parallelFor() calls; 0 between stages and
+// when no run is in progress. The relaxed load is intentional: the value is a
+// UI hint, not a synchronisation point.
+inline int activeWorkerCount() {
+  return detail::activeWorkersCounter().load(std::memory_order_relaxed);
+}
 
 // Runs body(i) for every i in [0, n). `body` must only touch data owned by the
 // index `i` (no shared accumulators); that keeps the result bit-for-bit
@@ -90,7 +123,9 @@ inline void runWorkers(std::vector<std::function<void()>>& fns) {
 // Cancellation raises RunCancelled. The first exception thrown by `body` is
 // rethrown on the calling thread. `progress` receives monotonically increasing
 // values in [f0, f1] and is throttled/serialized so it may be called safely
-// from worker threads.
+// from worker threads. The calling thread is one of the workers: with jobs = N
+// the run uses N solver threads in total, not N spawned helpers plus an idle
+// caller.
 inline void parallelFor(int n, int jobs, const CancelToken* cancel,
                         const std::function<void(int)>& body,
                         const FractionFn& progress = {}, double f0 = 0.0,
@@ -108,6 +143,7 @@ inline void parallelFor(int n, int jobs, const CancelToken* cancel,
   const int stride = std::max(1, n / 200);  // at most ~200 progress reports
 
   auto worker = [&] {
+    detail::ActiveWorkerGuard activeGuard;
     for (;;) {
       if (failed.load(std::memory_order_relaxed)) return;
       if (cancel != nullptr && cancel->isCancelled()) return;
@@ -141,10 +177,13 @@ inline void parallelFor(int n, int jobs, const CancelToken* cancel,
   if (nth == 1) {
     worker();
   } else {
+    // Spawn nth-1 helpers and let the calling thread drain the queue as well.
+    // The main thread is part of the budget and is reflected in
+    // activeWorkerCount().
     std::vector<std::function<void()>> fns;
-    fns.reserve(static_cast<std::size_t>(nth));
-    for (int t = 0; t < nth; ++t) fns.emplace_back(worker);
-    detail::runWorkers(fns);
+    fns.reserve(static_cast<std::size_t>(nth - 1));
+    for (int t = 1; t < nth; ++t) fns.emplace_back(worker);
+    detail::runWorkers(fns, worker);
   }
 
   if (err) std::rethrow_exception(err);

@@ -12,6 +12,7 @@
 #include "console.hpp"
 #include "json.hpp"
 #include "mixture.hpp"
+#include "parallel.hpp"
 #include "plot.hpp"
 #include "process_memory.hpp"
 #include "settings.hpp"
@@ -463,6 +464,8 @@ Json Session::status() {
   o["status"] = status_;
   o["error"] = error_;
   o["memory"] = static_cast<double>(gui::processMemoryBytes());
+  o["threads"] = static_cast<double>(csolve::resolveJobs(args_.jobs));
+  o["activeWorkers"] = static_cast<double>(csolve::activeWorkerCount());
   o["hasSingle"] = result_.has_value();
   o["hasBatch"] = batchResult_.has_value();
   o["batchMode"] = batchMode_;
