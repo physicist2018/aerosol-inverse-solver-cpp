@@ -26,10 +26,9 @@ function fmt(x, d = 6) {
 function mfmt(re, im) { return `${fmt(re)}${im >= 0 ? '+' : ''}${fmt(im)}j`; }
 
 // Confidence band (low..high around a mean curve) as one filled polygon.
-// The WebGL scattergl engine does not implement `fill: 'tonexty'` the way SVG
-// does (it fills toward the next trace, not the previous one), so the band is
-// built explicitly: upper edge forward, lower edge back, one closed polygon
-// per gap-free run. That renders identically in SVG and WebGL.
+// Built explicitly as a closed 'toself' polygon per gap-free run (rather than a
+// pair of traces with fill: 'tonexty') so masked points and gaps do not produce
+// stray fills and the rendering stays engine-independent.
 function bandTrace(x, low, high, fillcolor, name) {
   const num = v => typeof v === 'number' && isFinite(v);
   const px = [];

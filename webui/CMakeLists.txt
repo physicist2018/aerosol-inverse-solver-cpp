@@ -51,6 +51,16 @@ if(CSOLVE_FETCH_PLOTLY AND NOT EXISTS ${_webui_assets}/plotly.min.js)
        ${_webui_assets}/plotly.min.js
        TLS_VERIFY ON STATUS _plotly_status)
   list(GET _plotly_status 0 _plotly_code)
+  if(_plotly_code EQUAL 0)
+    # A partial download can still report success; the full bundle is ~4.5 MB,
+    # so anything below 1 MB is a truncated file that would break Plotly.
+    file(SIZE ${_webui_assets}/plotly.min.js _plotly_size)
+    if(_plotly_size LESS 1000000)
+      message(WARNING
+        "plotly.min.js download looks truncated (${_plotly_size} bytes)")
+      set(_plotly_code 1)
+    endif()
+  endif()
   if(NOT _plotly_code EQUAL 0)
     message(WARNING
       "plotly.min.js download failed; the web UI will fall back to the CDN")

@@ -46,28 +46,8 @@ function checkBand(file) {
   assert.deepStrictEqual(t.y, []);
 }
 
-// glTraces: scatter -> scattergl only for numeric, non-category coordinates.
-function checkGl(file) {
-  const numericCoords = eval('(' + extract(file, 'numericCoords') + ')');
-  const webglAvailable = () => true; // eslint-disable-line no-unused-vars
-  const glTraces = eval('(' + extract(file, 'glTraces') + ')');
-
-  const pts = (x) => [{ x, y: [1, 2], mode: 'lines' }];
-
-  assert.strictEqual(glTraces(pts([1, 2]))[0].type, 'scattergl');
-  // Category axis (channel names) must stay on SVG.
-  assert.strictEqual(glTraces(pts(['a', 'b']))[0].type, undefined);
-  // Missing coordinates stay on SVG.
-  assert.strictEqual(glTraces([{ y: [1, 2] }])[0].type, undefined);
-  // Non-scatter traces are left alone.
-  const hm = [{ type: 'heatmap', x: [1, 2], y: [1, 2], z: [[1, 2]] }];
-  assert.strictEqual(glTraces(hm)[0].type, 'heatmap');
-  // The input trace object is not mutated.
-  const orig = pts([1, 2]);
-  glTraces(orig);
-  assert.strictEqual(orig[0].type, undefined);
-}
+// glTraces was removed together with the WebGL renderer: every trace now stays
+// on Plotly's SVG engine.
 
 checkBand('webui/vue/components/ResultsTabs.js');
-checkGl('webui/vue/components/PlotlyChart.js');
-console.log('ok: bandTrace (Vue), glTraces (Vue)');
+console.log('ok: bandTrace (Vue)');
