@@ -91,14 +91,11 @@ Output:
   --json FILE                  write JSON result
   --out FILE                   plot output (default result.<ext>)
   --out-dir DIR                directory for relative output paths
-  --plotting gnuplot|internal   plotting backend (default internal;
-                               internal = native SVG)
-  --plot-format pdf|png|svg    plot format (default svg)
-  --plot-dpi V                 accepted for compatibility
+  --plot-format pdf|png|svg    plot format (default svg; only svg is rendered,
+                               pdf/png switch to svg with a warning)
   --plot-font-size V           plot font size (default 12)
   --plot-best-limit N          max best-solution curves (0 = all)
   --no-plot                    disable plots
-  --keep-plot-tmp              keep temporary plot files (<exe dir>/tmp)
   --report FILE                write a .docx/.odt report (plots become svg)
   --nr-out N                   output radius points (default 25)
   --smooth-lam V               smoothing spline lambda (default 1e-4)
@@ -206,7 +203,6 @@ std::vector<std::string> validateArgs(Args& a, bool tablesExplicit,
   if (a.lidarRatioIter < 1) bad("option --lidar-ratio-iter must be >= 1");
   if (!(a.lidarRatioW >= 0)) bad("option --lidar-ratio-w must be >= 0");
   if (!(a.depolRatioW >= 0)) bad("option --depol-ratio-w must be >= 0");
-  if (!(a.plotDpi > 0)) bad("option --plot-dpi must be > 0");
   if (a.plotFontSize != 0 && !(a.plotFontSize >= 4 && a.plotFontSize <= 72))
     bad("option --plot-font-size must be 0 or between 4 and 72");
   if (a.plotBestLimit < 0)
@@ -224,6 +220,7 @@ Args parseArgs(const std::vector<std::string>& argv) {
   a.argv = argv;
   std::set<std::string> seen;
   std::set<std::string> single;
+  std::vector<std::string> retired;
 
   auto hasValue = [&](const std::string& name, const std::string& val, bool has) {
     if (!has) bad("option --" + name + " requires a value");
@@ -463,7 +460,10 @@ Args parseArgs(const std::vector<std::string>& argv) {
       a.noPlot = takeBool();
     } else if (name == "keep-plot-tmp") {
       once();
-      a.keepPlotTmp = takeBool();
+      (void)takeBool();
+      retired.emplace_back(
+          "[warning] --keep-plot-tmp is retired; plots are written in one step "
+          "without temporary files (ignored)\n");
     } else if (name == "plot-format") {
       once();
       const std::string v = takeValue();
@@ -472,13 +472,16 @@ Args parseArgs(const std::vector<std::string>& argv) {
       a.plotFormat = v;
     } else if (name == "plotting") {
       once();
-      const std::string v = takeValue();
-      if (v != "gnuplot" && v != "internal")
-        bad("option --plotting must be gnuplot or internal");
-      a.plotting = v;
+      (void)takeValue();
+      retired.emplace_back(
+          "[warning] --plotting is retired; only the native SVG backend is "
+          "available (ignored)\n");
     } else if (name == "plot-dpi") {
       once();
-      a.plotDpi = parseDoubleFlag(takeValue(), name);
+      (void)parseDoubleFlag(takeValue(), name);
+      retired.emplace_back(
+          "[warning] --plot-dpi is retired; the native SVG backend renders "
+          "without DPI settings (ignored)\n");
     } else if (name == "plot-font-size") {
       once();
       a.plotFontSize = parseDoubleFlag(takeValue(), name);
@@ -565,6 +568,8 @@ Args parseArgs(const std::vector<std::string>& argv) {
     bad("options --tables and --type are mutually exclusive");
   const bool mixtureOpts = a.sphereFracSet || seen.count("sfrac-min") ||
                           seen.count("sfrac-max") || seen.count("n-sfrac");
+  for (const std::string& warning : retired)
+    std::fputs(warning.c_str(), stderr);
   for (const std::string& warning :
        validateArgs(a, seen.count("tables") > 0, mixtureOpts))
     std::fputs(warning.c_str(), stderr);

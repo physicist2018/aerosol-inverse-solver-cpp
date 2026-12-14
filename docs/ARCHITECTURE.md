@@ -64,7 +64,7 @@ src/spectra.*     α(λ), β(λ), S(λ), δ_l(λ)
 src/mixture.*     смесь sphere+X, смешанные ядра и δ_l
 src/prepare.*     таблицы/покрытие/ядра для прогона
 src/profile.*     итоговый профиль (δ_l, спектры, моменты)
-src/plot*.        выбор бэкенда; gnuplot и нативный SVG
+src/plot*.        публичный API графиков и нативный SVG-рендерер
 src/batch.*       пакетный режим, ограничение S(alt), файлы и графики
 src/json.*        минимальный JSON-парсер/писатель
 src/service.*     computeRun + экспорт, общие для CLI и GUI

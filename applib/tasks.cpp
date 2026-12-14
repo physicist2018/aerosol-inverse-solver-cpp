@@ -23,15 +23,15 @@ std::string toUtf8(const fs::path& p) {
   return std::string(reinterpret_cast<const char*>(u8.data()), u8.size());
 }
 
-// Forces SVG where the desktop app does: the internal backend only emits SVG,
+// Forces SVG where the desktop app does: the native backend only emits SVG,
 // and reports embed SVG figures.
 std::vector<std::string> forceSvgIfNeeded(Args& a, bool report) {
   std::vector<std::string> warnings;
   if (a.plotFormat.empty()) a.plotFormat = "svg";
-  if (!a.noPlot && a.plotting == "internal" && a.plotFormat != "svg") {
+  if (!a.noPlot && a.plotFormat != "svg") {
     a.plotFormat = "svg";
     warnings.push_back(
-        "[warning] внутренний бэкенд сохраняет SVG; формат переключён на svg");
+        "[warning] нативный бэкенд сохраняет SVG; формат переключён на svg");
   }
   if (report && a.plotFormat != "svg") {
     a.plotFormat = "svg";
@@ -70,7 +70,6 @@ std::vector<std::string> prepareBatchArgs(Args& a, bool batchReport) {
 Args autoSaveSingle(const RunResult& r, Args a, std::vector<ReportFigure>& figures,
                     Console& con) {
   normalizeArgs(a);
-  if (a.plotting.empty()) a.plotting = "internal";
   a.noPlot = false;
   for (const std::string& w : forceSvgIfNeeded(a, false))
     con.warnf("{}\n", w);

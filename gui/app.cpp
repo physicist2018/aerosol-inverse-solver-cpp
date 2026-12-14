@@ -134,7 +134,6 @@ void menuItemHint(bool available, const char* hint, const char* disabledHint) {
 
 App::App(bool loadSettings) {
   args_.noPlot = true;  // the GUI draws plots itself; batch file plots opt-in
-  args_.plotting = "internal";
   args_.plotFormat = "svg";
   jsonText_ = csolve::measurementJsonText(input_);
   if (loadSettings) loadSettingsFromDisk();

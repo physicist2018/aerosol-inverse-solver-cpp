@@ -197,7 +197,6 @@ TEST(BatchResultInMemory) {
 }
 
 TEST(SingleExportToOutputDir) {
-  if (!internalPlottingAvailable()) return;
   namespace fs = std::filesystem;
   static int counter = 0;
   const auto stamp = std::chrono::steady_clock::now().time_since_epoch().count();
@@ -225,7 +224,6 @@ TEST(SingleExportToOutputDir) {
   exportArgs.outDir = dir.string();
   exportArgs.json = "result.json";
   exportArgs.out = "result.svg";
-  exportArgs.plotting = "internal";
   exportArgs.plotFormat = "svg";
   exportArgs.noPlot = false;
   exportArgs.report.clear();

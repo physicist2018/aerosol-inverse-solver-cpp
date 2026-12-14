@@ -66,31 +66,22 @@ int runMain(const std::vector<std::string>& argv) {
     const bool capture = !a.report.empty();
     Console c(std::cout, std::cerr, timing, capture ? &capOut : nullptr,
               capture ? &capErr : nullptr);
-#ifndef CSOLVE_PLOT_INTERNAL
-    if (a.plotting == "internal") {
-      c.warnf(
-          "[warning] --plotting=internal is not available in this build; "
-          "using gnuplot\n");
-      a.plotting = "gnuplot";
-    }
-#else
-    if (a.plotting == "internal" && a.plotFormat != "svg") {
-      c.warnf(
-          "[warning] --plotting=internal renders SVG; plot format switched "
-          "from {} to svg\n",
-          a.plotFormat.c_str());
+    // The native backend renders SVG only; any other plot format switches to
+    // svg (including the default output extension).
+    if (!a.noPlot && a.plotFormat != "svg") {
+      c.warnf("[warning] the plot format switched from {} to svg\n",
+              a.plotFormat.c_str());
       a.plotFormat = "svg";
       if (!a.out.empty()) {
         std::filesystem::path outPath(a.out);
         if (strutil::lower(outPath.extension().string()) != ".svg") {
           outPath.replace_extension(".svg");
-          c.warnf("[warning] --plotting=internal: plot output renamed to {}\n",
+          c.warnf("[warning] plot output renamed to {}\n",
                   outPath.string().c_str());
           a.out = outPath.string();
         }
       }
     }
-#endif
     if (!a.report.empty() && !a.noPlot) {
       if (a.plotFormat != "svg") {
         c.warnf("[warning] --report: plot format switched from {} to svg\n",

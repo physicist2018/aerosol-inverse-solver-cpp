@@ -218,10 +218,6 @@ void App::drawParameters() {
                  args_.outDir);
   }
   ImGui::TextDisabled("Пусто — текущий каталог; используется в одиночном и batch режимах");
-  int pl = args_.plotting == "internal" ? 1 : 0;
-  const char* pls[] = {"gnuplot", "internal"};
-  if (ImGui::Combo("Графики", &pl, pls, IM_ARRAYSIZE(pls)))
-    args_.plotting = pls[pl];
   int pf = args_.plotFormat == "pdf" ? 0 : (args_.plotFormat == "png" ? 1 : 2);
   const char* pfs[] = {"pdf", "png", "svg"};
   if (ImGui::Combo("Формат", &pf, pfs, IM_ARRAYSIZE(pfs)))

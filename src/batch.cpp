@@ -270,13 +270,8 @@ void runBatch(const Args& a, Console& c, BatchResult* out,
   reportProgress(progress, Stage::Output, 0.90);
   if (!a.noPlot) {
     PlotOptions po;
-    po.format = a.plotFormat;
-    po.dpi = a.plotDpi;
     po.fontSize = a.plotFontSize;
     po.bestLimit = a.plotBestLimit;
-    po.keepFiles = a.keepPlotTmp;
-    po.backend = (a.plotting == "internal") ? PlotBackend::Internal
-                                            : PlotBackend::Gnuplot;
     po.con = &c;
     const std::string ext = plotFormatExt(a.plotFormat);
 

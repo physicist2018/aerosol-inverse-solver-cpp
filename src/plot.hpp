@@ -8,17 +8,13 @@
 #include "console.hpp"
 #include "spectra.hpp"
 #include "tables.hpp"
-#include "types.hpp"
 
 namespace csolve {
 
+// Plotting options for the native SVG backend (Signalsmith plot).
 struct PlotOptions {
-  std::string format = "pdf";
-  double dpi = 150.0;
   double fontSize = 12.0;
   int bestLimit = 0;
-  bool keepFiles = false;
-  PlotBackend backend = PlotBackend::Gnuplot;
   Console* con = nullptr;
 };
 
@@ -68,10 +64,5 @@ bool plotProfilesStyled(const PlotOptions& po, const std::string& outPath,
                         const std::vector<std::vector<double>>& vals,
                         const std::vector<std::string>& names,
                         const std::vector<bool>& dashed, bool logAuto);
-
-bool gnuplotAvailable();
-
-// True when this build includes the native SVG backend.
-bool internalPlottingAvailable();
 
 }  // namespace csolve

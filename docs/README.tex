@@ -139,22 +139,14 @@ ImPlot; TUI не переносился.
   \texttt{spectrum\_<H>.txt}, \texttt{moments.txt}, \texttt{refractive.txt}, \texttt{errors.txt},
   \texttt{delpol.txt}, \texttt{lidar\_ratios.txt}, \texttt{sphere\_fraction.txt}, сводные графики.
 
-  \item \textbf{Графики}: два бэкенда.
-  \begin{itemize}
-    \item \texttt{--plotting gnuplot} (по умолчанию) --- форматы \texttt{pdf|png|svg}, требуется
-    установленный gnuplot;
-    \item \texttt{--plotting internal} --- нативный SVG-рендерер без внешних зависимостей
-    (header-only Signalsmith plot), только формат \texttt{svg}; при запросе \texttt{pdf|png}
-    формат переключается на \texttt{svg} с предупреждением. Оси OX/OY с засечками
-    внутрь, сетка пунктиром (major) и точками (minor), утолщённые огибающие и
-    приглушённые единичные решения, маркеры на вертикальных профилях. Подписи
-    выводятся с $\delta_a$, $\sigma$, $\mu$m, подстрочными (\texttt{\_\{...\}}) и надстрочными
-    (\texttt{\^{}\{...\}}) индексами.
-  \end{itemize}
-  Общие опции: \texttt{--out}, \texttt{--no-plot}, \texttt{--plot-format}, \texttt{--plot-dpi},
-  \texttt{--plot-font-size}, \texttt{--plot-best-limit}. Временные файлы gnuplot пишутся в
-  \texttt{tmp/} рядом с исполняемым файлом и удаляются после построения
-  (\texttt{--keep-plot-tmp} сохраняет их); внутреннему бэкенду они не нужны.
+  \item \textbf{Графики}: нативный SVG-рендерер без внешних зависимостей
+  (header-only Signalsmith plot), формат \texttt{svg}; при запросе \texttt{pdf|png}
+  формат переключается на \texttt{svg} с предупреждением. Оси OX/OY с засечками
+  внутрь, сетка пунктиром (major) и точками (minor), утолщённые огибающие и
+  приглушённые единичные решения, маркеры на вертикальных профилях. Подписи
+  выводятся с $\delta_a$, $\sigma$, $\mu$m, подстрочными (\texttt{\_\{...\}}) и надстрочными
+  (\texttt{\^{}\{...\}}) индексами. Опции: \texttt{--out}, \texttt{--no-plot}, \texttt{--plot-format},
+  \texttt{--plot-font-size}, \texttt{--plot-best-limit}.
 
   \item \textbf{Отчёты \texttt{.docx/.odt}} (\texttt{--report}): консольный лог, применённые опции,
   таблицы и графики SVG. При \texttt{--report} формат графиков принудительно
@@ -186,18 +178,16 @@ ImPlot; TUI не переносился.
 \begin{itemize}
 \setlength{\itemsep}{0.25em}
   \item \texttt{--tui} (GUI доступен отдельным бинарником \texttt{aerosol-inverse-solver-cpp-gui}, а не флагом CLI);
-  \item растровый/PDF-вывод во внутреннем бэкенде: \texttt{--plotting internal} умеет
-  только SVG; для \texttt{pdf|png} используйте \texttt{--plotting gnuplot};
+  \item растровый/PDF-вывод: нативный бэкенд умеет только SVG; при запросе \texttt{pdf|png}
+  формат переключается на \texttt{svg} (для растра/PDF используйте внешний конвертер SVG);
   \item чтение сжатых таблиц \texttt{.gz} (поддерживается только несжатый \texttt{data.txt}).
 \end{itemize}
 
 \subsection*{Сборка}
 
-Требования: CMake $\ge$ 3.20, компилятор с C++23, Eigen 3.3+. gnuplot нужен только
-для \texttt{--plotting gnuplot} (pdf/png/svg); внутренний SVG-бэкенд зависимостей не
-требует. Внутренний рендерер можно отключить при сборке:
-\texttt{-DCSOLVE\_PLOT\_INTERNAL=OFF} (тогда \texttt{--plotting internal} откатывается на
-gnuplot с предупреждением).
+Требования: CMake $\ge$ 3.20, компилятор с C++23, Eigen 3.3+. Графика рисуется
+встроенным нативным SVG-рендерером (header-only Signalsmith plot), внешних
+зависимостей (gnuplot и т.п.) не требуется.
 
 Eigen ищется через \texttt{find\_package(Eigen3)}; иначе CMake скачивает Eigen 3.4.0
 (\texttt{-DCSOLVE\_FETCH\_EIGEN=OFF} отключает автоскачивание). Встроенные таблицы
@@ -350,7 +340,7 @@ Smoke-проверка GUI (запускает небольшой демо-ра�
 ./build/aerosol-inverse-solver-cpp --data measurements.json --type sphere --table-cback 4pi
 ./build/aerosol-inverse-solver-cpp --type sphere+agglomerate --sphere-frac 0.5
 ./build/aerosol-inverse-solver-cpp --batch profile.txt --batch-out-dir results --lidar-ratio-cons
-./build/aerosol-inverse-solver-cpp --data measurements.json --out result.png --plot-format png
+./build/aerosol-inverse-solver-cpp --data measurements.json --out result.svg
 ./build/aerosol-inverse-solver-cpp --data measurements.json --report report.docx
 ./build/aerosol-inverse-solver-cpp --batch profile.txt --batch-out-dir results --report report.odt
 \end{csolvecode}
@@ -580,13 +570,10 @@ $\lVert A\rVert_2$ --- спектральная норма (старшее си�
 \texttt{--json FILE} & --- & записать JSON-результат. \\
 \texttt{--out FILE} & \texttt{result.<ext>} & файл графика (при \texttt{--report} расширение форсируется в \texttt{.svg}). \\
 \texttt{--out-dir DIR} & --- & каталог для относительных путей вывода. \\
-\texttt{--plotting gnuplot|internal} & \texttt{gnuplot} & бэкенд графиков (\texttt{internal} --- нативный SVG без внешних зависимостей). \\
-\texttt{--plot-format pdf|png|svg} & \texttt{pdf} & формат графиков (\texttt{internal} умеет только \texttt{svg}). \\
-\texttt{--plot-dpi V} & \texttt{150} & принимается для совместимости. \\
+\texttt{--plot-format pdf|png|svg} & \texttt{svg} & формат графиков (только \texttt{svg}; \texttt{pdf}/\texttt{png} переключаются на \texttt{svg} с предупреждением). \\
 \texttt{--plot-font-size V} & \texttt{12} & размер шрифта (\texttt{0} --- авто, иначе 4..72). \\
 \texttt{--plot-best-limit N} & \texttt{0} & максимум кривых лучших решений (\texttt{0} --- все). \\
 \texttt{--no-plot} & \texttt{false} & отключить графики. \\
-\texttt{--keep-plot-tmp} & \texttt{false} & сохранить временные файлы gnuplot (\texttt{<exe dir>/tmp}). \\
 \texttt{--report FILE} & --- & отчёт \texttt{.docx}/\texttt{.odt} (графики встраиваются как SVG). \\
 \texttt{--nr-out N} & \texttt{25} & число точек выходного распределения. \\
 \texttt{--quad-order N} & \texttt{24} & порядок квадратуры Гаусса--Лежандра. \\
@@ -676,8 +663,8 @@ src/spectra.*     α(λ), β(λ), S(λ), δ_l(λ), средние распред
 src/mixture.*     смесь sphere+X, смешанные ядра и δ_l
 src/prepare.*     таблицы/покрытие/ядра для прогона
 src/profile.*     итоговый профиль (δ_l, спектры, моменты)
-src/plot.*        выбор бэкенда и gnuplot-бэкенд
-src/plot_internal.* нативный SVG-бэкенд (header-only Signalsmith plot)
+src/plot.*        публичный API графиков (обёртки над нативным бэкендом)
+src/plot_internal.* нативный SVG-рендерер (header-only Signalsmith plot)
 src/batch.*       пакетный режим, ограничение S(alt), файлы и графики
 src/json.*        минимальный JSON-парсер/писатель
 src/service.*     расчёт и экспорт без CLI (общие для CLI и GUI)

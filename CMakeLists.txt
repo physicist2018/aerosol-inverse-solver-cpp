@@ -31,7 +31,6 @@ endif()
 option(CSOLVE_BUILD_TESTS "Build csolve tests" ON)
 option(CSOLVE_FETCH_EIGEN "Download Eigen if it is not installed" ON)
 option(CSOLVE_EMBED_BASES "Embed built-in tables into the binary" ON)
-option(CSOLVE_PLOT_INTERNAL "Native SVG plotting backend (Signalsmith plot)" ON)
 option(CSOLVE_BUILD_GUI "Build the Dear ImGui desktop application" OFF)
 option(CSOLVE_BUILD_WEBUI "Build the browser UI (csolve-web)" OFF)
 
@@ -119,12 +118,6 @@ if(CSOLVE_EMBED_BASES)
   set(CSOLVE_EMBED_SRC "${CSOLVE_EMBED_CPP}")
 endif()
 
-# --- plotting backend ----------------------------------------------------
-set(CSOLVE_PLOT_SRC)
-if(CSOLVE_PLOT_INTERNAL)
-  set(CSOLVE_PLOT_SRC src/plot_internal.cpp)
-endif()
-
 # --- precompiled header --------------------------------------------------
 # Stable system / third-party headers shared by the first-party targets. Only
 # the standard library and Eigen live in the PCH; project and platform headers
@@ -150,7 +143,7 @@ add_library(csolve_core
   src/mixture.cpp
   src/prepare.cpp
   src/plot.cpp
-  ${CSOLVE_PLOT_SRC}
+  src/plot_internal.cpp
   src/batch.cpp
   src/batch_io.cpp
   src/batch_thin.cpp
@@ -168,13 +161,10 @@ add_library(csolve_core
   ${CSOLVE_EMBED_SRC}
 )
 target_include_directories(csolve_core PUBLIC src)
-if(CSOLVE_PLOT_INTERNAL)
-  # Vendored, header-only Signalsmith plot (0BSD). SYSTEM keeps its warnings
-  # out of the project's -Wall -Wextra -Wpedantic build.
-  target_include_directories(csolve_core SYSTEM PRIVATE
-    "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
-  target_compile_definitions(csolve_core PRIVATE CSOLVE_PLOT_INTERNAL)
-endif()
+# Vendored, header-only Signalsmith plot (0BSD). SYSTEM keeps its warnings
+# out of the project's -Wall -Wextra -Wpedantic build.
+target_include_directories(csolve_core SYSTEM PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
 target_link_libraries(csolve_core PUBLIC Eigen3::Eigen Threads::Threads)
 target_compile_features(csolve_core PUBLIC cxx_std_23)
 target_compile_definitions(csolve_core PRIVATE CSOLVE_VERSION="${CSOLVE_VERSION_STRING}")
@@ -243,9 +233,6 @@ if(CSOLVE_BUILD_TESTS)
   target_include_directories(csolve_tests PRIVATE tests gui)
   target_compile_definitions(csolve_tests PRIVATE
     CSOLVE_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
-  if(CSOLVE_PLOT_INTERNAL)
-    target_compile_definitions(csolve_tests PRIVATE CSOLVE_PLOT_INTERNAL)
-  endif()
   add_test(NAME csolve_tests COMMAND csolve_tests)
   target_precompile_headers(csolve_tests PRIVATE "${CSOLVE_PCH_HEADER}")
 endif()

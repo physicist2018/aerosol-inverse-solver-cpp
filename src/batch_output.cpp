@@ -353,13 +353,8 @@ void emitProfile(const Args& a, const std::string& outDir, double h,
       (fs::path(outDir) / ("spectrum_" + formatG6(h) + "." + ext)).string();
   if (!a.noPlot) {
     PlotOptions po;
-    po.format = a.plotFormat;
-    po.dpi = a.plotDpi;
     po.fontSize = a.plotFontSize;
     po.bestLimit = a.plotBestLimit;
-    po.keepFiles = a.keepPlotTmp;
-    po.backend = (a.plotting == "internal") ? PlotBackend::Internal
-                                            : PlotBackend::Gnuplot;
     po.con = &c;
     if (plotProfile(po, profilePath, prof.rGrid, prof.nAvg, prof.nLow,
                     prof.nHigh, prof.vCum, prof.nBest, prof.nBestCount,

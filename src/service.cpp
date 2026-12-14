@@ -376,13 +376,8 @@ std::vector<ReportFigure> exportPlots(const RunResult& r, const Args& a,
   plotPath = resolveOutPath(a.outDir, plotPath);
   ensureParentDir(plotPath);
   PlotOptions po;
-  po.format = a.plotFormat;
-  po.dpi = a.plotDpi;
   po.fontSize = a.plotFontSize;
   po.bestLimit = a.plotBestLimit;
-  po.keepFiles = a.keepPlotTmp;
-  po.backend =
-      (a.plotting == "internal") ? PlotBackend::Internal : PlotBackend::Gnuplot;
   po.con = &c;
 
   if (plotResults(po, plotPath, r.profile.rGrid, r.nTrue, r.profile.nAvg,

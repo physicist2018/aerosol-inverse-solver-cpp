@@ -641,7 +641,6 @@ Json Session::exportPlots(const std::string& path, std::string& err) {
     a.outDir.clear();
     a.out = path;
     a.plotFormat = "svg";
-    a.plotting = csolve::internalPlottingAvailable() ? "internal" : "gnuplot";
     a.report.clear();
     const auto figures = csolve::exportPlots(*result_, a, con);
     appendTextLocked(out.str(), false);
@@ -675,7 +674,6 @@ Json Session::exportReport(const std::string& path, std::string& err) {
     a.report = path;
     a.out.clear();
     a.plotFormat = "svg";
-    a.plotting = csolve::internalPlottingAvailable() ? "internal" : "gnuplot";
     a.outDir.clear();
 
     std::vector<csolve::ReportFigure> figures;

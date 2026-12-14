@@ -47,9 +47,6 @@ enum class GammaSelect { Fixed, CV, Err };
 // Depolarization constraint mode (depol.hpp).
 enum class DepolMode { Func, Rank };
 
-// Plotting backend (plot.hpp).
-enum class PlotBackend { Gnuplot, Internal };
-
 // Linear solver used for the per-window least-squares systems (linalg.hpp):
 //   Svd      - JacobiSVD least squares (rank revealing, safe default).
 //   Cholesky - normal equations a^T a x = a^T b solved with Cholesky, with a

@@ -2,8 +2,6 @@
 // Copyright (C) 2026 Шмирко Константин Александрович <kshmirko@dvo.ru>
 #pragma once
 
-#ifdef CSOLVE_PLOT_INTERNAL
-
 #include <string>
 #include <vector>
 
@@ -49,5 +47,3 @@ bool plotProfilesStyledInternal(
     bool logAuto);
 
 }  // namespace csolve
-
-#endif  // CSOLVE_PLOT_INTERNAL

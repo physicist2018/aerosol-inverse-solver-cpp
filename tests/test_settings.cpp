@@ -53,7 +53,6 @@ TEST(SettingsRoundTrip) {
   s.args.tableRefWl = 6.5;
   s.args.outDir = "/tmp/out dir";
   s.args.noPlot = true;
-  s.args.plotting = "internal";
   s.args.plotFormat = "svg";
   s.args.spectrumWlMin = 300.0;
   s.args.spectrumWlMax = 1100.0;
@@ -113,7 +112,6 @@ TEST(SettingsRoundTrip) {
   CHECK_CLOSE("table ref", t.args.tableRefWl, 6.5, 1e-15);
   CHECK(t.args.outDir == s.args.outDir);
   CHECK(t.args.noPlot);
-  CHECK(t.args.plotting == "internal");
   CHECK(t.args.plotFormat == "svg");
   CHECK_CLOSE("wl min", t.args.spectrumWlMin, 300.0, 1e-15);
   CHECK_CLOSE("wl max", t.args.spectrumWlMax, 1100.0, 1e-15);

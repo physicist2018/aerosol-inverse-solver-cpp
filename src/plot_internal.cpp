@@ -2,8 +2,6 @@
 // Copyright (C) 2026 Шмирко Константин Александрович <kshmirko@dvo.ru>
 #include "plot_internal.hpp"
 
-#ifdef CSOLVE_PLOT_INTERNAL
-
 #include <algorithm>
 #include <cmath>
 #include <cstddef>
@@ -801,5 +799,3 @@ bool plotProfilesStyledInternal(
 }
 
 }  // namespace csolve
-
-#endif  // CSOLVE_PLOT_INTERNAL

@@ -1,8 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Шмирко Константин Александрович <kshmirko@dvo.ru>
 
-#ifdef CSOLVE_PLOT_INTERNAL
-
 #include "test_util.hpp"
 
 #include <chrono>
@@ -50,10 +48,8 @@ void checkSingleSvg(const std::string& path) {
   CHECK(count("</svg>") == 1);
 }
 
-PlotOptions internalOptions() {
+PlotOptions plotOptions() {
   PlotOptions po;
-  po.format = "svg";
-  po.backend = PlotBackend::Internal;
   return po;
 }
 
@@ -62,7 +58,7 @@ PlotOptions internalOptions() {
 TEST(InternalProfilesStyledSvg) {
   const fs::path dir = makeTempDir();
   const fs::path out = dir / "styled.svg";
-  const PlotOptions po = internalOptions();
+  const PlotOptions po = plotOptions();
   const std::vector<double> alt = {100.0, 200.0, 300.0, 400.0};
   const std::vector<std::vector<double>> vals = {
       {1.0, 2.0, 3.0, 4.0},
@@ -80,7 +76,7 @@ TEST(InternalProfilesStyledSvg) {
 TEST(InternalProfilesStyledLogXSvg) {
   const fs::path dir = makeTempDir();
   const fs::path out = dir / "styled_log.svg";
-  const PlotOptions po = internalOptions();
+  const PlotOptions po = plotOptions();
   const std::vector<double> alt = {100.0, 200.0, 300.0, 400.0};
   const std::vector<std::vector<double>> vals = {
       {0.01, 0.1, 1.0, 10.0},
@@ -96,7 +92,7 @@ TEST(InternalProfilesStyledLogXSvg) {
 TEST(InternalRefractiveProfileSvg) {
   const fs::path dir = makeTempDir();
   const fs::path out = dir / "refr.svg";
-  const PlotOptions po = internalOptions();
+  const PlotOptions po = plotOptions();
   const std::vector<double> alt = {0.0, 100.0, 200.0, 300.0};
   const std::vector<double> mRe = {1.45, 1.46, 1.47, 1.48};
   const std::vector<double> mIm = {-0.001, -0.002, -0.003, -0.004};
@@ -108,7 +104,7 @@ TEST(InternalRefractiveProfileSvg) {
 TEST(InternalResultsSvg) {
   const fs::path dir = makeTempDir();
   const fs::path out = dir / "result.svg";
-  const PlotOptions po = internalOptions();
+  const PlotOptions po = plotOptions();
   const std::vector<double> r = {0.1, 0.2, 0.4, 0.8};
   const std::vector<double> nAvg = {1.0, 2.0, 3.0, 4.0};
   const std::vector<double> nLow = {0.5, 1.0, 1.5, 2.0};
@@ -134,7 +130,7 @@ TEST(InternalResultsSvg) {
 TEST(InternalSpectrumPanelSvg) {
   const fs::path dir = makeTempDir();
   const fs::path out = dir / "spectrum.svg";
-  const PlotOptions po = internalOptions();
+  const PlotOptions po = plotOptions();
   SpectrumSet s;
   s.mean = {1e-4, 2e-4, 1.5e-4};
   s.low = {5e-5, 1e-4, 5e-5};
@@ -157,7 +153,7 @@ TEST(InternalSpectrumPanelSvg) {
 TEST(InternalSpectraPanelsSvg) {
   const fs::path dir = makeTempDir();
   const fs::path out = dir / "spectra.svg";
-  const PlotOptions po = internalOptions();
+  const PlotOptions po = plotOptions();
   Spectra sp;
   sp.wlNm = {400.0, 500.0, 600.0};
   SpectrumSet s;
@@ -175,7 +171,7 @@ TEST(InternalSpectraPanelsSvg) {
 TEST(InternalLabelTypographySvg) {
   const fs::path dir = makeTempDir();
   const fs::path out = dir / "typo.svg";
-  const PlotOptions po = internalOptions();
+  const PlotOptions po = plotOptions();
   const std::vector<double> alt = {100.0, 200.0};
   const std::vector<std::vector<double>> vals = {{0.01, 0.02}, {0.02, 0.03}};
   const std::vector<std::string> names = {"sigma_{f}", "r_{mf}"};
@@ -208,4 +204,3 @@ TEST(InternalLabelTypographySvg) {
   fs::remove_all(dir);
 }
 
-#endif  // CSOLVE_PLOT_INTERNAL

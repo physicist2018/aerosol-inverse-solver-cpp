@@ -70,7 +70,6 @@ const PARAMS = [
   ]},
   { title: 'Выход', fields: [
     { k: 'outDir', l: 'Каталог результатов', t: 'text' },
-    { k: 'plotting', l: 'Графики', t: 'select', o: ['gnuplot', 'internal'] },
     { k: 'plotFormat', l: 'Формат', t: 'select', o: ['pdf', 'png', 'svg'] },
     { k: 'plotBestLimit', l: 'Макс. кривых best', t: 'int' },
   ]},

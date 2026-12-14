@@ -260,13 +260,10 @@ bool saveSettings(const GuiSettings& s, std::string* error) {
   put("out", a.out);
   put("json", a.json);
   put("report", a.report);
-  put("plotting", a.plotting);
   put("plot_format", a.plotFormat);
-  putD("plot_dpi", a.plotDpi);
   putD("plot_font_size", a.plotFontSize);
   putI("plot_best_limit", a.plotBestLimit);
   putB("no_plot", a.noPlot);
-  putB("keep_plot_tmp", a.keepPlotTmp);
 
   putB("spectra", a.spectra);
   putI("spectrum_points", a.spectrumPoints);
@@ -455,13 +452,10 @@ bool loadSettings(GuiSettings& s, std::string* error) {
   a.out = getS("out", a.out);
   a.json = getS("json", a.json);
   a.report = getS("report", a.report);
-  a.plotting = getS("plotting", a.plotting);
   a.plotFormat = getS("plot_format", a.plotFormat);
-  a.plotDpi = getD("plot_dpi", a.plotDpi);
   a.plotFontSize = getD("plot_font_size", a.plotFontSize);
   a.plotBestLimit = getI("plot_best_limit", a.plotBestLimit);
   a.noPlot = getB("no_plot", a.noPlot);
-  a.keepPlotTmp = getB("keep_plot_tmp", a.keepPlotTmp);
 
   a.spectra = getB("spectra", a.spectra);
   a.spectrumPoints = getI("spectrum_points", a.spectrumPoints);

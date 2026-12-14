@@ -45,20 +45,14 @@
   гладкости `S=α/β` по высоте (`--lidar-ratio-cons`), файлы `dist_<H>.txt`,
   `spectrum_<H>.txt`, `moments.txt`, `refractive.txt`, `errors.txt`,
   `delpol.txt`, `lidar_ratios.txt`, `sphere_fraction.txt`, сводные графики.
-- **Графики**: два бэкенда.
-  - `--plotting gnuplot` (по умолчанию) — форматы `pdf|png|svg`, требуется
-    установленный gnuplot;
-  - `--plotting internal` — нативный SVG-рендерер без внешних зависимостей
-    (header-only Signalsmith plot), только формат `svg`; при запросе `pdf|png`
-    формат переключается на `svg` с предупреждением. Оси OX/OY с засечками
-    внутрь, сетка пунктиром (major) и точками (minor), утолщённые огибающие и
-    приглушённые единичные решения, маркеры на вертикальных профилях. Подписи
-    выводятся с `δ_a`, `σ`, `µm`, подстрочными (`_{...}`) и надстрочными
-    (`^{...}`) индексами.
-  Общие опции: `--out`, `--no-plot`, `--plot-format`, `--plot-dpi`,
-  `--plot-font-size`, `--plot-best-limit`. Временные файлы gnuplot пишутся в
-  `tmp/` рядом с исполняемым файлом и удаляются после построения
-  (`--keep-plot-tmp` сохраняет их); внутреннему бэкенду они не нужны.
+- **Графики**: нативный SVG-рендерер без внешних зависимостей
+  (header-only Signalsmith plot), формат `svg`; при запросе `pdf|png`
+  формат переключается на `svg` с предупреждением. Оси OX/OY с засечками
+  внутрь, сетка пунктиром (major) и точками (minor), утолщённые огибающие и
+  приглушённые единичные решения, маркеры на вертикальных профилях. Подписи
+  выводятся с `δ_a`, `σ`, `µm`, подстрочными (`_{...}`) и надстрочными
+  (`^{...}`) индексами. Опции: `--out`, `--no-plot`, `--plot-format`,
+  `--plot-font-size`, `--plot-best-limit`.
 - **Отчёты `.docx/.odt`** (`--report`): консольный лог, применённые опции,
   таблицы и графики SVG. При `--report` формат графиков принудительно
   переключается на `svg`; в DOCX SVG встраивается через `asvg:svgBlip`
@@ -83,17 +77,15 @@
 ## Не портировано
 
 - `--tui` (GUI доступен отдельным бинарником `aerosol-inverse-solver-cpp-gui`, а не флагом CLI);
-- растровый/PDF-вывод во внутреннем бэкенде: `--plotting internal` умеет
-  только SVG; для `pdf|png` используйте `--plotting gnuplot`;
+- растровый/PDF-вывод: нативный бэкенд умеет только SVG; при запросе `pdf|png`
+  формат переключается на `svg` (для растра/PDF используйте внешний конвертер SVG);
 - чтение сжатых таблиц `.gz` (поддерживается только несжатый `data.txt`).
 
 ## Сборка
 
-Требования: CMake ≥ 3.20, компилятор с C++23, Eigen 3.3+. gnuplot нужен только
-для `--plotting gnuplot` (pdf/png/svg); внутренний SVG-бэкенд зависимостей не
-требует. Внутренний рендерер можно отключить при сборке:
-`-DCSOLVE_PLOT_INTERNAL=OFF` (тогда `--plotting internal` откатывается на
-gnuplot с предупреждением).
+Требования: CMake ≥ 3.20, компилятор с C++23, Eigen 3.3+. Графика рисуется
+встроенным нативным SVG-рендерером (header-only Signalsmith plot), внешних
+зависимостей (gnuplot и т.п.) не требуется.
 
 Eigen ищется через `find_package(Eigen3)`; иначе CMake скачивает Eigen 3.4.0
 (`-DCSOLVE_FETCH_EIGEN=OFF` отключает автоскачивание). Встроенные таблицы
@@ -377,7 +369,7 @@ API (JSON): `GET /api/state`, `POST /api/args`, `POST /api/flags`,
 ./build/aerosol-inverse-solver-cpp --data measurements.json --type sphere --table-cback 4pi
 ./build/aerosol-inverse-solver-cpp --type sphere+agglomerate --sphere-frac 0.5
 ./build/aerosol-inverse-solver-cpp --batch profile.txt --batch-out-dir results --lidar-ratio-cons
-./build/aerosol-inverse-solver-cpp --data measurements.json --out result.png --plot-format png
+./build/aerosol-inverse-solver-cpp --data measurements.json --out result.svg
 ./build/aerosol-inverse-solver-cpp --data measurements.json --report report.docx
 ./build/aerosol-inverse-solver-cpp --batch profile.txt --batch-out-dir results --report report.odt
 ```
@@ -537,13 +529,10 @@ Altitude b355 b532 b1064 a355 a532 dep532
 | `--json FILE` | — | записать JSON-результат. |
 | `--out FILE` | `result.<ext>` | файл графика (при `--report` расширение форсируется в `.svg`). |
 | `--out-dir DIR` | — | каталог для относительных путей вывода. |
-| `--plotting gnuplot\|internal` | `internal` | бэкенд графиков (`internal` — нативный SVG без внешних зависимостей). |
-| `--plot-format pdf\|png\|svg` | `svg` | формат графиков (`internal` умеет только `svg`). |
-| `--plot-dpi V` | `150` | принимается для совместимости. |
+| `--plot-format pdf\|png\|svg` | `svg` | формат графиков (только `svg`; `pdf`/`png` переключаются на `svg` с предупреждением). |
 | `--plot-font-size V` | `12` | размер шрифта (`0` — авто, иначе 4..72). |
 | `--plot-best-limit N` | `0` | максимум кривых лучших решений (`0` — все). |
 | `--no-plot` | `false` | отключить графики. |
-| `--keep-plot-tmp` | `false` | сохранить временные файлы gnuplot (`<exe dir>/tmp`). |
 | `--report FILE` | — | отчёт `.docx`/`.odt` (графики встраиваются как SVG). |
 | `--nr-out N` | `25` | число точек выходного распределения. |
 | `--quad-order N` | `24` | порядок квадратуры Гаусса–Лежандра. |
@@ -621,8 +610,8 @@ src/spectra.*     α(λ), β(λ), S(λ), δ_l(λ), средние распред
 src/mixture.*     смесь sphere+X, смешанные ядра и δ_l
 src/prepare.*     таблицы/покрытие/ядра для прогона
 src/profile.*     итоговый профиль (δ_l, спектры, моменты)
-src/plot.*        выбор бэкенда и gnuplot-бэкенд
-src/plot_internal.* нативный SVG-бэкенд (header-only Signalsmith plot)
+src/plot.*        публичный API графиков (обёртки над нативным бэкендом)
+src/plot_internal.* нативный SVG-рендерер (header-only Signalsmith plot)
 src/batch.*       пакетный режим, ограничение S(alt), файлы и графики
 src/json.*        минимальный JSON-парсер/писатель
 src/service.*     расчёт и экспорт без CLI (общие для CLI и GUI)

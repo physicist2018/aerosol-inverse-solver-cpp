@@ -258,11 +258,6 @@ void App::exportPlotsResult(const std::string& path) {
     a.outDir.clear();
     a.out = path;
     a.plotFormat = "svg";
-    a.plotting =
-        csolve::internalPlottingAvailable() ? "internal" : "gnuplot";
-    if (!csolve::internalPlottingAvailable())
-      addLog("[warning] внутренний SVG-бэкенд недоступен; используется gnuplot",
-             true);
     a.report.clear();
     csolve::exportPlots(*result_, a, con);
     std::error_code ec;
@@ -286,11 +281,6 @@ void App::exportReportResult(const std::string& path) {
     a.report = path;
     a.out.clear();
     a.plotFormat = "svg";
-    a.plotting =
-        csolve::internalPlottingAvailable() ? "internal" : "gnuplot";
-    if (!csolve::internalPlottingAvailable())
-      addLog("[warning] внутренний SVG-бэкенд недоступен; используется gnuplot",
-             true);
     a.outDir.clear();
 
     // Prefer the plots already written to disk after the run (the "write plots

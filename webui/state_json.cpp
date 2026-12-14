@@ -134,13 +134,10 @@ Json argsToJson(const csolve::Args& a) {
   o["seed"] = a.seed;
 
   o["outDir"] = a.outDir;
-  o["plotting"] = a.plotting;
   o["plotFormat"] = a.plotFormat;
-  o["plotDpi"] = a.plotDpi;
   o["plotFontSize"] = a.plotFontSize;
   o["plotBestLimit"] = a.plotBestLimit;
   o["noPlot"] = a.noPlot;
-  o["keepPlotTmp"] = a.keepPlotTmp;
 
   o["spectra"] = a.spectra;
   o["spectrumPoints"] = a.spectrumPoints;
@@ -238,13 +235,10 @@ void applyArgs(const Json& p, csolve::Args& a) {
   integer("seed", a.seed);
 
   str("outDir", a.outDir);
-  str("plotting", a.plotting);
   str("plotFormat", a.plotFormat);
-  num("plotDpi", a.plotDpi);
   num("plotFontSize", a.plotFontSize);
   integer("plotBestLimit", a.plotBestLimit);
   boolean("noPlot", a.noPlot);
-  boolean("keepPlotTmp", a.keepPlotTmp);
 
   boolean("spectra", a.spectra);
   integer("spectrumPoints", a.spectrumPoints);

@@ -463,13 +463,9 @@ TEST(BatchEndToEnd) {
 }
 
 TEST(StyledProfilesSvgIsSingleDocument) {
-  if (!gnuplotAvailable()) {
-    SKIP("gnuplot not found");
-  }
   const fs::path dir = makeTempDir();
   const fs::path out = dir / "styled.svg";
   PlotOptions po;
-  po.format = "svg";
   const std::vector<double> alt = {100.0, 200.0, 300.0, 400.0};
   const std::vector<std::vector<double>> vals = {
       {1.0, 2.0, 3.0, 4.0},
