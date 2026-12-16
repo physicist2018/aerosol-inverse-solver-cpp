@@ -2,18 +2,27 @@
 // Copyright (C) 2026 Шмирко Константин Александрович <kshmirko@dvo.ru>
 #pragma once
 
+#include <functional>
 #include <string>
 #include <vector>
 
 #include "args.hpp"
 #include "design.hpp"
 #include "inverse.hpp"
+#include "kernels.hpp"
 #include "json.hpp"
 #include "profile.hpp"
 #include "progress.hpp"
 #include "report_doc.hpp"
 
 namespace csolve {
+
+// Forward model: synthetic coefficients for a size distribution dV/dlnr,
+// integrated with the same kernels/quadrature as the inversion design.
+std::vector<double> forwardMeasurements(const KTable& kt,
+                                        const std::vector<double>& rRange,
+                                        int order, double span,
+                                        const std::function<double(double)>& dVdlnr);
 
 // Input for a single (non-batch) run. `input` is ignored in demo mode, where
 // synthetic channels/coefficients are generated from args.

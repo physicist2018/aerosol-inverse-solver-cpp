@@ -4,6 +4,7 @@
 
 #include <limits>
 #include <map>
+#include <memory>
 #include <optional>
 #include <string>
 #include <tuple>
@@ -99,6 +100,16 @@ class TableSource {
   std::string embedPrefix_;
   std::map<std::tuple<double, double, bool>, Table> cache_;
 };
+
+// Synthetic table at (re, im) via bilinear interpolation of the surrounding
+// (mre, mim) grid tables at fixed x (blend of the raw cross-section columns,
+// log-log splines on the result). Returns nullptr when (re, im) lies outside
+// the grid or the surrounding cell is not a full product of available tables.
+// `fallback` (optional) supplies column values when the surrounding tables do
+// not all carry the same columns.
+std::unique_ptr<Table> interpolateTableM(TableSource& src, double re, double im,
+                                        bool extrapolate,
+                                        const Table* fallback = nullptr);
 
 // Build Channels bound to `tab`; throws when a requested channel column is
 // missing from the table header.

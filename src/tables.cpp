@@ -10,6 +10,7 @@
 #include <cstdlib>
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <sstream>
 #include <stdexcept>
 #include <string_view>
@@ -415,6 +416,138 @@ const Table& TableSource::get(double re, double im, bool extrapolate) {
                  label_.c_str(), pt.dxMax);
   }
   return cache_.emplace(key, std::move(pt.table)).first->second;
+}
+
+namespace {
+
+// Index/weight of the linear interpolation bracket of `v` in ascending `g`.
+// Clamps to the ends (i0 == i1) when `v` is outside the grid.
+struct Bracket {
+  int i0 = 0, i1 = 0;
+  double w = 0.0;
+};
+
+Bracket bracketOf(const std::vector<double>& g, double v) {
+  Bracket b;
+  const int n = static_cast<int>(g.size());
+  if (n == 0) return b;
+  if (v <= g.front()) {
+    b.i0 = b.i1 = 0;
+    return b;
+  }
+  if (v >= g.back()) {
+    b.i0 = b.i1 = n - 1;
+    return b;
+  }
+  const int lo = findInterval(g, v);
+  const int hi = lo + 1;
+  const double g0 = g[static_cast<std::size_t>(lo)];
+  const double g1 = g[static_cast<std::size_t>(hi)];
+  b.i0 = lo;
+  b.i1 = hi;
+  b.w = (g1 > g0) ? (v - g0) / (g1 - g0) : 0.0;
+  return b;
+}
+
+}  // namespace
+
+std::unique_ptr<Table> interpolateTableM(TableSource& src, double re, double im,
+                                        bool extrapolate,
+                                        const Table* fallback) {
+  std::vector<double> reG, imG;
+  std::set<std::pair<double, double>> avail;
+  for (const auto& v : src.collectAvailable()) {
+    reG.push_back(v.first);
+    imG.push_back(v.second);
+    avail.insert(v);
+  }
+  std::sort(reG.begin(), reG.end());
+  reG.erase(std::unique(reG.begin(), reG.end()), reG.end());
+  std::sort(imG.begin(), imG.end());
+  imG.erase(std::unique(imG.begin(), imG.end()), imG.end());
+  if (reG.size() < 2 || imG.size() < 2) return nullptr;
+  if (re < reG.front() || re > reG.back() || im < imG.front() ||
+      im > imG.back())
+    return nullptr;
+
+  const Bracket br = bracketOf(reG, re);
+  const Bracket bi = bracketOf(imG, im);
+  const double re0 = reG[static_cast<std::size_t>(br.i0)];
+  const double re1 = reG[static_cast<std::size_t>(br.i1)];
+  const double im0 = imG[static_cast<std::size_t>(bi.i0)];
+  const double im1 = imG[static_cast<std::size_t>(bi.i1)];
+
+  // Only interpolate inside a full-product grid cell.
+  if (avail.count({re0, im0}) == 0 || avail.count({re1, im0}) == 0 ||
+      avail.count({re0, im1}) == 0 || avail.count({re1, im1}) == 0)
+    return nullptr;
+
+  const Table& t00 = src.get(re0, im0, extrapolate);
+  const Table& t10 = src.get(re1, im0, extrapolate);
+  const Table& t01 = src.get(re0, im1, extrapolate);
+  const Table& t11 = src.get(re1, im1, extrapolate);
+
+  const std::size_t nx = t00.x.size();
+  if (t10.x.size() != nx || t01.x.size() != nx || t11.x.size() != nx)
+    return nullptr;
+
+  const double w00 = (1.0 - br.w) * (1.0 - bi.w);
+  const double w10 = br.w * (1.0 - bi.w);
+  const double w01 = (1.0 - br.w) * bi.w;
+  const double w11 = br.w * bi.w;
+
+  auto out = std::make_unique<Table>();
+  Table& t = *out;
+  t.x = t00.x;
+  t.xMin = t.x.front();
+  t.xMax = t.x.back();
+  t.extrapolate = extrapolate;
+  t.path = "interp:m(" + formatG6(re) + "," + formatG6(im) + ")";
+
+  auto blend = [&](const std::vector<double>& c00,
+                   const std::vector<double>& c10,
+                   const std::vector<double>& c01,
+                   const std::vector<double>& c11,
+                   std::vector<double>& dst) {
+    dst.resize(nx);
+    for (std::size_t k = 0; k < nx; ++k)
+      dst[k] = w00 * c00[k] + w10 * c10[k] + w01 * c01[k] + w11 * c11[k];
+  };
+
+  if (t00.hasCext && t10.hasCext && t01.hasCext && t11.hasCext) {
+    t.hasCext = true;
+    blend(t00.cext, t10.cext, t01.cext, t11.cext, t.cext);
+  } else if (fallback && fallback->hasCext) {
+    t.hasCext = true;
+    t.cext = fallback->cext;
+  }
+  if (t00.hasCback && t10.hasCback && t01.hasCback && t11.hasCback) {
+    t.hasCback = true;
+    blend(t00.cback, t10.cback, t01.cback, t11.cback, t.cback);
+  } else if (fallback && fallback->hasCback) {
+    t.hasCback = true;
+    t.cback = fallback->cback;
+  }
+  if (t00.hasS11 && t10.hasS11 && t01.hasS11 && t11.hasS11) {
+    t.hasS11 = true;
+    blend(t00.s11, t10.s11, t01.s11, t11.s11, t.s11);
+  } else if (fallback && fallback->hasS11) {
+    t.hasS11 = true;
+    t.s11 = fallback->s11;
+  }
+  if (t00.hasS22 && t10.hasS22 && t01.hasS22 && t11.hasS22) {
+    t.hasS22 = true;
+    blend(t00.s22, t10.s22, t01.s22, t11.s22, t.s22);
+  } else if (fallback && fallback->hasS22) {
+    t.hasS22 = true;
+    t.s22 = fallback->s22;
+  }
+
+  if (t.hasCext) t.spCext = logLogSpline(t.x, t.cext);
+  if (t.hasCback) t.spCback = logLogSpline(t.x, t.cback);
+  if (t.hasS11) t.spS11 = logLogSpline(t.x, t.s11);
+  if (t.hasS22) t.spS22 = logLogSpline(t.x, t.s22);
+  return out;
 }
 
 Channels channelsForTable(const Table& tab, const std::vector<Channel>& base,
