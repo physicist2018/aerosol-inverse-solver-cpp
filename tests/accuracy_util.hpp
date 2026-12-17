@@ -192,8 +192,8 @@ struct Prepared {
 };
 
 // `a` is a canonical-scheme Args; only the r0/r1 window fields are expected
-// to vary between preparations. spectra and tableCback4pi are forced to match
-// the protocol regardless of the incoming Args.
+// to vary between preparations. spectra and the Cback convention are forced
+// to match the protocol regardless of the incoming Args.
 inline Prepared prepare(const BaseSpec& base, csolve::Args a) {
   using namespace csolve;
   Prepared p;
@@ -201,7 +201,7 @@ inline Prepared prepare(const BaseSpec& base, csolve::Args a) {
   // Per-family Cback normalization (the mixture kernels follow the same rule
   // via csolve::nonCbackScale in src/mixture.cpp): sphere/spheroid table
   // families store 4*pi*dSigma/dOmega, agglomerate families dSigma/dOmega.
-  a.tableCback4pi = base.cback4pi;
+  a.tableCback = base.cback4pi ? CbackConv::Pi4 : CbackConv::DSigma;
   p.a = a;
   p.src.emplace(baseDir(base), base.name, false);
   for (const auto& v : p.src->collectAvailable()) {
@@ -212,7 +212,8 @@ inline Prepared prepare(const BaseSpec& base, csolve::Args a) {
     throw std::runtime_error("accuracy: empty m grid for " + base.name);
   p.baseCh = canonicalChannels();
 
-  const double cbackScale = a.tableCback4pi ? 1.0 / (4.0 * kPi) : 1.0;
+  const double cbackScale =
+      a.tableCback == CbackConv::Pi4 ? 1.0 / (4.0 * kPi) : 1.0;
   double capmin = std::numeric_limits<double>::infinity();
   double capLoMax = 0.0;
   for (std::size_t i = 0; i < p.mRe.size(); ++i) {
@@ -264,7 +265,8 @@ inline std::vector<double> forwardG(Prepared& p, const CaseSpec& c,
                                     double rFwdLo = -1.0) {
   using namespace csolve;
   const double lo = rFwdLo > 0 ? rFwdLo : p.rLo;
-  const double cbackScale = p.a.tableCback4pi ? 1.0 / (4.0 * kPi) : 1.0;
+  const double cbackScale =
+      p.a.tableCback == CbackConv::Pi4 ? 1.0 / (4.0 * kPi) : 1.0;
   std::unique_ptr<Table> tab =
       interpolateTableM(*p.src, c.mRe, c.mIm, p.a.tableExtrapolate);
   if (!tab)

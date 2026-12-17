@@ -119,7 +119,15 @@ void App::drawParameters() {
   ImGui::Checkbox("Экстраполяция таблиц", &args_.tableExtrapolate);
   ImGui::InputDouble("Опорная λ таблиц, µm", &args_.tableRefWl, 0.0, 0.0,
                      "%.6g");
-  ImGui::Checkbox("Cback = 4π", &args_.tableCback4pi);
+  int cbackIdx = args_.tableCback == csolve::CbackConv::Pi4
+                     ? 2
+                     : (args_.tableCback == csolve::CbackConv::DSigma ? 1 : 0);
+  const char* cbackConvs[] = {"авто (по семейству)", "dσ/dΩ", "4π·dσ/dΩ"};
+  if (ImGui::Combo("Нормировка Cback", &cbackIdx, cbackConvs,
+                   IM_ARRAYSIZE(cbackConvs)))
+    args_.tableCback = cbackIdx == 2   ? csolve::CbackConv::Pi4
+                        : cbackIdx == 1 ? csolve::CbackConv::DSigma
+                                        : csolve::CbackConv::Auto;
 
   ImGui::SeparatorText("Метод");
   int mi = args_.method == csolve::Method::Monotone ? 0 : 1;

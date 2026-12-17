@@ -128,7 +128,7 @@ CoreResult runCore(const Args& a, const std::string& tables,
     mim.push_back(v.second);
   }
 
-  const double cbackScale = a.tableCback4pi ? 1.0 / (4.0 * kPi) : 1.0;
+  const double cbackScale = resolveCbackScale(a);
   double capmin = std::numeric_limits<double>::infinity();
   for (std::size_t i = 0; i < mre.size(); ++i) {
     const Channels chs = loadTableChannels(src, mre[i], mim[i], mi.channels,

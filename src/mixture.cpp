@@ -118,6 +118,10 @@ double nonCbackScale(const std::string& nonType) {
   return nonType == "spheroid" ? 1.0 / (4.0 * kPi) : 1.0;
 }
 
+bool familyCback4pi(const std::string& type) {
+  return type == "sphere" || type == "spheroid";
+}
+
 int nearestAnchorIdx(const MixtureData& md, double re, double im) {
   int best = 0;
   double bestD = std::numeric_limits<double>::infinity();

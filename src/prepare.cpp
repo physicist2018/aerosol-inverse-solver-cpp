@@ -115,7 +115,12 @@ RunSetup prepareRun(const Args& a, Console& c, const std::vector<Channel>& baseC
            static_cast<int>(st.mRe.size()));
   c.printf("tabular kernel mode, {}\n", st.src->describe().c_str());
 
-  const double cbackScale = a.tableCback4pi ? 1.0 / (4.0 * kPi) : 1.0;
+  const double cbackScale = resolveCbackScale(a);
+  const char* cbackName = a.tableCback == CbackConv::Auto
+                              ? "auto (per family)"
+                              : (a.tableCback == CbackConv::Pi4 ? "4pi"
+                                                                : "dsigma");
+  c.printf("Cback convention: {}, Beta scale {:g}\n", cbackName, cbackScale);
   double capmin = std::numeric_limits<double>::infinity();
   for (std::size_t i = 0; i < st.mRe.size(); ++i) {
     const Channels chs = loadTableChannels(*st.src, st.mRe[i], st.mIm[i],

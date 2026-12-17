@@ -285,20 +285,22 @@ TEST(AccuracyControlOnGrid) {
     // Cback convention wiring: sphere/spheroid table families store
     // 4*pi*dSigma/dOmega and use the 1/(4*pi) scale, agglomerate families
     // store dSigma/dOmega and use 1.0 (the csolve::nonCbackScale rule).
-    CHECK(p.a.tableCback4pi == base.cback4pi);
+    CHECK((p.a.tableCback == CbackConv::Pi4) == base.cback4pi);
     {
       // The Cback scale must enter Beta channels linearly and leave Alpha
       // channels untouched.
       const CaseSpec cf = caseB();
       const std::vector<double> g = forwardG(p, cf);
-      const bool orig = p.a.tableCback4pi;
-      p.a.tableCback4pi = !orig;
+      const CbackConv orig = p.a.tableCback;
+      p.a.tableCback =
+          orig == CbackConv::Pi4 ? CbackConv::DSigma : CbackConv::Pi4;
       const std::vector<double> gAlt = forwardG(p, cf);
-      p.a.tableCback4pi = orig;
+      p.a.tableCback = orig;
       for (std::size_t j = 0; j < g.size(); ++j) {
         const double want =
             (p.baseCh[j].kind == ChKind::Beta)
-                ? g[j] * (orig ? 4.0 * kPi : 1.0 / (4.0 * kPi))
+                ? g[j] * (orig == CbackConv::Pi4 ? 4.0 * kPi
+                                                 : 1.0 / (4.0 * kPi))
                 : g[j];
         CHECK_CLOSE("cback scale on Beta channels only", gAlt[j], want, 1e-12);
       }
@@ -320,7 +322,8 @@ TEST(AccuracyControlOnGrid) {
     // exactly (bilinear weights degenerate to one corner).
     std::vector<double> gGrid = forwardG(p, c);
     {
-      const double cbackScale = p.a.tableCback4pi ? 1.0 / (4.0 * kPi) : 1.0;
+      const double cbackScale =
+          p.a.tableCback == CbackConv::Pi4 ? 1.0 / (4.0 * kPi) : 1.0;
       const Channels chs = loadTableChannels(*p.src, c.mRe, c.mIm, p.baseCh,
                                              p.a.tableExtrapolate,
                                              p.a.tableRefWl, cbackScale);
