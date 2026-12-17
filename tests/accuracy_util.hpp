@@ -146,14 +146,18 @@ inline std::vector<double> maskedTruth(const CaseSpec& c,
 struct BaseSpec {
   std::string name;  // --type value
   std::string rel;   // bases/<rel> directory with mre_*/data.txt
+  // Cback convention of the table family (csolve::nonCbackScale): sphere and
+  // spheroid tables store 4*pi*dSigma/dOmega and need the 1/(4*pi) scale,
+  // agglomerate tables store dSigma/dOmega and use 1.0.
+  bool cback4pi = false;
 };
 
 inline std::vector<BaseSpec> allBases() {
   return {
-      {"sphere", "base_sph_25/average"},
-      {"spheroid", "base_sphrd_25/average"},
-      {"agglomerate", "large_aggl_100/average"},
-      {"agglomerate-cs", "large_aggl_100_cs/average"},
+      {"sphere", "base_sph_25/average", true},
+      {"spheroid", "base_sphrd_25/average", true},
+      {"agglomerate", "large_aggl_100/average", false},
+      {"agglomerate-cs", "large_aggl_100_cs/average", false},
   };
 }
 
@@ -188,11 +192,16 @@ struct Prepared {
 };
 
 // `a` is a canonical-scheme Args; only the r0/r1 window fields are expected
-// to vary between preparations.
+// to vary between preparations. spectra and tableCback4pi are forced to match
+// the protocol regardless of the incoming Args.
 inline Prepared prepare(const BaseSpec& base, csolve::Args a) {
   using namespace csolve;
   Prepared p;
   a.spectra = false;  // not under test, and expensive
+  // Per-family Cback normalization (the mixture kernels follow the same rule
+  // via csolve::nonCbackScale in src/mixture.cpp): sphere/spheroid table
+  // families store 4*pi*dSigma/dOmega, agglomerate families dSigma/dOmega.
+  a.tableCback4pi = base.cback4pi;
   p.a = a;
   p.src.emplace(baseDir(base), base.name, false);
   for (const auto& v : p.src->collectAvailable()) {

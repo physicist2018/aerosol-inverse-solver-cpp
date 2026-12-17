@@ -38,7 +38,7 @@ namespace {
 
 // Noiseless sanity (true m off the base grid): the intrinsic bias of the
 // discrete scheme (coarse m grid, basis compression, regularization) with
-// zero noise. Observed peaks over the 12 (base, case) runs: r_eff 29.3%,
+// zero noise. Observed peaks over the 12 (base, case) runs: r_eff 29.5%,
 // V 45.0%, S 66.8%, N 129.1% (agglomerate-cs / case A), |dRe| 0.12,
 // |dIm| 0.014.
 constexpr double kSanityREffPct = 35.0;
@@ -52,7 +52,7 @@ constexpr double kSanityCoveragePct = 2.0;
 
 // Harness control (noiseless, m exactly on the grid): interpolation must be
 // exact (checked to 1e-9 above), the best individual solution must fit the
-// data (observed residual 0.28-0.64%), and the ensemble-retrieved moments/m
+// data (observed residual 0.28-0.98%), and the ensemble-retrieved moments/m
 // must stay within the noiseless baseline: observed r_eff <= 3.8%,
 // V <= 34.8% (agglomerate-cs), |dRe| <= 0.046, |dIm| <= 0.0096.
 constexpr double kControlFitPct = 2.0;
@@ -69,9 +69,9 @@ struct StatsCeil {
   double rEff, v, n, s;
 };
 constexpr StatsCeil kStatsCeil[3] = {
-    {20.0, 65.0, 165.0, 90.0},  // A: 15.8 / 51.5 / 129.5 / 71.9
-    {50.0, 60.0, 120.0, 60.0},  // B: 38.2 / 46.9 / 94.9 / 46.5
-    {42.0, 60.0, 75.0, 42.0},   // C: 32.6 / 45.6 / 59.1 / 31.7
+    {20.0, 65.0, 165.0, 90.0},  // A: 16.1 / 51.5 / 129.5 / 71.9
+    {50.0, 60.0, 120.0, 60.0},  // B: 38.2 / 46.5 / 93.8 / 46.5
+    {42.0, 60.0, 75.0, 42.0},   // C: 32.8 / 45.7 / 59.1 / 31.7
 };
 constexpr double kLitDRe = 0.15;  // observed worst |mean| 0.11 (case C)
 constexpr double kLitDIm = 0.02;  // observed worst |mean| 0.01 (case C)
@@ -85,13 +85,13 @@ constexpr double kLitRmFinePct = 60.0;
 constexpr double kLitRmCoarsePct = 35.0;
 // Fine-volume fraction is the bounded form of the Vc/Vf ratio (the raw ratio
 // explodes when a realization loses the coarse mode; kept for printing only).
-// Observed worst case-C mean 77.8% (sphere).
+// Observed worst case-C mean 78.3% (sphere).
 constexpr double kLitFMFPct = 100.0;
 
 // r0 sensitivity (case A): moving the lower window boundary into the narrow
 // mode must degrade r_eff in strictly increasing, bounded steps (checked
 // below); ceilings are the observed noiseless peaks over the bases
-// (r_eff 17.7/112.6/366.2%, V 64.4/28.9/112.5% for r0 = 0.05/0.15/0.30)
+// (r_eff 17.7/112.8/365.8%, V 64.4/28.9/112.4% for r0 = 0.05/0.15/0.30)
 // plus ~25%. N is reported without a gate.
 constexpr double kR0VErrPct[3] = {85.0, 40.0, 145.0};
 constexpr double kR0REffErrPct[3] = {25.0, 145.0, 460.0};
@@ -99,8 +99,8 @@ constexpr double kR0REffErrPct[3] = {25.0, 145.0, 460.0};
 // The headline claim (AccuracyStats_EarlinetOrder): base-averaged mean
 // errors must stay within a factor of two of the published EARLINET band
 // uppers (r_eff 40%, V 30%, N 90%, S 30%, |dm| 0.15). Observed base-averaged
-// means per case A/B/C: r_eff 13.0/24.2/24.7%, V 43.4/37.1/31.5%,
-// N 79.6/75.4/44.8%, S 50.2/37.5/24.8%, |dRe| 0.060/0.042/0.095.
+// means per case A/B/C: r_eff 13.1/24.2/24.7%, V 43.1/37.0/31.5%,
+// N 79.1/75.1/44.6%, S 49.6/37.4/24.8%, |dRe| 0.063/0.045/0.096.
 constexpr double kOrderREffPct = 80.0;
 constexpr double kOrderVPct = 60.0;
 constexpr double kOrderSPct = 60.0;
@@ -282,6 +282,27 @@ TEST(AccuracyControlOnGrid) {
   for (int b = 0; b < 4; ++b) {
     const BaseSpec base = allBases()[b];
     Prepared& p = defaultPrepared(b);
+    // Cback convention wiring: sphere/spheroid table families store
+    // 4*pi*dSigma/dOmega and use the 1/(4*pi) scale, agglomerate families
+    // store dSigma/dOmega and use 1.0 (the csolve::nonCbackScale rule).
+    CHECK(p.a.tableCback4pi == base.cback4pi);
+    {
+      // The Cback scale must enter Beta channels linearly and leave Alpha
+      // channels untouched.
+      const CaseSpec cf = caseB();
+      const std::vector<double> g = forwardG(p, cf);
+      const bool orig = p.a.tableCback4pi;
+      p.a.tableCback4pi = !orig;
+      const std::vector<double> gAlt = forwardG(p, cf);
+      p.a.tableCback4pi = orig;
+      for (std::size_t j = 0; j < g.size(); ++j) {
+        const double want =
+            (p.baseCh[j].kind == ChKind::Beta)
+                ? g[j] * (orig ? 4.0 * kPi : 1.0 / (4.0 * kPi))
+                : g[j];
+        CHECK_CLOSE("cback scale on Beta channels only", gAlt[j], want, 1e-12);
+      }
+    }
     // Grid m closest to case B's true (1.45, 0.004).
     CaseSpec c = caseB();
     const double tre = c.mRe, tim = c.mIm;
@@ -496,7 +517,7 @@ TEST(AccuracyCaseA_R0Sensitivity) {
       const double vErr0 = 100.0 * std::abs(o0.v - t.vUm3Cm3) / t.vUm3Cm3;
       const double nErr0 = 100.0 * std::abs(o0.n - t.nCm3) / t.nCm3;
       // The truncation signature: r_eff must degrade strictly more as r0
-      // moves into the mode (1.8/107/366% for sphere, 17.7/52.7/217% for
+      // moves into the mode (1.9/106/366% for sphere, 17.7/52.7/217% for
       // agglomerate-cs), within the bounded ceilings below.
       CHECK(rEffErr0 > prevREffErr0);
       prevREffErr0 = rEffErr0;
