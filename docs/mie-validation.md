@@ -186,12 +186,36 @@ mre_1.47 и mre_1.48, тогда как содержимое таблиц иде
 До выяснения происхождения `bases/**` не изменяются: проверка только
 читает базу.
 
-## 5. Запуск
+## 5. Скорректированная база `base_sph_25_corr`
+
+Для проверки решателя на эталонном содержимом сгенерирована база
+`bases/base_sph_25_corr` (`tools/mie-validation/src/mie_validation/generate.py`):
+раскладка зеркалит исходную (`base_sph_25_corr/average/mre_*_mim_*`), имена
+каталогов и x-сетка — те же, что в `base_sph_25/average`, но значения —
+точная теория Ми (miepython) при m из имени каталога, поэтому метки и
+содержимое согласованы. Формат записей идентичен оригиналу (`x` — `%.10g`,
+значения — `%.11e`, `n = 1`); `Qabs = 0` точно при mIm = 0.
+
+Валидация (`--base bases/base_sph_25_corr/average`) — PASS:
+
+| Проверка | Значение |
+| --- | --- |
+| все столбцы vs Ми при меточном m | ≤ 5.0e-12 |
+| S11 vs амплитуды miepython | 3.0e-7 (внутренняя нормировка wiscombe) |
+| тождества | ≤ 8.6e-12 |
+| эффективный m: n_fit − n_label | ≤ 1.1e-4 |
+
+База пригодна как замена для внешних таблиц решателя:
+`--tables bases/base_sph_25_corr/average`. Встроенная конфигурация `--type sphere`
+продолжает указывать на `base_sph_25/average`.
+
+## 6. Запуск
 
 ```sh
 cd tools/mie-validation
 uv run python -m mie_validation                  # отчёт в stdout
 uv run python -m mie_validation --json report.json
+uv run python -m mie_validation.generate         # -> bases/base_sph_25_corr/average
 ```
 
 Код выхода: 0 — PASS (все гейты), 1 — FAIL. Опции: `--base`, `--tol`,
