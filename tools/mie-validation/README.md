@@ -39,21 +39,20 @@ uv run python -m mie_validation --help
    [0, 0.1), [0.1, 0.5), [0.5, 5), [5, 50), [50, ∞) при меточном и
    эффективном m.
 
-## Генерация скорректированной базы
+## Перегенерация базы сфер
 
 ```sh
 cd tools/mie-validation
-uv run python -m mie_validation.generate     # -> bases/base_sph_25_corr/average
-uv run python -m mie_validation --base ../../bases/base_sph_25_corr/average
+uv run python -m mie_validation.generate --force   # -> bases/base_sph_25/average
 ```
 
-Модуль `generate` читает метки `mre_*_mim_*` и x-сетку из эталонной базы
+Модуль `generate` читает метки `mre_*_mim_*` и x-сетку из базы
 (по умолчанию `base_sph_25/average`) и пишет базу с точным содержимым
-(раскладка `base_sph_25_corr/average/mre_*_mim_*` зеркалит исходную)
 теории Ми при m из имени каталога — метки и содержимое согласованы.
 Формат записей идентичен оригиналу (`x` — `%.10g`, значения — `%.11e`,
 `n = 1`); `Qabs = 0` точно при mIm = 0. Существующие таблицы не
-перезаписываются без `--force`.
+перезаписываются без `--force`, поэтому перегенерация на месте
+требует явного `--force`.
 
 ## Конвенции столбцов базы
 

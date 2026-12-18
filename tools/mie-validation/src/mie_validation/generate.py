@@ -39,16 +39,15 @@ def main(argv=None):
                     help="reference base for labels and the x grid "
                          "(default: <repo>/bases/base_sph_25/average)")
     ap.add_argument("--out", type=Path, default=None,
-                    help="output base directory (mre_*_mim_* parent, "
-                         "layout mirrors base_sph_25/average) "
-                         "(default: <repo>/bases/base_sph_25_corr/average)")
+                    help="output base directory (mre_*_mim_* parent) "
+                         "(default: <repo>/bases/base_sph_25/average)")
     ap.add_argument("--force", action="store_true",
                     help="overwrite existing tables in --out")
     args = ap.parse_args(argv)
 
     root = find_repo_root(Path(__file__).resolve())
     src = args.src if args.src is not None else root / "bases" / "base_sph_25" / "average"
-    out = args.out if args.out is not None else root / "bases" / "base_sph_25_corr" / "average"
+    out = args.out if args.out is not None else root / "bases" / "base_sph_25" / "average"
     if not src.is_dir():
         raise SystemExit(f"reference base not found: {src}")
     if out.exists() and any(out.glob("mre_*")) and not args.force:
