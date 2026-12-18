@@ -44,6 +44,7 @@ uv run python -m mie_validation --help
 ```sh
 cd tools/mie-validation
 uv run python -m mie_validation.generate --force   # -> bases/base_sph_25/average
+uv run python -m mie_validation.generate --force --bin-avg  # усреднённый по бинам вариант
 ```
 
 Модуль `generate` читает метки `mre_*_mim_*` и x-сетку из базы
@@ -53,6 +54,11 @@ uv run python -m mie_validation.generate --force   # -> bases/base_sph_25/averag
 `n = 1`); `Qabs = 0` точно при mIm = 0. Существующие таблицы не
 перезаписываются без `--force`, поэтому перегенерация на месте
 требует явного `--force`.
+
+Опция `--bin-avg` пишет сечения, усреднённые по ячейкам x-сетки вокруг
+узлов (точное Ми сглажено по бину; Q-столбцы выводятся как `C/(πx²)`
+в узле — тождества точны): экспериментальный режим, см.
+`docs/average-bins.md`.
 
 ## Конвенции столбцов базы
 

@@ -17,7 +17,15 @@ k = 2*pi/lambda = 1 um^-1):
     n = 1
     Qabs = 0 exactly for mIm = 0
 
-Usage: uv run python -m mie_validation.generate [--src DIR] [--out DIR] [--force]
+With --bin-avg each row stores the exact-theory cross-section averaged over
+the x-grid cell around the node (midpoint edges between neighboring nodes,
+outer cells extrapolated geometrically) instead of the point value.  The
+averaging resolves the Mie ripple (>= 60 points per ripple period) and
+cell-averages it away, which matches the solver's coarse-grid integration
+over polydisperse size distributions; Q* columns are derived as
+C*/(pi x^2) at the node so the identities above still hold exactly.
+
+Usage: uv run python -m mie_validation.generate [--src DIR] [--out DIR] [--force] [--bin-avg]
 """
 
 from __future__ import annotations
@@ -43,6 +51,10 @@ def main(argv=None):
                          "(default: <repo>/bases/base_sph_25/average)")
     ap.add_argument("--force", action="store_true",
                     help="overwrite existing tables in --out")
+    ap.add_argument("--bin-avg", action="store_true",
+                    help="write cell-averaged cross-sections (exact Mie "
+                         "averaged over the x-grid cell around each node) "
+                         "instead of point values")
     args = ap.parse_args(argv)
 
     root = find_repo_root(Path(__file__).resolve())
@@ -61,19 +73,37 @@ def main(argv=None):
     if x.ndim != 1 or np.any(np.diff(x) <= 0):
         raise SystemExit(f"{dirs[0]}: bad x grid")
 
+    xf, counts = fine_grid(x) if args.bin_avg else (None, None)
+
     n_tables = 0
     for tdir in dirs:
         mre, mim = parse_dirname(tdir.name)
         if not np.array_equal(np.loadtxt(tdir / "data.txt", usecols=0), x):
             raise SystemExit(f"{tdir}: x grid differs from {dirs[0]}")
 
-        qext, qsca, qback, _ = miepython.efficiencies_mx(complex(mre, -mim), x)
-        qabs = qext - qsca
-        qabs[np.abs(qabs) < 1e-12 * np.abs(qext)] = 0.0
-        pix2 = np.pi * x * x
-        cols = np.column_stack([qext * pix2, qabs * pix2, qback * pix2,
-                                qext, qabs, qback,
-                                qback * x * x / 4.0, qback * x * x / 4.0])
+        m = complex(mre, -mim)
+        if args.bin_avg:
+            qext, qsca, qback, _ = miepython.efficiencies_mx(m, xf)
+            pix2f = np.pi * xf * xf
+            cext = cell_mean(qext * pix2f, counts)
+            csca = cell_mean(qsca * pix2f, counts)
+            cback = cell_mean(qback * pix2f, counts)
+            cabs = cext - csca
+            if mim == 0:
+                cabs[:] = 0.0
+            pix2 = np.pi * x * x
+            cols = np.column_stack([cext, cabs, cback,
+                                    cext / pix2, cabs / pix2, cback / pix2,
+                                    cback / (4.0 * np.pi),
+                                    cback / (4.0 * np.pi)])
+        else:
+            qext, qsca, qback, _ = miepython.efficiencies_mx(m, x)
+            qabs = qext - qsca
+            qabs[np.abs(qabs) < 1e-12 * np.abs(qext)] = 0.0
+            pix2 = np.pi * x * x
+            cols = np.column_stack([qext * pix2, qabs * pix2, qback * pix2,
+                                    qext, qabs, qback,
+                                    qback * x * x / 4.0, qback * x * x / 4.0])
 
         outdir = out / tdir.name
         outdir.mkdir(parents=True, exist_ok=True)
@@ -87,6 +117,37 @@ def main(argv=None):
 
     print(f"wrote {n_tables} tables ({x.size} rows each) to {out}")
     return 0
+
+
+def fine_grid(x: np.ndarray):
+    """Midpoint quadrature nodes inside each x-grid cell plus per-cell counts.
+
+    Cells are centered on the nodes with midpoint edges (geometric grid);
+    the fine step is capped at 0.05 to resolve the Mie ripple (period >= 3).
+    """
+    g = float((x[-1] / x[0]) ** (1.0 / (x.size - 1)))
+    edges = np.empty(x.size + 1)
+    edges[1:-1] = np.sqrt(x[:-1] * x[1:])
+    edges[0] = x[0] / np.sqrt(g)
+    edges[-1] = x[-1] * np.sqrt(g)
+    pts = []
+    counts = []
+    for i in range(x.size):
+        w = edges[i + 1] - edges[i]
+        n = max(8, int(np.ceil(w / 0.05)))
+        counts.append(n)
+        j = np.arange(n)
+        pts.append(edges[i] + (j + 0.5) * (w / n))
+    return np.concatenate(pts), counts
+
+
+def cell_mean(v: np.ndarray, counts) -> np.ndarray:
+    out = np.empty(len(counts))
+    off = 0
+    for i, n in enumerate(counts):
+        out[i] = v[off:off + n].mean()
+        off += n
+    return out
 
 
 if __name__ == "__main__":
