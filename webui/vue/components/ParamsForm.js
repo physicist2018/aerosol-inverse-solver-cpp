@@ -19,7 +19,7 @@ const PARAMS = [
     { k: 'tables', l: 'Каталог таблиц', t: 'text' },
     { k: 'tableExtrapolate', l: 'Экстраполяция таблиц', t: 'bool' },
     { k: 'tableRefWl', l: 'Опорная λ, µm', t: 'number' },
-    { k: 'tableCback4pi', l: 'Cback = 4π', t: 'bool' },
+    { k: 'tableCback', l: 'Нормировка Cback', t: 'select', o: ['auto', 'dsigma', '4pi'] },
   ]},
   { title: 'Метод', fields: [
     { k: 'method', l: 'Метод', t: 'select', o: ['monotone', 'spline'] },

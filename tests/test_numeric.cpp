@@ -541,6 +541,7 @@ TEST(ArgsDefaults) {
   CHECK(a.method == Method::Spline);
   CHECK(a.regOrder == 2 && a.vBins == 0);
   CHECK(a.kernelOrder == kDefaultKernelOrder);
+  CHECK(a.tableCback == CbackConv::Auto);
 
   const Args b = parseArgs({"--tables", "dir", "--method", "spline", "--degree",
                             "2", "--v-bins", "12", "--reg-order", "1"});
@@ -634,6 +635,64 @@ TEST(ArgsRejectUnsupportedMixture) {
 
   const Args ok = parseArgs({"--type", "sphere+agglomerate"});
   CHECK(ok.type == "sphere+agglomerate");
+}
+
+TEST(CbackResolution) {
+  // Table-family convention (familyCback4pi, the nonCbackScale rule):
+  // sphere/spheroid store 4*pi*dSigma/dOmega, agglomerate families
+  // dSigma/dOmega.
+  CHECK(familyCback4pi("sphere"));
+  CHECK(familyCback4pi("spheroid"));
+  CHECK(!familyCback4pi("agglomerate"));
+  CHECK(!familyCback4pi("agglomerate-cs"));
+  CHECK(!familyCback4pi("sphere+agglomerate"));
+  CHECK(!familyCback4pi("bogus"));
+
+  const double pi4 = 1.0 / (4.0 * kPi);
+  // Auto resolves to the family convention.
+  CHECK_CLOSE("sphere auto", resolveCbackScale(parseArgs({"--type", "sphere"})),
+              pi4, 1e-15);
+  CHECK_CLOSE("spheroid auto",
+              resolveCbackScale(parseArgs({"--type", "spheroid"})), pi4, 1e-15);
+  CHECK_CLOSE("agglomerate auto",
+              resolveCbackScale(parseArgs({"--type", "agglomerate"})), 1.0,
+              1e-15);
+  CHECK_CLOSE("agglomerate-cs auto",
+              resolveCbackScale(parseArgs({"--type", "agglomerate-cs"})), 1.0,
+              1e-15);
+  // An explicit flag beats the family default.
+  CHECK_CLOSE("explicit dsigma",
+              resolveCbackScale(
+                  parseArgs({"--type", "sphere", "--table-cback", "dsigma"})),
+              1.0, 1e-15);
+  CHECK_CLOSE("explicit 4pi",
+              resolveCbackScale(parseArgs(
+                  {"--type", "agglomerate", "--table-cback", "4pi"})),
+              pi4, 1e-15);
+  CHECK_CLOSE("explicit auto",
+              resolveCbackScale(
+                  parseArgs({"--type", "sphere", "--table-cback", "auto"})),
+              pi4, 1e-15);
+  // External --tables: the family is unknown, Auto keeps the dsigma default.
+  CHECK_CLOSE("external tables auto",
+              resolveCbackScale(parseArgs({"--tables", "dir"})), 1.0, 1e-15);
+  CHECK_CLOSE(
+      "external tables explicit",
+      resolveCbackScale(parseArgs({"--tables", "dir", "--table-cback", "4pi"})),
+      pi4, 1e-15);
+  // Mixture kernels use per-family scales (buildMixtureKernels) and never
+  // consult resolveCbackScale; it returns the neutral dsigma scale there.
+  CHECK_CLOSE("mixture auto",
+              resolveCbackScale(parseArgs({"--type", "sphere+agglomerate"})),
+              1.0, 1e-15);
+
+  bool threw = false;
+  try {
+    (void)parseArgs({"--type", "sphere", "--table-cback", "bogus"});
+  } catch (const std::exception&) {
+    threw = true;
+  }
+  CHECK(threw);
 }
 
 TEST(SpectrumGrid) {

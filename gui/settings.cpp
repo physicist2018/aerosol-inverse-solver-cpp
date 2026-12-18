@@ -210,7 +210,7 @@ bool saveSettings(const GuiSettings& s, std::string* error) {
   put("type", a.type);
   putB("table_extrapolate", a.tableExtrapolate);
   putD("table_ref_wl", a.tableRefWl);
-  putB("table_cback4pi", a.tableCback4pi);
+  putI("table_cback", static_cast<int>(a.tableCback));
 
   putI("method", static_cast<int>(a.method));
   putI("degree", a.degree);
@@ -398,7 +398,15 @@ bool loadSettings(GuiSettings& s, std::string* error) {
   a.type = getS("type", a.type);
   a.tableExtrapolate = getB("table_extrapolate", a.tableExtrapolate);
   a.tableRefWl = getD("table_ref_wl", a.tableRefWl);
-  a.tableCback4pi = getB("table_cback4pi", a.tableCback4pi);
+  if (has("table_cback")) {
+    a.tableCback = static_cast<csolve::CbackConv>(
+        std::clamp(getI("table_cback", static_cast<int>(a.tableCback)), 0, 2));
+  } else if (has("table_cback4pi")) {
+    // Legacy boolean key: true pinned the 4pi convention explicitly, false
+    // was the implicit default and becomes Auto (the per-family default).
+    a.tableCback = getB("table_cback4pi", false) ? csolve::CbackConv::Pi4
+                                                 : csolve::CbackConv::Auto;
+  }
 
   const int method = getI("method", static_cast<int>(a.method));
   a.method = method == 1 ? csolve::Method::Spline : csolve::Method::Monotone;

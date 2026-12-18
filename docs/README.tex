@@ -132,7 +132,9 @@ ImPlot; TUI не переносился.
   при необходимости подстраиваются (печатается \texttt{effective r0\_min/r1\_max}).
   Смешанные ядра $A$, $\delta_l$ и спектры используют одну и ту же интерполяцию;
   вывод доли сфер по концентрации и объёму. Нормировка \texttt{Cback}:
-  sphere/spheroid --- $4\pi$, agglomerate --- $d\sigma$.
+  sphere/spheroid --- $4\pi$, agglomerate --- $d\sigma$; конвенция выбирается
+  по семейству автоматически (\texttt{--table-cback auto}),
+  \texttt{--table-cback dsigma|4pi} переопределяет.
 
   \item \textbf{Пакетный режим} \texttt{--batch}: разбор TXT-профиля, \texttt{--batch-thin}, ограничение
   гладкости $S=\alpha/\beta$ по высоте (\texttt{--lidar-ratio-cons}), файлы \texttt{dist\_<H>.txt},
@@ -337,7 +339,7 @@ Smoke-проверка GUI (запускает небольшой демо-ра�
 \begin{csolvecode}
 ./build/aerosol-inverse-solver-cpp                                   # демо, agglomerate
 ./build/aerosol-inverse-solver-cpp --data measurements.json --json out.json
-./build/aerosol-inverse-solver-cpp --data measurements.json --type sphere --table-cback 4pi
+./build/aerosol-inverse-solver-cpp --data measurements.json --type sphere
 ./build/aerosol-inverse-solver-cpp --type sphere+agglomerate --sphere-frac 0.5
 ./build/aerosol-inverse-solver-cpp --batch profile.txt --batch-out-dir results --lidar-ratio-cons
 ./build/aerosol-inverse-solver-cpp --data measurements.json --out result.svg
@@ -397,7 +399,7 @@ $\alpha$ --- $1/\text{m}$.
 \texttt{--type NAME} & \texttt{agglomerate} & встроенный набор \texttt{sphere}, \texttt{spheroid}, \texttt{agglomerate}, \texttt{agglomerate-cs} или смесь \texttt{sphere+spheroid}, \texttt{sphere+agglomerate}. \\
 \texttt{--table-extrapolate} & \texttt{false} & разрешить $x$ вне диапазона таблиц (иначе ошибка). \\
 \texttt{--table-ref-lambda-um V} & $2\pi$ & опорная длина волны таблиц (масштаб ядра), мкм. \\
-\texttt{--table-cback dsigma|4pi} & \texttt{dsigma} & как трактовать \texttt{Cback}: $d\sigma/d\Omega$ или $4\pi\cdot d\sigma/d\Omega$ (см. «Смесь»). \\
+\texttt{--table-cback auto|dsigma|4pi} & \texttt{auto} & как трактовать \texttt{Cback}: \texttt{dsigma} --- $d\sigma/d\Omega$, \texttt{4pi} --- $4\pi\cdot d\sigma/d\Omega$; \texttt{auto} берёт конвенцию семейства таблиц: sphere/spheroid --- $4\pi\cdot d\sigma/d\Omega$, agglomerate/agglomerate-cs --- $d\sigma/d\Omega$, для внешних \texttt{--tables} --- \texttt{dsigma}. Смешанные типы \texttt{sphere+...} игнорируют эту опцию (per-family конвенции по построению). \\
 \bottomrule
 \end{longtable}
 }

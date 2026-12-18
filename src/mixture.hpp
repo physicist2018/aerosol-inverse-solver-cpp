@@ -51,6 +51,10 @@ struct MixtureData {
 bool splitMixType(const std::string& type, std::string& nonType);
 bool isMixedType(const std::string& type);
 double nonCbackScale(const std::string& nonType);
+// Cback convention of a table family: sphere/spheroid tables store
+// 4*pi*dSigma/dOmega, agglomerate families dSigma/dOmega (the same rule
+// nonCbackScale encodes for the non-sphere mixture component).
+bool familyCback4pi(const std::string& type);
 int nearestAnchorIdx(const MixtureData& md, double re, double im);
 
 std::shared_ptr<MixtureData> buildMixtureKernels(

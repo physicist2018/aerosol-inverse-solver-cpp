@@ -35,7 +35,7 @@ Input:
                                agglomerate-cs|sphere+spheroid|
                                sphere+agglomerate
   --table-ref-lambda-um V      table reference wavelength (default 2*pi)
-  --table-cback dsigma|4pi     Cback convention (default dsigma)
+  --table-cback auto|dsigma|4pi Cback convention (default auto: per family)
   --table-extrapolate          allow x outside the table range
 
 Method:
@@ -189,6 +189,10 @@ std::vector<std::string> validateArgs(Args& a, bool tablesExplicit,
   if (!mixed && mixtureOptionsExplicit)
     bad("options --sphere-frac/--sfrac-min/--sfrac-max/--n-sfrac require a "
         "mixture --type (sphere+...)");
+  if (mixed && a.tableCback != CbackConv::Auto)
+    warnings.emplace_back(
+        "[warning] --table-cback is ignored for mixture --type: mixture "
+        "kernels use per-family Cback conventions\n");
   if (a.sphereFracSet && !(a.sphereFrac >= 0 && a.sphereFrac <= 1))
     bad("option --sphere-frac must be between 0 and 1");
   if (!(a.sfracMin >= 0 && a.sfracMin <= 1))
@@ -213,6 +217,20 @@ std::vector<std::string> validateArgs(Args& a, bool tablesExplicit,
       !(a.spectrumWlMax > a.spectrumWlMin))
     bad("option --spectrum-wl-max must be greater than --spectrum-wl-min");
   return warnings;
+}
+
+double resolveCbackScale(const Args& a) {
+  switch (a.tableCback) {
+    case CbackConv::Pi4:
+      return 1.0 / (4.0 * kPi);
+    case CbackConv::DSigma:
+      return 1.0;
+    default:
+      // External --tables: the family convention is unknown, keep the
+      // historical dsigma default.
+      if (!a.tables.empty()) return 1.0;
+      return familyCback4pi(a.type) ? 1.0 / (4.0 * kPi) : 1.0;
+  }
 }
 
 Args parseArgs(const std::vector<std::string>& argv) {
@@ -286,12 +304,14 @@ Args parseArgs(const std::vector<std::string>& argv) {
     } else if (name == "table-cback") {
       once();
       const std::string v = takeValue();
-      if (v == "4pi")
-        a.tableCback4pi = true;
+      if (v == "auto")
+        a.tableCback = CbackConv::Auto;
+      else if (v == "4pi")
+        a.tableCback = CbackConv::Pi4;
       else if (v == "dsigma")
-        a.tableCback4pi = false;
+        a.tableCback = CbackConv::DSigma;
       else
-        bad("option --table-cback must be dsigma or 4pi");
+        bad("option --table-cback must be auto, dsigma or 4pi");
     } else if (name == "method") {
       once();
       const std::string v = takeValue();

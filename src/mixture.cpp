@@ -68,92 +68,19 @@ Bracket bracketOf(const std::vector<double>& g, double v) {
 // Bilinear interpolation of the sphere cross-section tables over (mre, mim)
 // at fixed x. The result is a synthetic Table on the sphere x grid, so all
 // downstream consumers (kernels, S11/S22, spectra) evaluate sphere and
-// nonsphere cross sections at exactly the same x.
+// nonsphere cross sections at exactly the same x. Falls back to `tNear`
+// outside the sphere grid or on a non-product grid cell.
 std::unique_ptr<Table> interpolateSphereTable(
     TableSource& src, const std::vector<double>& sReList,
-    const std::vector<double>& sImList,
-    const std::set<std::pair<double, double>>& avail, double re, double im,
+    const std::vector<double>& sImList, double re, double im,
     bool extrapolate, const std::string& disp, const Table& tNear,
     bool& clamped) {
   clamped = re < sReList.front() || re > sReList.back() ||
             im < sImList.front() || im > sImList.back();
-  const Bracket br = bracketOf(sReList, re);
-  const Bracket bi = bracketOf(sImList, im);
-  const double re0 = sReList[static_cast<std::size_t>(br.i0)];
-  const double re1 = sReList[static_cast<std::size_t>(br.i1)];
-  const double im0 = sImList[static_cast<std::size_t>(bi.i0)];
-  const double im1 = sImList[static_cast<std::size_t>(bi.i1)];
-
-  // Fall back to the nearest table if the m grid is not a full product.
-  if (avail.count({re0, im0}) == 0 || avail.count({re1, im0}) == 0 ||
-      avail.count({re0, im1}) == 0 || avail.count({re1, im1}) == 0)
-    return std::make_unique<Table>(tNear);
-
-  const Table& t00 = src.get(re0, im0, extrapolate);
-  const Table& t10 = src.get(re1, im0, extrapolate);
-  const Table& t01 = src.get(re0, im1, extrapolate);
-  const Table& t11 = src.get(re1, im1, extrapolate);
-
-  const std::size_t nx = t00.x.size();
-  if (t10.x.size() != nx || t01.x.size() != nx || t11.x.size() != nx)
-    return std::make_unique<Table>(tNear);
-
-  const double w00 = (1.0 - br.w) * (1.0 - bi.w);
-  const double w10 = br.w * (1.0 - bi.w);
-  const double w01 = (1.0 - br.w) * bi.w;
-  const double w11 = br.w * bi.w;
-
-  auto out = std::make_unique<Table>();
-  Table& t = *out;
-  t.x = t00.x;
-  t.xMin = t.x.front();
-  t.xMax = t.x.back();
-  t.extrapolate = extrapolate;
-  t.path = disp;
-
-  auto blend = [&](const std::vector<double>& c00,
-                   const std::vector<double>& c10,
-                   const std::vector<double>& c01,
-                   const std::vector<double>& c11,
-                   std::vector<double>& dst) {
-    dst.resize(nx);
-    for (std::size_t k = 0; k < nx; ++k)
-      dst[k] = w00 * c00[k] + w10 * c10[k] + w01 * c01[k] + w11 * c11[k];
-  };
-
-  if (t00.hasCext && t10.hasCext && t01.hasCext && t11.hasCext) {
-    t.hasCext = true;
-    blend(t00.cext, t10.cext, t01.cext, t11.cext, t.cext);
-  } else if (tNear.hasCext) {
-    t.hasCext = true;
-    t.cext = tNear.cext;
-  }
-  if (t00.hasCback && t10.hasCback && t01.hasCback && t11.hasCback) {
-    t.hasCback = true;
-    blend(t00.cback, t10.cback, t01.cback, t11.cback, t.cback);
-  } else if (tNear.hasCback) {
-    t.hasCback = true;
-    t.cback = tNear.cback;
-  }
-  if (t00.hasS11 && t10.hasS11 && t01.hasS11 && t11.hasS11) {
-    t.hasS11 = true;
-    blend(t00.s11, t10.s11, t01.s11, t11.s11, t.s11);
-  } else if (tNear.hasS11) {
-    t.hasS11 = true;
-    t.s11 = tNear.s11;
-  }
-  if (t00.hasS22 && t10.hasS22 && t01.hasS22 && t11.hasS22) {
-    t.hasS22 = true;
-    blend(t00.s22, t10.s22, t01.s22, t11.s22, t.s22);
-  } else if (tNear.hasS22) {
-    t.hasS22 = true;
-    t.s22 = tNear.s22;
-  }
-
-  if (t.hasCext) t.spCext = logLogSpline(t.x, t.cext);
-  if (t.hasCback) t.spCback = logLogSpline(t.x, t.cback);
-  if (t.hasS11) t.spS11 = logLogSpline(t.x, t.s11);
-  if (t.hasS22) t.spS22 = logLogSpline(t.x, t.s22);
+  std::unique_ptr<Table> out =
+      interpolateTableM(src, re, im, extrapolate, &tNear);
+  if (!out) return std::make_unique<Table>(tNear);
+  out->path = disp;
   return out;
 }
 
@@ -189,6 +116,10 @@ bool isMixedType(const std::string& type) {
 // agglomerate/agglomerate-cs store dsigma/dOmega.
 double nonCbackScale(const std::string& nonType) {
   return nonType == "spheroid" ? 1.0 / (4.0 * kPi) : 1.0;
+}
+
+bool familyCback4pi(const std::string& type) {
+  return type == "sphere" || type == "spheroid";
 }
 
 int nearestAnchorIdx(const MixtureData& md, double re, double im) {
@@ -240,11 +171,9 @@ std::shared_ptr<MixtureData> buildMixtureKernels(
   if (aAvail.empty() || sAvail.empty())
     throw std::runtime_error("mixture " + a.type + ": empty refractive index grid");
   std::vector<double> sRe, sIm;
-  std::set<std::pair<double, double>> sSet;
   for (const auto& v : sAvail) {
     sRe.push_back(v.first);
     sIm.push_back(v.second);
-    sSet.insert(v);
   }
   for (const auto& v : aAvail) {
     md->aRe.push_back(v.first);
@@ -278,7 +207,7 @@ std::shared_ptr<MixtureData> buildMixtureKernels(
 
     bool clamped = false;
     md->sphInterp[ui] = interpolateSphereTable(
-        *md->sphereSrc, sReList, sImList, sSet, md->aRe[ui], md->aIm[ui],
+        *md->sphereSrc, sReList, sImList, md->aRe[ui], md->aIm[ui],
         a.tableExtrapolate,
         "interp:sphere(" + formatG6(md->aRe[ui]) + "," +
             formatG6(md->aIm[ui]) + ")",

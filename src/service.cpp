@@ -61,23 +61,6 @@ struct XorShift {
   }
 };
 
-std::vector<double> forwardMeasurements(const KTable& kt,
-                                        const std::vector<double>& rGrid,
-                                        int order, double span) {
-  const auto [nodes, weights] = quadratureGrid(rGrid, order, span);
-  std::vector<double> out(static_cast<std::size_t>(kt.nch), 0.0);
-  for (int j = 0; j < kt.nch; ++j) {
-    double s = 0.0;
-    for (std::size_t k = 0; k < nodes.size(); ++k) {
-      const double r = nodes[k];
-      s += weights[k] * ktableKernel(kt, j, r) * qDvol(r) *
-           demoTrueDistribution(r);
-    }
-    out[static_cast<std::size_t>(j)] = s;
-  }
-  return out;
-}
-
 std::string resolveOutPath(const std::string& dir, const std::string& path) {
   if (dir.empty() || path.empty() || std::filesystem::path(path).is_absolute())
     return path;
@@ -130,6 +113,23 @@ ReportDoc singleReportDoc(const Args& a, const RunResult& r,
 }
 
 }  // namespace
+
+std::vector<double> forwardMeasurements(const KTable& kt,
+                                        const std::vector<double>& rRange,
+                                        int order, double span,
+                                        const std::function<double(double)>& dVdlnr) {
+  const auto [nodes, weights] = quadratureGrid(rRange, order, span);
+  std::vector<double> out(static_cast<std::size_t>(kt.nch), 0.0);
+  for (int j = 0; j < kt.nch; ++j) {
+    double s = 0.0;
+    for (std::size_t k = 0; k < nodes.size(); ++k) {
+      const double r = nodes[k];
+      s += weights[k] * ktableKernel(kt, j, r) * qDvol(r) * dVdlnr(r);
+    }
+    out[static_cast<std::size_t>(j)] = s;
+  }
+  return out;
+}
 
 RunResult computeRun(const RunRequest& req, Console& c,
                      const CancelToken* cancel,
@@ -215,12 +215,14 @@ RunResult computeRun(const RunRequest& req, Console& c,
       const KTable* kt = st.mix->demoKernel(st.trueRe, st.trueIm, st.trueSfrac);
       if (kt == nullptr)
         throw std::runtime_error("demo: no combined kernel for the true m");
-      in.g1 = forwardMeasurements(*kt, {st.r0MinEff, st.r1MaxEff}, 24, 0.05);
+      in.g1 = forwardMeasurements(*kt, {st.r0MinEff, st.r1MaxEff}, 24, 0.05,
+                                  demoTrueDistribution);
     } else {
       const int idx = mIndex(st.mRe, st.mIm, st.trueRe, st.trueIm);
       if (idx < 0) throw std::runtime_error("demo: m index not found");
       in.g1 = forwardMeasurements(st.kernels()[static_cast<std::size_t>(idx)],
-                                  {st.r0MinEff, st.r1MaxEff}, 24, 0.05);
+                                  {st.r0MinEff, st.r1MaxEff}, 24, 0.05,
+                                  demoTrueDistribution);
     }
     if (a.noise > 0) {
       XorShift rng(a.seed);

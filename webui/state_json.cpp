@@ -79,6 +79,22 @@ csolve::DepolMode depolModeOf(const std::string& s) {
   return s == "rank" ? csolve::DepolMode::Rank : csolve::DepolMode::Func;
 }
 
+const char* cbackStr(csolve::CbackConv c) {
+  switch (c) {
+    case csolve::CbackConv::Pi4:
+      return "4pi";
+    case csolve::CbackConv::DSigma:
+      return "dsigma";
+    default:
+      return "auto";
+  }
+}
+csolve::CbackConv cbackOf(const std::string& s) {
+  if (s == "4pi") return csolve::CbackConv::Pi4;
+  if (s == "dsigma") return csolve::CbackConv::DSigma;
+  return csolve::CbackConv::Auto;
+}
+
 }  // namespace
 
 Json argsToJson(const csolve::Args& a) {
@@ -87,7 +103,7 @@ Json argsToJson(const csolve::Args& a) {
   o["tables"] = a.tables;
   o["tableExtrapolate"] = a.tableExtrapolate;
   o["tableRefWl"] = a.tableRefWl;
-  o["tableCback4pi"] = a.tableCback4pi;
+  o["tableCback"] = cbackStr(a.tableCback);
 
   o["method"] = methodStr(a.method);
   o["degree"] = a.degree;
@@ -184,7 +200,11 @@ void applyArgs(const Json& p, csolve::Args& a) {
   str("tables", a.tables);
   boolean("tableExtrapolate", a.tableExtrapolate);
   num("tableRefWl", a.tableRefWl);
-  boolean("tableCback4pi", a.tableCback4pi);
+  if (const Json* v = p.find("tableCback"); v && v->isString())
+    a.tableCback = cbackOf(v->asString());
+  else if (const Json* v = p.find("tableCback4pi"); v && v->isBool())
+    a.tableCback = v->asBool() ? csolve::CbackConv::Pi4
+                               : csolve::CbackConv::Auto;  // legacy boolean
 
   if (const Json* v = p.find("method"); v && v->isString())
     a.method = methodOf(v->asString());

@@ -40,7 +40,8 @@
   при необходимости подстраиваются (печатается `effective r0_min/r1_max`).
   Смешанные ядра `A`, δ_l и спектры используют одну и ту же интерполяцию;
   вывод доли сфер по концентрации и объёму. Нормировка `Cback`:
-  sphere/spheroid — 4π, agglomerate — dσ.
+  sphere/spheroid — 4π, agglomerate — dσ; конвенция выбирается по семейству
+  автоматически (`--table-cback auto`), `--table-cback dsigma|4pi` переопределяет.
 - **Пакетный режим** `--batch`: разбор TXT-профиля, `--batch-thin`, ограничение
   гладкости `S=α/β` по высоте (`--lidar-ratio-cons`), файлы `dist_<H>.txt`,
   `spectrum_<H>.txt`, `moments.txt`, `refractive.txt`, `errors.txt`,
@@ -366,7 +367,7 @@ API (JSON): `GET /api/state`, `POST /api/args`, `POST /api/flags`,
 ```bash
 ./build/aerosol-inverse-solver-cpp                                   # демо, agglomerate
 ./build/aerosol-inverse-solver-cpp --data measurements.json --json out.json
-./build/aerosol-inverse-solver-cpp --data measurements.json --type sphere --table-cback 4pi
+./build/aerosol-inverse-solver-cpp --data measurements.json --type sphere
 ./build/aerosol-inverse-solver-cpp --type sphere+agglomerate --sphere-frac 0.5
 ./build/aerosol-inverse-solver-cpp --batch profile.txt --batch-out-dir results --lidar-ratio-cons
 ./build/aerosol-inverse-solver-cpp --data measurements.json --out result.svg
@@ -421,7 +422,7 @@ Altitude b355 b532 b1064 a355 a532 dep532
 | `--type NAME` | `agglomerate` | встроенный набор `sphere`, `spheroid`, `agglomerate`, `agglomerate-cs` или смесь `sphere+spheroid`, `sphere+agglomerate`. |
 | `--table-extrapolate` | `false` | разрешить `x` вне диапазона таблиц (иначе ошибка). |
 | `--table-ref-lambda-um V` | `2π` | опорная длина волны таблиц (масштаб ядра), мкм. |
-| `--table-cback dsigma\|4pi` | `dsigma` | как трактовать `Cback`: `dσ/dΩ` или `4π·dσ/dΩ` (см. «Смесь»). |
+| `--table-cback auto\|dsigma\|4pi` | `auto` | как трактовать `Cback`: `dsigma` — `dσ/dΩ`, `4pi` — `4π·dσ/dΩ`; `auto` берёт конвенцию семейства таблиц: sphere/spheroid — `4π·dσ/dΩ`, agglomerate/agglomerate-cs — `dσ/dΩ`, для внешних `--tables` — `dsigma`. Смешанные типы `sphere+…` игнорируют эту опцию (у них per-family конвенции по построению). |
 
 ### Метод, окна и базис
 

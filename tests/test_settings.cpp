@@ -4,6 +4,7 @@
 #include <cmath>
 #include <cstdlib>
 #include <filesystem>
+#include <fstream>
 #include <limits>
 #include <string>
 
@@ -51,6 +52,7 @@ TEST(SettingsRoundTrip) {
   s.args.sphereFrac = std::numeric_limits<double>::quiet_NaN();
   s.args.sphereFracSet = true;
   s.args.tableRefWl = 6.5;
+  s.args.tableCback = CbackConv::Pi4;
   s.args.outDir = "/tmp/out dir";
   s.args.noPlot = true;
   s.args.plotFormat = "svg";
@@ -110,6 +112,7 @@ TEST(SettingsRoundTrip) {
   CHECK(t.args.sphereFracSet);
   CHECK(std::isnan(t.args.sphereFrac));
   CHECK_CLOSE("table ref", t.args.tableRefWl, 6.5, 1e-15);
+  CHECK(t.args.tableCback == CbackConv::Pi4);
   CHECK(t.args.outDir == s.args.outDir);
   CHECK(t.args.noPlot);
   CHECK(t.args.plotFormat == "svg");
@@ -147,6 +150,56 @@ TEST(SettingsRoundTrip) {
   CHECK(t.input.depWl.size() == 1 && t.input.depVal.size() == 1);
   CHECK_CLOSE("input dep wl", t.input.depWl[0], 0.532, 1e-15);
   CHECK_CLOSE("input dep value", t.input.depVal[0], 18.3, 1e-15);
+
+  fs::remove_all(dir);
+}
+
+TEST(SettingsCbackMigration) {
+  namespace fs = std::filesystem;
+  static int counter = 0;
+  const auto stamp =
+      std::chrono::steady_clock::now().time_since_epoch().count();
+  const fs::path dir =
+      fs::temp_directory_path() /
+      ("csolve_settings_mig_" + std::to_string(stamp) + "_" +
+       std::to_string(counter++));
+  fs::create_directories(dir);
+  setConfigDir(dir.string());
+
+  auto writeFile = [&](const std::string& body) {
+    std::ofstream out(dir / "settings.ini", std::ios::binary | std::ios::trunc);
+    out << body;
+  };
+  std::string error;
+
+  // Legacy boolean key: true pinned the 4pi convention explicitly.
+  writeFile("version=1\ntable_cback4pi=1\n");
+  GuiSettings s;
+  CHECK(loadSettings(s, &error));
+  CHECK(error.empty());
+  CHECK(s.args.tableCback == CbackConv::Pi4);
+
+  // Legacy boolean false: the implicit old default becomes Auto.
+  writeFile("version=1\ntable_cback4pi=0\n");
+  GuiSettings t;
+  CHECK(loadSettings(t, &error));
+  CHECK(error.empty());
+  CHECK(t.args.tableCback == CbackConv::Auto);
+
+  // The new key wins when both are present.
+  writeFile("version=1\ntable_cback4pi=1\ntable_cback=1\n");
+  GuiSettings u;
+  CHECK(loadSettings(u, &error));
+  CHECK(error.empty());
+  CHECK(u.args.tableCback == CbackConv::DSigma);
+
+  // No key at all: the incoming default survives.
+  writeFile("version=1\n");
+  GuiSettings v;
+  v.args.tableCback = CbackConv::DSigma;
+  CHECK(loadSettings(v, &error));
+  CHECK(error.empty());
+  CHECK(v.args.tableCback == CbackConv::DSigma);
 
   fs::remove_all(dir);
 }

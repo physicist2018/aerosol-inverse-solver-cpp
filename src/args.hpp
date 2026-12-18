@@ -13,13 +13,18 @@
 
 namespace csolve {
 
+// Cback convention of table Beta columns: DSigma treats Cback as
+// dSigma/dOmega, Pi4 as 4*pi*dSigma/dOmega, Auto picks the family default
+// (see resolveCbackScale).
+enum class CbackConv { Auto, DSigma, Pi4 };
+
 struct Args {
   std::string data;
   std::string tables;
   std::string type = "agglomerate";
   bool tableExtrapolate = false;
   double tableRefWl = kTableRefWlUm;
-  bool tableCback4pi = false;
+  CbackConv tableCback = CbackConv::Auto;
 
   Method method = Method::Spline;
   int degree = 1;
@@ -114,6 +119,11 @@ Args parseArgs(const std::vector<std::string>& argv);
 // fraction options. Returns human-readable warnings (already prefixed).
 std::vector<std::string> validateArgs(Args& a, bool tablesExplicit,
                                       bool mixtureOptionsExplicit);
+
+// Scale applied to Beta/Cback table columns. An explicit --table-cback wins;
+// Auto uses the table-family convention (familyCback4pi) and falls back to
+// dsigma for external --tables, whose family is unknown.
+double resolveCbackScale(const Args& a);
 
 std::string usageText();
 

@@ -338,7 +338,7 @@ std::optional<Spectra> buildSpectra(const Args& a, const Solutions& sols,
   if (G < 1) return std::nullopt;
 
   const int ko = normalizeKernelOrder(a.kernelOrder);
-  const double cbackScale = a.tableCback4pi ? 1.0 / (4.0 * kPi) : 1.0;
+  const double cbackScale = resolveCbackScale(a);
 
   std::vector<std::vector<double>> vol(static_cast<std::size_t>(G));
   std::vector<const Table*> tabs(static_cast<std::size_t>(G), nullptr);
@@ -716,8 +716,7 @@ void applyMeanDistributionComputed(Spectra& sp, const Args& a, TableSource* src,
                   static_cast<double>(cnt[k])});
 
   const double refWl = a.tableRefWl;
-  double cbackSph = 0.0, cbackNon = 1.0;
-  if (a.tableCback4pi) cbackNon = 1.0 / (4.0 * kPi);
+  double cbackSph = 0.0, cbackNon = resolveCbackScale(a);
   Console* sphCon = nullptr;
   Console* nonCon = nullptr;
   if (mix != nullptr) {
