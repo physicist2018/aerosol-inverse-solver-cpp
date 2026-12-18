@@ -16,9 +16,12 @@
 
 ```sh
 cd tools/mie-validation
-uv run python -m mie_validation                      # валидация base_sph_25/average
-uv run python -m mie_validation --base ../../bases/base_sph_25_corr/average
+uv run python -m mie_validation                      # текущая база: PASS
 ```
+
+Для воспроизведения чисел ниже возьмите исходное содержимое из истории git
+(ревизия `6ac8fb3`): после находок база перегенерирована (см. «Решение
+в репозитории»), текущая валидация — PASS.
 
 ## Что в порядке (претензий нет)
 
@@ -118,15 +121,16 @@ uv run python -m mie_validation --base ../../bases/base_sph_25_corr/average
    (для сфероидов это усреднение по ориентации; применимо ли что-то
    подобное к сферам)?
 
-## Временное решение
+## Решение в репозитории
 
-Сгенерирована эталонная база `bases/base_sph_25_corr` (раскладка зеркалит
-исходную: `base_sph_25_corr/average/mre_*_mim_*`) — те же имена каталогов
-и x-сетка, что в `base_sph_25/average`, но содержимое = точная теория Ми
-(miepython 3.4.0) при m из имени каталога, поэтому метки правдивы. Drop-in
-замена для решателя: `--tables bases/base_sph_25_corr/average`.
+Содержимое `bases/base_sph_25/average` перегенерировано по miepython 3.4.0
+(`tools/mie-validation/src/mie_validation/generate.py`): точная теория Ми при
+m из имени каталога — метки правдивы, имена каталогов, x-сетка и формат
+записей сохранены. Исходное содержимое из пакета остаётся в истории git
+(ревизия `6ac8fb3`); промежуточная `base_sph_25_corr` удалена (объединена
+с основной базой).
 
-Приёмочный тест (`uv run python -m mie_validation --base ../../bases/base_sph_25_corr/average`):
+Приёмочный тест — `uv run python -m mie_validation`:
 
 | Проверка | Значение |
 | --- | --- |
@@ -135,9 +139,8 @@ uv run python -m mie_validation --base ../../bases/base_sph_25_corr/average
 | тождества | ≤ 8.6e-12 |
 | эффективный m: n_fit − n_label | ≤ 1.1e-4 |
 
-Генератор: `tools/mie-validation/src/mie_validation/generate.py`
-(`uv run python -m mie_validation.generate`), документация —
-`docs/mie-validation.md`, §5.
+Генератор: `uv run python -m mie_validation.generate --force` (перегенерация
+на месте), документация — `docs/mie-validation.md`, §5.
 
-`bases/base_sph_25` не изменялся; всё выше относится к нему как к источнику
-истины для решателя.
+Всё выше (кроме «Решения в репозитории») относится к исходному содержимому
+из пакета; вопросы к производителю баз остаются в силе.
