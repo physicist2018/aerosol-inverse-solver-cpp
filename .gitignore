@@ -27,6 +27,9 @@ bases/large_aggl_100/shape02/
 bases/large_aggl_100_cs/shape01/
 bases/large_aggl_100_cs/shape02/
 bases/large_aggl_100cs.zip
+.venv/
+__pycache__/
+*.pyc
 
 # docs / LaTeX build artifacts
 docs/*.aux
