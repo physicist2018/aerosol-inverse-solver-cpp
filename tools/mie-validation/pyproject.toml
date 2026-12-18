@@ -8,12 +8,14 @@ authors = [
 ]
 requires-python = ">=3.14"
 dependencies = [
+    "matplotlib>=3.11.2",
     "miepython>=3.4.0",
     "numpy>=2.5.5",
 ]
 
 [project.scripts]
 mie-validation = "mie_validation.validate:main"
+mie-generate = "mie_validation.generate:main"
 
 [build-system]
 requires = ["uv_build>=0.12.1,<0.13.0"]
