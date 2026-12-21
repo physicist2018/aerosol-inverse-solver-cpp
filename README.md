@@ -339,7 +339,9 @@ cmake --build build-wasm-web --target csolve-wasm-web -j 8
 # статика: build-wasm-web/webui/www/
 ```
 
-Готовый каталог `www/` кладётся на любой статический хостинг. Для pthreads
+Готовый каталог `www/` кладётся на любой статический хостинг; для GitHub Pages
+есть workflow `.github/workflows/wasm-pages.yml` (push в `master` →
+Settings → Pages → Source: GitHub Actions). Для pthreads
 нужны заголовки COOP/COEP (`Cross-Origin-Opener-Policy: same-origin`,
 `Cross-Origin-Embedder-Policy: require-corp`): на хостингах, которые их не
 выставляют (GitHub Pages), их добавляет `coi-serviceworker.js` (service worker,

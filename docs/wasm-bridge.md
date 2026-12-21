@@ -127,3 +127,28 @@ cmake --build build-wasm-web --target csolve-wasm -j 8
 после перезагрузки (`Моды → fit` переживает reload), отсутствие ошибок в
 консоли. Нативный `csolve-web` (`fetch`-путь `api.js`) проверяется отдельно
 (`test-native-web.mjs`). Нативные `csolve_tests` — 111/111, селфтесты — `ok`.
+
+## Публикация на GitHub Pages
+
+Workflow `.github/workflows/wasm-pages.yml` собирает страницу и публикует её на
+GitHub Pages:
+
+* триггеры — push в `master` (при изменениях `webui/`, `src/`, `gui/`,
+  `applib/`, `bases/`, `third_party/`, `cmake/`, `CMakeLists.txt`, самого
+  workflow) и ручной запуск (`workflow_dispatch`);
+* `build`: кэшируемый emsdk (`7.0.5`), `emcmake cmake -DCSOLVE_BUILD_WASM=ON`,
+  `cmake --build --target csolve-wasm-web`, проверка состава `www/`,
+  Playwright smoke (`tools/wasm-web/test-web.mjs`), затем
+  `actions/upload-pages-artifact` (`build-wasm-web/webui/www`);
+* `deploy`: `actions/deploy-pages` в окружение `github-pages`.
+
+Разово в репозитории: **Settings → Pages → Source = «GitHub Actions»**.
+Сайт: `https://<owner>.github.io/<repo>/` — все ссылки на странице
+относительные, поэтому подкаталог работает. Заголовки COOP/COEP на GitHub
+Pages выставить нельзя, поэтому cross-origin isolation обеспечивает
+`coi-serviceworker.js`: service worker добавляет `Cross-Origin-Opener-Policy:
+same-origin` и `Cross-Origin-Embedder-Policy: require-corp` ко всем ответам
+своего scope, после чего страница один раз перезагружается и
+`SharedArrayBuffer` (pthread-пул) становится доступен. Требуется HTTPS
+(GitHub Pages его даёт); локально для проверки — `tools/wasm-web/serve.mjs`,
+который выставляет те же заголовки сам.

@@ -34,6 +34,10 @@
   `csolve_core` под Emscripten 7.0.5 — демо-расчёт в браузере совпадает с
   нативным (Web Worker + пул pthread, ~0.33 с); зафиксированы обязательные
   флаги (`-fexceptions`, `-sPTHREAD_POOL_SIZE`, `mainScriptUrlOrBlob`).
+- GitHub Pages для WASM-страницы (`.github/workflows/wasm-pages.yml`):
+  сборка `csolve-wasm-web` в CI (emsdk 7.0.5 с кэшем), Playwright smoke,
+  публикация `www/` через Pages Actions; COOP/COEP на Pages — через
+  `coi-serviceworker.js`.
 - WASM-страница `csolve-wasm-web` (этап 3, `docs/wasm-bridge.md`): статическая
   сборка Vue-интерфейса с ядром в WebAssembly — `webui/wasm/{index.html,worker.js,bridge.js,
   coi-serviceworker.js}`; `api.js` при `window.__CSOLVE_WASM` ходит в Web Worker

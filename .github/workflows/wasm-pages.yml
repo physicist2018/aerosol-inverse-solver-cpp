@@ -1,0 +1,129 @@
+name: WASM Pages
+
+# Браузерная (serverless) сборка csolve-wasm на GitHub Pages: приложение
+# работает целиком в браузере, без сервера. Публикуется каталог www, который
+# собирает цель csolve-wasm-web (Vue-интерфейс + csolve-wasm.js/.wasm).
+# Один раз в Settings -> Pages нужно выбрать Source = "GitHub Actions".
+on:
+  push:
+    branches: [master]
+    paths:
+      - 'webui/**'
+      - 'src/**'
+      - 'gui/**'
+      - 'applib/**'
+      - 'bases/**'
+      - 'third_party/**'
+      - 'cmake/**'
+      - 'tools/wasm-web/**'
+      - 'CMakeLists.txt'
+      - '.github/workflows/wasm-pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: wasm-pages
+  cancel-in-progress: true
+
+env:
+  EMSDK_VERSION: 7.0.5
+
+jobs:
+  build:
+    name: Build and test WASM page
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      # Тулчейн Emscripten ставится через emsdk и кэшируется между запусками.
+      - name: Cache Emscripten SDK
+        id: emsdk-cache
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/emsdk
+            ~/.emscripten
+          key: emsdk-${{ env.EMSDK_VERSION }}-${{ runner.os }}
+
+      - name: Install Emscripten SDK
+        if: steps.emsdk-cache.outputs.cache-hit != 'true'
+        shell: bash
+        run: |
+          git clone --depth 1 https://github.com/emscripten-core/emsdk.git "$HOME/emsdk"
+          cd "$HOME/emsdk"
+          ./emsdk install "$EMSDK_VERSION"
+          ./emsdk activate "$EMSDK_VERSION"
+
+      - name: Activate Emscripten SDK
+        shell: bash
+        run: |
+          cd "$HOME/emsdk"
+          ./emsdk activate "$EMSDK_VERSION" >/dev/null
+          source ./emsdk_env.sh >/dev/null 2>&1
+          emcc --version | head -1
+
+      - name: Configure (Emscripten)
+        shell: bash
+        run: |
+          source "$HOME/emsdk/emsdk_env.sh" >/dev/null 2>&1
+          emcmake cmake -S . -B build-wasm-web -DCMAKE_BUILD_TYPE=Release \
+            -DCSOLVE_BUILD_TESTS=OFF -DCSOLVE_BUILD_GUI=OFF \
+            -DCSOLVE_BUILD_WEBUI=OFF -DCSOLVE_BUILD_WEBVIEW=OFF \
+            -DCSOLVE_BUILD_WASM=ON -DCSOLVE_EMBED_BASES=ON
+
+      - name: Build WASM page
+        shell: bash
+        run: |
+          source "$HOME/emsdk/emsdk_env.sh" >/dev/null 2>&1
+          cmake --build build-wasm-web --target csolve-wasm-web -j"$(nproc)"
+
+      - name: Check staged page
+        shell: bash
+        run: |
+          cd build-wasm-web/webui/www
+          for f in index.html app.js api.js csolve-wasm.js csolve-wasm.wasm \
+                   wasm-worker.js wasm-bridge.js coi-serviceworker.js \
+                   vue.esm-browser.prod.js plotly.min.js; do
+            test -s "$f" || { echo "::error::missing $f in staged page"; exit 1; }
+          done
+          grep -q "__CSOLVE_WASM" index.html || { echo "::error::WASM index.html not staged"; exit 1; }
+
+      - name: Browser smoke test (Playwright)
+        shell: bash
+        working-directory: tools/wasm-web
+        env:
+          CSOLVE_WASM_WWW: ${{ github.workspace }}/build-wasm-web/webui/www
+        run: |
+          npm install --no-audit --no-fund
+          npx playwright install --with-deps chromium
+          node test-web.mjs
+
+      - name: Setup Pages
+        uses: actions/configure-pages@v5
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build-wasm-web/webui/www
+
+  deploy:
+    name: Deploy to GitHub Pages
+    needs: build
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
