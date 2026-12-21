@@ -1,0 +1,31 @@
+<!doctype html>
+<html lang="ru">
+<head>
+  <meta charset="utf-8">
+  <title>csolve wasm spike</title>
+</head>
+<body>
+<pre id="out">loading...</pre</title>>
+<script>
+  const out = document.getElementById('out');
+  const log = (s) => { out.textContent += '\n' + s; };
+  const w = new Worker('worker.js');
+  let seq = 0;
+  const pending = new Map();
+  w.onmessage = (e) => {
+    const p = pending.get(e.data.id);
+    if (p) { pending.delete(e.data.id); p(e.data); }
+  };
+  w.onerror = (e) => { window.__error = 'worker error: ' + (e.message || e); log(window.__error); };
+  function call(type, extra) {
+    const id = ++seq;
+    return new Promise((resolve) => { pending.set(id, resolve); w.postMessage({ id, type, ...extra }); });
+  }
+  const jobs = new URLSearchParams(location.search).get('jobs');
+  call('ping')
+    .then(() => call('runDemo', { jobs: jobs }))
+    .then((r) => { window.__result = r; log(JSON.stringify(r)); })
+    .catch((e) => { window.__error = String(e); log('ERR ' + e); });
+</script>
+</body>
+</html>

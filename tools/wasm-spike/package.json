@@ -1,0 +1,13 @@
+{
+  "name": "csolve-wasm-spike",
+  "private": true,
+  "type": "commonjs",
+  "description": "Stage 0 WASM feasibility spike for csolve_core (see docs/wasm-spike.md)",
+  "scripts": {
+    "node-test": "node node-test.cjs",
+    "browser-test": "node test-browser.mjs"
+  },
+  "dependencies": {
+    "playwright": "^1.66.1"
+  }
+}

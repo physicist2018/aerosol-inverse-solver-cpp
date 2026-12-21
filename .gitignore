@@ -28,6 +28,7 @@ bases/large_aggl_100_cs/shape01/
 bases/large_aggl_100_cs/shape02/
 bases/large_aggl_100cs.zip
 .venv/
+node_modules/
 __pycache__/
 *.pyc
 
