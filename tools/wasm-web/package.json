@@ -1,0 +1,13 @@
+{
+  "name": "csolve-wasm-web-test",
+  "private": true,
+  "type": "module",
+  "description": "Browser end-to-end tests for the staged csolve WASM page (docs/wasm-bridge.md)",
+  "scripts": {
+    "test-web": "node test-web.mjs",
+    "test-native-web": "node test-native-web.mjs"
+  },
+  "dependencies": {
+    "playwright": "^1.66.1"
+  }
+}
