@@ -34,6 +34,12 @@
   `csolve_core` под Emscripten 7.0.5 — демо-расчёт в браузере совпадает с
   нативным (Web Worker + пул pthread, ~0.33 с); зафиксированы обязательные
   флаги (`-fexceptions`, `-sPTHREAD_POOL_SIZE`, `mainScriptUrlOrBlob`).
+- WASM-страница `csolve-wasm-web` (этап 3, `docs/wasm-bridge.md`): статическая
+  сборка Vue-интерфейса с ядром в WebAssembly — `webui/wasm/{index.html,worker.js,bridge.js,
+  coi-serviceworker.js}`; `api.js` при `window.__CSOLVE_WASM` ходит в Web Worker
+  вместо `fetch` (Vue-компоненты не менялись); экспорт MEMFS → скачивание файлов,
+  персист через IDBFS; COOP/COEP на GitHub Pages через service worker. Тесты:
+  `tools/wasm-web`.
 - WASM-мост `csolve-wasm` (`-DCSOLVE_BUILD_WASM=ON`, `docs/wasm-bridge.md`):
   `webui/wasm_api.cpp` (Embind `call(method, path, query, body)` → тот же JSON
   API, что у `csolve-web`), `webui/wasm/persist.js` (IDBFS-персистентность),
@@ -41,6 +47,8 @@
   под node получает `-sNODERAWFS=1`.
 
 ### Изменено
+- `Session::exportPlots` возвращает список записанных файлов (`files`) —
+  используется браузерным мостом для скачивания всех графиков.
 - JSON API webui вынесен в транспортно-нейтральный диспетчер
   `webui/api_dispatch.{hpp,cpp}` (`dispatchApi`): HTTP-сервер `csolve-web` и
   WASM-мост `csolve-wasm` используют один набор роутов, кодов и текстов ошибок;

@@ -85,11 +85,45 @@ cmake --build build-wasm-web --target csolve-wasm -j 8
 | `csolve_embed_gen` под node не видит файлы репозитория | MEMFS | `-sNODERAWFS=1` для `csolve_embed_gen` при `EMSCRIPTEN` (утилита штатно работает под node в процессе сборки) |
 | `INITIAL_MEMORY=64MB` + `ALLOW_MEMORY_GROWTH=1` — ок | 32 МБ стека Job-потока + 8 МБ поллера выделяются из кучи с ростом памяти; после фикса `noExitRuntime` растёт корректно | — |
 
-## Что дальше (этап 3)
+## Этап 3: статическая страница (браузер без сервера)
 
-Обвязка страницы: фронтенд `webui/vue/*` как статика, `fetch`-шим в
-`api.js` (одна функция `api()` → RPC в Worker → `m.call`), Worker с
-`mainScriptUrlOrBlob` + `csolvePersistMount('/persist')` + `setConfigDir`,
-`csolvePersistSync()` после `POST`, экспорт: путь в MEMFS →
-`csolveReadFile` → `Blob`/download (Vue-компоненты не меняются),
-`coi-serviceworker` для COOP/COEP на GitHub Pages.
+Цель сборки `csolve-wasm-web` — каталог `build-wasm-web/webui/www` со статикой,
+которую можно положить на любой хостинг (в том числе GitHub Pages):
+
+| Файл | Откуда |
+| --- | --- |
+| `index.html` | `webui/wasm/index.html` (флаг `window.__CSOLVE_WASM`, регистрация `coi-serviceworker.js`) |
+| `app.js`, `api.js`, `store.js`, `components/*`, `style.css` | `webui/vue/*` как есть |
+| `vue.esm-browser.prod.js`, `plotly.min.js` | скачиваются при конфигурации (как у нативного webui) |
+| `wasm-bridge.js` | `webui/wasm/bridge.js` |
+| `wasm-worker.js` | `webui/wasm/worker.js` |
+| `coi-serviceworker.js` | `webui/wasm/coi-serviceworker.js` |
+| `csolve-wasm.js`, `csolve-wasm.wasm` | цель `csolve-wasm` |
+
+Как это работает:
+
+1. `index.html` ставит `window.__CSOLVE_WASM = true`; если страница не
+   cross-origin isolated (GitHub Pages не умеет COOP/COEP), регистрируется
+   `coi-serviceworker.js` (service worker добавляет заголовки ко всем ответам)
+   и страница один раз перезагружается.
+2. `api.js` — единственное изменение фронтенда: функция `api()` при
+   `window.__CSOLVE_WASM` лениво подгружает `wasm-bridge.js` и вызывает
+   `wasmApi(path, opt)` вместо `fetch`. Vue-компоненты не менялись.
+3. `wasm-bridge.js` держит Web Worker и делает RPC по `postMessage`; HTTP-статус
+   >= 400 превращается в `Error` с текстом `error`, как у `fetch`-пути.
+4. `wasm-worker.js` при первом вызове создаёт модуль, монтирует IDBFS
+   (`csolvePersistMount('/persist')`) и вызывает `setConfigDir`; затем
+   `m.call(method, path, query, body)` и — для `POST` — `csolvePersistSync()`.
+5. Экспорт: `Session::exportPlots` теперь возвращает и список записанных
+   файлов (`files`); worker читает их из MEMFS (`csolveReadFile`) и передаёт
+   буферы на страницу, `bridge.js` сохраняет каждый как скачивание (имя —
+   basename пути). Диалог «Путь для сохранения на сервере» остаётся как есть
+   (путь виртуальный). JSON/отчёт — один файл, SVG — основной график + панели
+   спектров (5 файлов при `spectra=true`).
+
+Проверка: `tools/wasm-web` (Playwright, 13 проверок — см. README): загрузка
+состояния через мост, демо-расчёт (`r_eff = 0.19642` — совпадает с нативным
+демо), график Plotly, вкладка «Моменты», скачивание JSON/SVG/`.docx`, персист
+после перезагрузки (`Моды → fit` переживает reload), отсутствие ошибок в
+консоли. Нативный `csolve-web` (`fetch`-путь `api.js`) проверяется отдельно
+(`test-native-web.mjs`). Нативные `csolve_tests` — 111/111, селфтесты — `ok`.

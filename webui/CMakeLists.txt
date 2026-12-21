@@ -11,6 +11,48 @@ option(CSOLVE_EMBED_WEBUI "Embed web UI assets into the binaries" ON)
 
 find_package(Threads REQUIRED)
 
+# --- vendored JS runtimes (optional, for offline use) -------------------
+option(CSOLVE_FETCH_PLOTLY "Download plotly.min.js for the web UI" ON)
+option(CSOLVE_FETCH_VUE "Download vue.esm-browser.prod.js for the Vue UI" ON)
+set(_webui_assets ${CMAKE_CURRENT_BINARY_DIR}/static)
+file(MAKE_DIRECTORY ${_webui_assets})
+
+if(CSOLVE_FETCH_PLOTLY AND NOT EXISTS ${_webui_assets}/plotly.min.js)
+  file(DOWNLOAD https://cdn.plot.ly/plotly-2.35.2.min.js
+       ${_webui_assets}/plotly.min.js
+       TLS_VERIFY ON STATUS _plotly_status)
+  list(GET _plotly_status 0 _plotly_code)
+  if(_plotly_code EQUAL 0)
+    # A partial download can still report success; the full bundle is ~4.5 MB,
+    # so anything below 1 MB is a truncated file that would break Plotly.
+    file(SIZE ${_webui_assets}/plotly.min.js _plotly_size)
+    if(_plotly_size LESS 1000000)
+      message(WARNING
+        "plotly.min.js download looks truncated (${_plotly_size} bytes)")
+      set(_plotly_code 1)
+    endif()
+  endif()
+  if(NOT _plotly_code EQUAL 0)
+    message(WARNING
+      "plotly.min.js download failed; the web UI will fall back to the CDN")
+    file(REMOVE ${_webui_assets}/plotly.min.js)
+  endif()
+endif()
+
+if(CSOLVE_FETCH_VUE AND NOT EXISTS ${_webui_assets}/vue.esm-browser.prod.js)
+  file(DOWNLOAD https://unpkg.com/vue@3.5.13/dist/vue.esm-browser.prod.js
+       ${_webui_assets}/vue.esm-browser.prod.js
+       TLS_VERIFY ON STATUS _vue_status)
+  list(GET _vue_status 0 _vue_code)
+  if(NOT _vue_code EQUAL 0)
+    message(WARNING
+      "vue.esm-browser.prod.js download failed; the Vue UI will not run "
+      "(place the file in webui/vue/ to use it offline)")
+    file(REMOVE ${_webui_assets}/vue.esm-browser.prod.js)
+  endif()
+endif()
+
+
 # --- framework-agnostic webui core (no HTTP, no assets) ------------------
 add_library(csolve_webui_core STATIC
   session.cpp
@@ -52,6 +94,43 @@ if(CSOLVE_BUILD_WASM)
     -sPTHREAD_POOL_SIZE=8
     -sPTHREAD_POOL_SIZE_STRICT=0
     "-sINCOMING_MODULE_JS_API=ENVIRONMENT,arguments,locateFile,print,printErr,onAbort,onRuntimeInitialized,mainScriptUrlOrBlob,wasmBinary,instantiateWasm,noInitialRun,noExitRuntime")
+
+  # --- stage the static browser page --------------------------------------
+  # Static files only (no server): the Vue UI as-is + the worker/bridge + the
+  # wasm module. Host it anywhere; coi-serviceworker.js adds COOP/COEP on
+  # static hosts such as GitHub Pages.
+  set(_wasm_www "${CMAKE_CURRENT_BINARY_DIR}/www")
+  set(_wasm_stage_assets)
+  foreach(_a plotly.min.js vue.esm-browser.prod.js)
+    if(EXISTS "${_webui_assets}/${_a}")
+      list(APPEND _wasm_stage_assets "${_webui_assets}/${_a}")
+    endif()
+  endforeach()
+  set(_wasm_stage_asset_cmds)
+  foreach(_a IN LISTS _wasm_stage_assets)
+    get_filename_component(_n "${_a}" NAME)
+    list(APPEND _wasm_stage_asset_cmds
+      COMMAND ${CMAKE_COMMAND} -E copy_if_different "${_a}" "${_wasm_www}/${_n}")
+  endforeach()
+  add_custom_target(csolve-wasm-web ALL
+    COMMAND ${CMAKE_COMMAND} -E make_directory "${_wasm_www}"
+    COMMAND ${CMAKE_COMMAND} -E copy_directory
+            "${CMAKE_CURRENT_SOURCE_DIR}/vue" "${_wasm_www}"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/wasm/index.html" "${_wasm_www}/index.html"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/wasm/bridge.js" "${_wasm_www}/wasm-bridge.js"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/wasm/worker.js" "${_wasm_www}/wasm-worker.js"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/wasm/coi-serviceworker.js" "${_wasm_www}/coi-serviceworker.js"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "$<TARGET_FILE:csolve-wasm>" "${_wasm_www}/csolve-wasm.js"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "$<TARGET_FILE_DIR:csolve-wasm>/csolve-wasm.wasm" "${_wasm_www}/csolve-wasm.wasm"
+    ${_wasm_stage_asset_cmds}
+    DEPENDS csolve-wasm
+    COMMENT "Staging the WASM browser page (${_wasm_www})")
 endif()
 
 # --- native front-ends ---------------------------------------------------
@@ -80,47 +159,6 @@ if(CSOLVE_BUILD_WEBUI OR CSOLVE_BUILD_WEBVIEW)
 
   if(WIN32)
     target_link_libraries(csolve_webui_lib PUBLIC ws2_32)
-  endif()
-
-  # --- vendored JS runtimes (optional, for offline use) -------------------
-  option(CSOLVE_FETCH_PLOTLY "Download plotly.min.js for the web UI" ON)
-  option(CSOLVE_FETCH_VUE "Download vue.esm-browser.prod.js for the Vue UI" ON)
-  set(_webui_assets ${CMAKE_CURRENT_BINARY_DIR}/static)
-  file(MAKE_DIRECTORY ${_webui_assets})
-
-  if(CSOLVE_FETCH_PLOTLY AND NOT EXISTS ${_webui_assets}/plotly.min.js)
-    file(DOWNLOAD https://cdn.plot.ly/plotly-2.35.2.min.js
-         ${_webui_assets}/plotly.min.js
-         TLS_VERIFY ON STATUS _plotly_status)
-    list(GET _plotly_status 0 _plotly_code)
-    if(_plotly_code EQUAL 0)
-      # A partial download can still report success; the full bundle is ~4.5 MB,
-      # so anything below 1 MB is a truncated file that would break Plotly.
-      file(SIZE ${_webui_assets}/plotly.min.js _plotly_size)
-      if(_plotly_size LESS 1000000)
-        message(WARNING
-          "plotly.min.js download looks truncated (${_plotly_size} bytes)")
-        set(_plotly_code 1)
-      endif()
-    endif()
-    if(NOT _plotly_code EQUAL 0)
-      message(WARNING
-        "plotly.min.js download failed; the web UI will fall back to the CDN")
-      file(REMOVE ${_webui_assets}/plotly.min.js)
-    endif()
-  endif()
-
-  if(CSOLVE_FETCH_VUE AND NOT EXISTS ${_webui_assets}/vue.esm-browser.prod.js)
-    file(DOWNLOAD https://unpkg.com/vue@3.5.13/dist/vue.esm-browser.prod.js
-         ${_webui_assets}/vue.esm-browser.prod.js
-         TLS_VERIFY ON STATUS _vue_status)
-    list(GET _vue_status 0 _vue_code)
-    if(NOT _vue_code EQUAL 0)
-      message(WARNING
-        "vue.esm-browser.prod.js download failed; the Vue UI will not run "
-        "(place the file in webui/vue/ to use it offline)")
-      file(REMOVE ${_webui_assets}/vue.esm-browser.prod.js)
-    endif()
   endif()
 
   # --- embed assets into the binaries -------------------------------------

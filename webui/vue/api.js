@@ -3,7 +3,24 @@
 
 import { store } from './store.js';
 
+// Browser-only (WASM) build: the same JSON API is served by a Web Worker
+// (wasm-bridge.js) instead of an HTTP server; window.__CSOLVE_WASM is set by
+// the WASM page (webui/wasm/index.html).
+let wasmBridge = null;
+function wasm() {
+  if (typeof window === 'undefined' || !window.__CSOLVE_WASM) return null;
+  if (!wasmBridge) {
+    wasmBridge = import('./wasm-bridge.js').catch((e) => {
+      console.error('csolve wasm bridge failed to load:', e);
+      return null;
+    });
+  }
+  return wasmBridge;
+}
+
 async function api(path, opt) {
+  const w = await wasm();
+  if (w) return w.wasmApi(path, opt);
   const r = await fetch(path, opt);
   const txt = await r.text();
   let j = null;

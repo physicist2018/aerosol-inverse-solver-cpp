@@ -319,6 +319,34 @@ Linux при наличии `webkit2gtk-4.1`. Для Linux нужны `libgtk-3-
 отключает скачивание рантайма Vue (тогда положите `vue.esm-browser.prod.js` в
 `webui/vue/`).
 
+### WASM-страница (браузер без сервера)
+
+`csolve-wasm` — сборка того же Vue-интерфейса и ядра (`csolve_core`) под
+Emscripten: приложение работает целиком в браузере, без сервера. Ядро
+компилируется в WebAssembly, API (`/api/*`) обслуживает Web Worker через тот же
+диспетчер, что и `csolve-web`; расчёт идёт на pthread-пуле, настройки хранятся
+в IndexedDB (IDBFS). Экспорт (JSON/SVG/отчёт) приходит скачиванием файлов,
+загрузка JSON/batch — штатным file picker.
+
+```bash
+source <emsdk>/emsdk_env.sh
+emcmake cmake -S . -B build-wasm-web -DCMAKE_BUILD_TYPE=Release \
+  -DCSOLVE_BUILD_TESTS=OFF -DCSOLVE_BUILD_GUI=OFF \
+  -DCSOLVE_BUILD_WEBUI=OFF -DCSOLVE_BUILD_WEBVIEW=OFF \
+  -DCSOLVE_BUILD_WASM=ON -DCSOLVE_EMBED_BASES=ON \
+  -DCSOLVE_FETCH_EIGEN=ON -DFETCHCONTENT_SOURCE_DIR_EIGEN=<...>/eigen-src
+cmake --build build-wasm-web --target csolve-wasm-web -j 8
+# статика: build-wasm-web/webui/www/
+```
+
+Готовый каталог `www/` кладётся на любой статический хостинг. Для pthreads
+нужны заголовки COOP/COEP (`Cross-Origin-Opener-Policy: same-origin`,
+`Cross-Origin-Embedder-Policy: require-corp`): на хостингах, которые их не
+выставляют (GitHub Pages), их добавляет `coi-serviceworker.js` (service worker,
+страница один раз перезагружается). Детали и ограничения (только встроенные
+наборы таблиц, без внешних `--tables DIR`) — `docs/wasm-bridge.md`,
+браузерные тесты — `tools/wasm-web`.
+
 #### Скриншоты Vue-клиента
 
 ![Распределение](docs/screenshots/vue-distribution.png)

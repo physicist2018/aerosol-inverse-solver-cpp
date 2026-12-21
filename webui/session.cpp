@@ -653,6 +653,9 @@ Json Session::exportPlots(const std::string& path, std::string& err) {
     o["path"] = path;
     o["saved"] = saved;
     o["figures"] = figures.size();
+    Json files = Json::array();
+    for (const csolve::ReportFigure& f : figures) files.push(f.path);
+    o["files"] = std::move(files);
     return o;
   } catch (const std::exception& e) {
     err = e.what();
