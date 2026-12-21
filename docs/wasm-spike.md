@@ -54,15 +54,49 @@ ensemble выигрыш должен быть больше — проверит�
 | `-pthread + ALLOW_MEMORY_GROWTH` даёт предупреждение Emscripten | Рассмотреть `-sGROWABLE_ARRAYBUFFERS=2` (позже, оптимизация) |
 | COOP/COEP-заголовки → `crossOriginIsolated: true` | Нужны на хостинге; для GitHub Pages — `coi-serviceworker` (этап 3) |
 
+## Стек потоков (`pthread_attr_setstacksize`)
+
+Проверено по исходникам musl/Emscripten и пробой (`build/stack-probe.cpp`):
+
+* `pthread_attr_setstacksize` — musl: проверяется только
+  `size - PTHREAD_STACK_MIN > SIZE_MAX/4` → `EINVAL`; **`PTHREAD_STACK_MIN` =
+  2048 байт** (не мешает ни 8, ни 32 МБ).
+* Размер используется **точно**: `getstacksize` возвращает 8192/32768 КБ;
+  поток с рекурсией на 4 МБ (стек 8 МБ) и 20 МБ (стек 32 МБ) отрабатывает
+  без падения.
+* Стек не виртуальный, а `malloc`-ится из линейной памяти wasm
+  (`emscripten_builtin_malloc`) и остаётся занятым на всё время жизни потока.
+* `DEFAULT_PTHREAD_STACK_SIZE` по умолчанию = `STACK_SIZE` (64 КБ) — для
+  лёгких потоков (`Session::poller_`) достаточно; `gui::Job` (`WorkerThread`)
+  и `parallel.hpp` (8 МБ) задают размер явно — оба учтены.
+
+Бюджет памяти при `jobs` воркерах: `32 МБ` (поток Job) + `8 МБ × (jobs − 1)`
+(например, 88 МБ при jobs=8). `INITIAL_MEMORY=64MB` +
+`ALLOW_MEMORY_GROWTH=1` это покрывает; при желании для wasm можно уменьшить
+`kWorkerStackBytes`/стек Job.
+
+## Персистенция (IDBFS)
+
+Проверено в браузере (`test-persist.mjs`, постоянный профиль Chromium):
+`FS.mount(IDBFS, {}, '/persist')` + `FS.syncfs(true)` при загрузке,
+`FS.syncfs(false)` после записи; файл, записанный в запуске 1, читается в
+запуске 2 (`PERSIST: PASS`). `IDBFS` подключается `-lidbfs.js`, обёртка
+`--pre-js idbfs-pre.js` вешает на `Module` асинхронные методы
+`csolvePersistMount/Sync/Probe` (внутри фабрики `FS`/`IDBFS` в области
+видимости).
+
+Следствие для этапа 2: `Session` хранит состояние в
+`gui::configDir()/web-state.json`; в wasm `configDir()` нужно направить в
+точку монтирования IDBFS (ветка `#if defined(__EMSCRIPTEN__)` или
+`CSOLVE_GUI_CONFIG`), а `syncfs(false)` вызывать после сохранения состояния.
+
 ## Что осталось проверить на этапе 1–3
 
-* Реальный слой `Session`/`gui::Job` в WASM: `WorkerThread` создаёт поток со
-  стеком 32 МБ (`pthread_attr_setstacksize`), `parallel.hpp` — 8 МБ на
-  воркер. Проверить, как Emscripten учитывает размер стека через
-  `pthread_attr_setstacksize`, и подобрать `-sINITIAL_MEMORY` /
-  `-sDEFAULT_PTHREAD_STACK_SIZE` / стек-константы для wasm.
-* `gui::settings.cpp` (`configDir()`) и `web-state.json` в MEMFS: персист
-  через IDBFS или отключение восстановления состояния.
+* Реальный слой `Session`/`gui::Job` в WASM: поток Job (32 МБ стека) +
+  пул pthread (8 МБ на воркер) — бюджет памяти покрыт
+  `INITIAL_MEMORY=64MB` + рост; проверить в рабочем мосте.
+* `gui::settings.cpp` (`configDir()`) направить в IDBFS-монтирование
+  (`web-state.json`), `syncfs(false)` после сохранения состояния.
 * Экспорт в браузер: виртуальные пути MEMFS → Blob/download (через шим, без
   правок Vue).
 * Внешние `--tables DIR` в браузере недоступны — только встроенные наборы.

@@ -21,9 +21,13 @@
     const id = ++seq;
     return new Promise((resolve) => { pending.set(id, resolve); w.postMessage({ id, type, ...extra }); });
   }
-  const jobs = new URLSearchParams(location.search).get('jobs');
-  call('ping')
-    .then(() => call('runDemo', { jobs: jobs }))
+  const params = new URLSearchParams(location.search);
+  const jobs = params.get('jobs');
+  const test = params.get('test');
+  const job = test === 'persist'
+    ? call('persistTest', { value: 'value-' + Date.now() })
+    : call('ping').then(() => call('runDemo', { jobs: jobs }));
+  job
     .then((r) => { window.__result = r; log(JSON.stringify(r)); })
     .catch((e) => { window.__error = String(e); log('ERR ' + e); });
 </script>

@@ -25,6 +25,11 @@ self.onmessage = async (e) => {
   try {
     if (type === 'ping') {
       self.postMessage({ id, ok: true, result: 'pong' });
+    } else if (type === 'persistTest') {
+      const m = await init();
+      await m.csolvePersistMount('/persist');
+      const r = await m.csolvePersistProbe('/persist/state.txt', e.data.value || 'hello');
+      self.postMessage({ id, ok: true, result: r });
     } else if (type === 'runDemo') {
       const m = await init();
       const t0 = performance.now();

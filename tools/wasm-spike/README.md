@@ -38,7 +38,8 @@ cmake --build build-wasm --target csolve_core -j 8
 ```sh
 em++ -std=c++23 -O2 -pthread -fexceptions -I src -I <eigen-src> \
   tools/wasm-spike/spike_api.cpp build-wasm/libcsolve_core.a \
-  --bind -sMODULARIZE=1 -sEXPORT_NAME=createCsolve \
+  --bind -lidbfs.js --pre-js tools/wasm-spike/idbfs-pre.js \
+  -sMODULARIZE=1 -sEXPORT_NAME=createCsolve \
   -sALLOW_MEMORY_GROWTH=1 -sINITIAL_MEMORY=64MB -sSTACK_SIZE=8MB \
   -sMAXIMUM_MEMORY=2GB -sPTHREAD_POOL_SIZE=8 -sPTHREAD_POOL_SIZE_STRICT=0 \
   -sINCOMING_MODULE_JS_API=ENVIRONMENT,arguments,locateFile,print,printErr,onAbort,onRuntimeInitialized,mainScriptUrlOrBlob,wasmBinary,instantiateWasm,noInitialRun \
@@ -54,6 +55,7 @@ pthread-воркерам URL скрипта модуля (внутри Web Worke
 ```sh
 node tools/wasm-spike/node-test.cjs             # node: pthreads работают
 cd tools/wasm-spike && npm i && npm run browser-test   # Chromium (headless)
+node test-persist.mjs                          # IDBFS: файл переживает перезапуск
 # при необходимости: PLAYWRIGHT_CHROMIUM_EXECUTABLE=/path/to/chrome
 ```
 
@@ -67,3 +69,8 @@ spike result: {"result":{"id":2,"ok":true,"result":{"ms":316.05,"jobs":8,
 ```
 
 `rEff = 0.1964 мкм` совпадает с нативным демо-расчётом (`0.1964 um`).
+
+`idbfs-pre.js` вешает на `Module` асинхронные методы `csolvePersistMount`
+(`FS.mount(IDBFS, …)` + `syncfs(true)`) и `csolvePersistProbe`
+(чтение/запись + `syncfs(false)`); `?test=persist` в `index.html` гоняет
+проверку персиста.
