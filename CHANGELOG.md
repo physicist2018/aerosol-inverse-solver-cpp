@@ -24,7 +24,6 @@
   `docs/issue-mie-bases.md`, `docs/average-bins.md`.
 - Сверка содержимого `bases/base_sph_25/average` с теорией Ми и разбор
   расхождений (`docs/issue-mie-bases.md`): содержимое пакета не является
-  расхождения: содержимое пакета не является
   точным монодисперсным Ми, метки mre/mim смещены на +0.01…+0.02 по n
   (восстановленное m смещено при внешнем сопоставлении с реальной
   оптикой). Содержимое базы не менялось: экспериментальная замена на
@@ -35,8 +34,17 @@
   `csolve_core` под Emscripten 7.0.5 — демо-расчёт в браузере совпадает с
   нативным (Web Worker + пул pthread, ~0.33 с); зафиксированы обязательные
   флаги (`-fexceptions`, `-sPTHREAD_POOL_SIZE`, `mainScriptUrlOrBlob`).
+- WASM-мост `csolve-wasm` (`-DCSOLVE_BUILD_WASM=ON`, `docs/wasm-bridge.md`):
+  `webui/wasm_api.cpp` (Embind `call(method, path, query, body)` → тот же JSON
+  API, что у `csolve-web`), `webui/wasm/persist.js` (IDBFS-персистентность),
+  `Session::saveStateNow()`. Сборка webui-ядра под Emscripten; `csolve_embed_gen`
+  под node получает `-sNODERAWFS=1`.
 
 ### Изменено
+- JSON API webui вынесен в транспортно-нейтральный диспетчер
+  `webui/api_dispatch.{hpp,cpp}` (`dispatchApi`): HTTP-сервер `csolve-web` и
+  WASM-мост `csolve-wasm` используют один набор роутов, кодов и текстов ошибок;
+  `webui/server.cpp` сведе́н к адаптеру httplib → диспетчер.
 - Нормировка `Cback`: дефолт `--table-cback` теперь `auto` — конвенция
   берётся по семейству таблиц (sphere/spheroid — `4π·dσ/dΩ`,
   agglomerate/agglomerate-cs — `dσ/dΩ`, внешние `--tables` — `dsigma`).

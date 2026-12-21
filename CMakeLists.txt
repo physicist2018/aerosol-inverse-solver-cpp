@@ -33,6 +33,15 @@ option(CSOLVE_FETCH_EIGEN "Download Eigen if it is not installed" ON)
 option(CSOLVE_EMBED_BASES "Embed built-in tables into the binary" ON)
 option(CSOLVE_BUILD_GUI "Build the Dear ImGui desktop application" OFF)
 option(CSOLVE_BUILD_WEBUI "Build the browser UI (csolve-web)" OFF)
+option(CSOLVE_BUILD_WASM "Build the browser-only WASM bridge (Emscripten)" OFF)
+
+# Emscripten defaults to -fignore-exceptions (csolve throws/catches), and
+# pthreads (gui::Job, Session poller, parallelFor) need -pthread. Applies to
+# every target of the WASM build.
+if(EMSCRIPTEN AND CSOLVE_BUILD_WASM)
+  add_compile_options(-pthread -fexceptions)
+  add_link_options(-pthread -fexceptions)
+endif()
 
 # Native WebView front-end (WKWebView / WebView2 / WebKitGTK). It reuses the
 # web server library, so it is only meaningful together with the webui target.
@@ -94,6 +103,12 @@ if(CSOLVE_EMBED_BASES)
   add_executable(csolve_embed_gen tools/embed_tables.cpp)
   target_include_directories(csolve_embed_gen PRIVATE src)
   target_link_libraries(csolve_embed_gen PRIVATE csolve_warnings)
+  if(EMSCRIPTEN)
+    # The embed tool runs at build time under node; NODERAWFS gives it the
+    # real filesystem instead of MEMFS (the tool reads bases/ and writes the
+    # generated source).
+    target_link_options(csolve_embed_gen PRIVATE -sNODERAWFS=1)
+  endif()
 
   file(GLOB _csolve_base_sets LIST_DIRECTORIES true CONFIGURE_DEPENDS
        "${CMAKE_CURRENT_SOURCE_DIR}/bases/*")
@@ -243,7 +258,7 @@ if(CSOLVE_BUILD_GUI)
   add_subdirectory(gui)
 endif()
 
-# --- Web UI (cpp-httplib + Plotly) --------------------------------------
-if(CSOLVE_BUILD_WEBUI OR CSOLVE_BUILD_WEBVIEW)
+# --- Web UI (cpp-httplib + Plotly) and WASM bridge ----------------------
+if(CSOLVE_BUILD_WEBUI OR CSOLVE_BUILD_WEBVIEW OR CSOLVE_BUILD_WASM)
   add_subdirectory(webui)
 endif()

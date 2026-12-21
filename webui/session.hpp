@@ -84,6 +84,10 @@ class Session {
   Json exportReport(const std::string& path, std::string& err);
   Json exportBatchReport(const std::string& path, std::string& err);
 
+  // Writes the persisted state now (the destructor also saves it). Needed by
+  // the WASM bridge, where there is no clean process exit.
+  void saveStateNow();
+
  private:
   void pollLoop();
   void appendLogLocked(std::string text, bool warning);

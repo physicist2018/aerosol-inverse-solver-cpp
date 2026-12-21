@@ -782,4 +782,9 @@ void Session::saveState() {
   }
 }
 
+void Session::saveStateNow() {
+  std::lock_guard<std::mutex> lk(mu_);
+  saveState();
+}
+
 }  // namespace webui
