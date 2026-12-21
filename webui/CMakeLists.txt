@@ -25,6 +25,7 @@ add_library(csolve_webui_lib STATIC
   session.cpp
   view_model.cpp
   state_json.cpp
+  api_dispatch.cpp
   server.cpp
   launcher.cpp
   selftest.cpp

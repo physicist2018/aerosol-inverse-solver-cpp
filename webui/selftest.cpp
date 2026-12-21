@@ -96,6 +96,28 @@ int runServerSelfTest() {
     ok = ok && state && state->status == 200 &&
          state->body.find("\"args\"") != std::string::npos;
 
+    // Dispatcher contract checks (api_dispatch.cpp): known routes, validation
+    // errors and unknown paths.
+    const auto about = cli.Get("/api/about");
+    ok = ok && about && about->status == 200 &&
+         about->body.find("\"title\"") != std::string::npos;
+
+    const auto log = cli.Get("/api/log?since=0");
+    ok = ok && log && log->status == 200 &&
+         log->body.find("\"lines\"") != std::string::npos;
+
+    const auto unknownApi = cli.Get("/api/no-such-route");
+    ok = ok && unknownApi && unknownApi->status == 404;
+
+    const auto badArgs = cli.Post("/api/args", "[1,2,3]", "application/json");
+    ok = ok && badArgs && badArgs->status == 400 &&
+         badArgs->body.find("\"error\"") != std::string::npos;
+
+    const auto goodArgs =
+        cli.Post("/api/args", "{\"nr0\":2}", "application/json");
+    ok = ok && goodArgs && goodArgs->status == 200 &&
+         goodArgs->body.find("\"args\"") != std::string::npos;
+
     if (hasEmbeddedAssets()) {
       const auto root = cli.Get("/");
       ok = ok && root && root->status == 200 &&
