@@ -14,6 +14,7 @@
 #include "ensemble.hpp"
 #include "spectra.hpp"
 #include "stats.hpp"
+#include "view_models.hpp"
 
 namespace webui {
 
@@ -23,12 +24,6 @@ constexpr double kNaN = std::numeric_limits<double>::quiet_NaN();
 
 double safeAt(const std::vector<double>& v, std::size_t i) {
   return i < v.size() ? v[i] : kNaN;
-}
-
-bool anyFinite(const std::vector<double>& v) {
-  for (double x : v)
-    if (std::isfinite(x)) return true;
-  return false;
 }
 
 // Serialises the first `n` entries, optionally converting m^-3 -> cm^-3 and
@@ -65,42 +60,42 @@ Json modesJson(const csolve::Modes& m) {
 
 Json distributionOf(const csolve::Profile& p, const std::vector<double>& truth,
                     bool logY, bool showBest, int maxBest) {
+  const csolve::app::view::DistributionView v =
+      csolve::app::view::distributionOf(p, truth, logY, showBest, maxBest);
   Json o = Json::object();
-  const std::size_t n =
-      std::min({p.rGrid.size(), p.nAvg.size(), p.nLow.size(), p.nHigh.size()});
-  o["n"] = n;
-  if (n == 0) {
+  o["n"] = v.n;
+  if (v.empty) {
     o["empty"] = true;
     return o;
   }
-  o["rGrid"] = vecJson(p.rGrid, n, false, false);
-  o["mean"] = vecJson(p.nAvg, n, true, logY);
-  o["low"] = vecJson(p.nLow, n, true, logY);
-  o["high"] = vecJson(p.nHigh, n, true, logY);
-  if (p.vCum.size() >= n) o["vcum"] = vecJson(p.vCum, n, true, false);
-  if (truth.size() >= n && anyFinite(truth))
-    o["truth"] = vecJson(truth, n, true, logY);
+  o["rGrid"] = vecJson(v.rGrid, v.rGrid.size(), false, false);
+  o["mean"] = vecJson(v.mean, v.mean.size(), false, false);
+  o["low"] = vecJson(v.meanLow, v.meanLow.size(), false, false);
+  o["high"] = vecJson(v.meanHigh, v.meanHigh.size(), false, false);
+  if (v.vCum.size() >= static_cast<std::size_t>(v.n))
+    o["vcum"] = vecJson(v.vCum, v.vCum.size(), false, false);
+  if (!v.truth.empty())
+    o["truth"] = vecJson(v.truth, v.truth.size(), false, false);
 
-  if (showBest) {
-    int count = static_cast<int>(p.nBest.size());
-    if (maxBest > 0) count = std::min(count, maxBest);
+  if (showBest && v.bestCount > 0) {
     Json best = Json::array();
-    for (int k = 0; k < count; ++k) {
-      const auto& curve = p.nBest[static_cast<std::size_t>(k)];
-      if (curve.size() < n) continue;
-      best.push(vecJson(curve, n, true, logY));
+    for (const auto& curve : v.bestCurves) {
+      if (curve.empty()) continue;
+      best.push(vecJson(curve, curve.size(), false, false));
     }
     o["best"] = std::move(best);
   }
-  o["mRe"] = p.mRe;
-  o["mIm"] = p.mIm;
+  o["mRe"] = v.mRe;
+  o["mIm"] = v.mIm;
   return o;
 }
 
 Json coefficientsOf(const csolve::Profile& p, const std::vector<double>& g1,
                     const std::vector<std::string>& labels, bool logY) {
-  const std::size_t n = std::min(g1.size(), p.gFit.size());
+  const csolve::app::view::CoefficientsView v =
+      csolve::app::view::coefficientsOf(p, g1, labels, logY);
   Json o = Json::object();
+  const std::size_t n = v.labels.size();
   o["n"] = n;
   Json lab = Json::array();
   Json meas = Json::array();
@@ -109,25 +104,25 @@ Json coefficientsOf(const csolve::Profile& p, const std::vector<double>& g1,
   for (std::size_t i = 0; i < n; ++i) {
     const double m = g1[i];
     const double f = p.gFit[i];
-    lab.push(i < labels.size() ? Json(labels[i]) : Json(std::to_string(i + 1)));
     double mm = m, ff = f;
     if (logY) {
-      if (!(mm > 0.0) || !std::isfinite(mm)) mm = kNaN;
-      if (!(ff > 0.0) || !std::isfinite(ff)) ff = kNaN;
+      if (!(m > 0.0) || !std::isfinite(m)) mm = kNaN;
+      if (!(f > 0.0) || !std::isfinite(f)) ff = kNaN;
     }
+    lab.push(v.labels[i]);
     meas.push(mm);
     fit.push(ff);
     Json row = Json::object();
-    row["label"] = i < labels.size() ? Json(labels[i])
-                                     : Json(std::to_string(i + 1));
-    row["measured"] = m;
-    row["fit"] = f;
-    row["relErr"] = (m != 0.0) ? 100.0 * std::abs(f - m) / std::abs(m) : kNaN;
+    row["i"] = static_cast<double>(i);
+    row["label"] = v.labels[i];
+    row["measured"] = mm;
+    row["fitted"] = ff;
+    row["residual"] = v.residuals[i];
     rows.push(std::move(row));
   }
   o["labels"] = std::move(lab);
   o["measured"] = std::move(meas);
-  o["fit"] = std::move(fit);
+  o["fitted"] = std::move(fit);
   o["rows"] = std::move(rows);
   return o;
 }
@@ -135,44 +130,68 @@ Json coefficientsOf(const csolve::Profile& p, const std::vector<double>& g1,
 Json spectraOf(const csolve::Profile& p) {
   Json o = Json::object();
   if (!p.spectra) {
-    o["available"] = false;
+    o["empty"] = true;
     return o;
   }
   const csolve::Spectra& sp = *p.spectra;
-  o["available"] = true;
   Json panels = Json::array();
   for (const csolve::SpectrumPanelRef& panel : csolve::spectrumPanels(sp)) {
     if (panel.set == nullptr || !panel.set->usable()) continue;
     Json pj = Json::object();
     pj["title"] = panel.title;
-    pj["suffix"] = panel.suffix;
     pj["ylabel"] = panel.ylabel;
     pj["sciY"] = panel.sciY;
     const std::size_t n =
         std::min(sp.wlNm.size(), panel.set->mean.size());
-    pj["wlNm"] = vecJson(sp.wlNm, n, false, false);
-    pj["mean"] = vecJson(panel.set->mean, n, false, panel.sciY);
-    pj["low"] = vecJson(panel.set->low, n, false, panel.sciY);
-    pj["high"] = vecJson(panel.set->high, n, false, panel.sciY);
+    pj["wl"] = vecJson(sp.wlNm, n, false, false);
+    Json q;
+    {
+      Json m = Json::array();
+      for (std::size_t i = 0; i < n; ++i) {
+        double x = panel.set->mean[i];
+        if (panel.sciY && (!(x > 0.0) || !std::isfinite(x))) x = kNaN;
+        m.push(x);
+      }
+      q["mean"] = std::move(m);
+    }
+    {
+      Json l = Json::array();
+      for (std::size_t i = 0; i < n; ++i) {
+        double x = panel.set->low[i];
+        if (panel.sciY && (!(x > 0.0) || !std::isfinite(x))) x = kNaN;
+        l.push(x);
+      }
+      q["low"] = std::move(l);
+    }
+    {
+      Json h = Json::array();
+      for (std::size_t i = 0; i < n; ++i) {
+        double x = panel.set->high[i];
+        if (panel.sciY && (!(x > 0.0) || !std::isfinite(x))) x = kNaN;
+        h.push(x);
+      }
+      q["high"] = std::move(h);
+    }
     Json meas = Json::array();
-    for (const csolve::WlPoint& pt : panel.set->meas) {
+    for (const auto& pt : panel.set->meas) {
       if (!std::isfinite(pt.wlNm) || !std::isfinite(pt.value)) continue;
       if (panel.sciY && !(pt.value > 0.0)) continue;
-      Json q = Json::object();
-      q["x"] = pt.wlNm;
-      q["y"] = pt.value;
-      meas.push(std::move(q));
+      Json qp = Json::object();
+      qp["wl"] = pt.wlNm;
+      qp["value"] = pt.value;
+      meas.push(std::move(qp));
     }
-    pj["meas"] = std::move(meas);
     Json comp = Json::array();
-    for (const csolve::WlPoint& pt : panel.set->computed) {
+    for (const auto& pt : panel.set->computed) {
       if (!std::isfinite(pt.wlNm) || !std::isfinite(pt.value)) continue;
       if (panel.sciY && !(pt.value > 0.0)) continue;
-      Json q = Json::object();
-      q["x"] = pt.wlNm;
-      q["y"] = pt.value;
-      comp.push(std::move(q));
+      Json qp = Json::object();
+      qp["wl"] = pt.wlNm;
+      qp["value"] = pt.value;
+      comp.push(std::move(qp));
     }
+    pj["series"] = std::move(q);
+    pj["measured"] = std::move(meas);
     pj["computed"] = std::move(comp);
     panels.push(std::move(pj));
   }
@@ -181,16 +200,7 @@ Json spectraOf(const csolve::Profile& p) {
 }
 
 std::vector<std::string> batchChannelLabels(const csolve::BatchResult& b) {
-  std::vector<std::string> labels;
-  labels.reserve(b.input.ch.size());
-  for (const auto& ch : b.input.ch) {
-    if (!ch.name.empty())
-      labels.push_back(ch.name);
-    else
-      labels.push_back(std::string(ch.kind == csolve::ChKind::Beta ? "β " : "α ") +
-                       csolve::formatG6(ch.wlUm * 1e3) + " нм");
-  }
-  return labels;
+  return csolve::app::view::batchChannelLabels(b);
 }
 
 }  // namespace
@@ -258,12 +268,12 @@ Json ensembleJson(const csolve::RunResult& r) {
   // Show only the "best" solutions - the same subset the profile averages
   // (Profile::nBestCount, the first err-sorted solutions), not all of them.
   int shown = r.profile.nBestCount;
-  if (shown <= 0 || shown > s.n) shown = s.n;
+  if (shown <= 0) {
+    Json o = Json::object();
+    o["empty"] = true;
+    return o;
+  }
   Json o = Json::object();
-  o["n"] = s.n;
-  o["shown"] = shown;
-  o["nW"] = r.design.nW;
-  o["nM"] = r.design.nM;
   Json rows = Json::array();
   for (int i = 0; i < shown; ++i) {
     const csolve::Solution& sol = s.sol[static_cast<std::size_t>(i)];
@@ -271,13 +281,12 @@ Json ensembleJson(const csolve::RunResult& r) {
     row["i"] = i;
     row["mRe"] = sol.mRe;
     row["mIm"] = sol.mIm;
-    row["r0"] = sol.r0;
-    row["r1"] = sol.r1;
     row["degree"] = sol.degree;
     row["bins"] = sol.bins;
+    row["r0"] = sol.r0;
+    row["r1"] = sol.r1;
     row["gamma"] = sol.gamma;
     row["err"] = sol.err;
-    row["sfrac"] = std::isfinite(sol.sfrac) ? Json(sol.sfrac) : Json();
     rows.push(std::move(row));
   }
   o["rows"] = std::move(rows);
@@ -440,72 +449,46 @@ Json batchAltitudeJson(const csolve::BatchResult& b, int index, bool distLogY,
 }
 
 Json batchSummaryJson(const csolve::BatchResult& b) {
+  const csolve::app::view::BatchSummaryView v =
+      csolve::app::view::batchSummaryOf(b);
   Json o = Json::object();
   o["nAlt"] = b.nAlt;
-  o["alt"] = numberArray(b.alt);
-  std::vector<double> errPct(static_cast<std::size_t>(std::max(b.nAlt, 0)));
-  for (int i = 0; i < b.nAlt; ++i)
-    errPct[static_cast<std::size_t>(i)] =
-        safeAt(b.err, static_cast<std::size_t>(i)) * 100.0;
-  o["errPct"] = numberArray(errPct);
-  o["V"] = numberArray(b.V);
-  o["Vc"] = numberArray(b.Vc);
-  o["Vf"] = numberArray(b.Vf);
-  o["rmf"] = numberArray(b.rmf);
-  o["rmc"] = numberArray(b.rmc);
-  o["reff"] = numberArray(b.reff);
-  o["Nc"] = numberArray(b.Nc);
-  o["sigmaF"] = numberArray(b.sgf);
-  o["sigmaC"] = numberArray(b.sgc);
-  o["sigmaO"] = numberArray(b.sgo);
+  o["alt"] = numberArray(v.alt);
+  o["errPct"] = numberArray(v.errPct);
+  o["V"] = numberArray(v.V);
+  o["Vc"] = numberArray(v.Vc);
+  o["Vf"] = numberArray(v.Vf);
+  o["rmf"] = numberArray(v.rmf);
+  o["rmc"] = numberArray(v.rmc);
+  o["reff"] = numberArray(v.reff);
+  o["Nc"] = numberArray(v.Nc);
+  o["sigmaF"] = numberArray(v.sgf);
+  o["sigmaC"] = numberArray(v.sgc);
+  o["sigmaO"] = numberArray(v.sgo);
 
   Json sSeries = Json::array();
-  if (b.nl > 0 &&
-      b.S.size() >= static_cast<std::size_t>(b.nl * b.nAlt)) {
-    const int kmax = std::min(b.nl, 8);
-    for (int k = 0; k < kmax; ++k) {
-      std::vector<double> col(static_cast<std::size_t>(b.nAlt));
-      for (int i = 0; i < b.nAlt; ++i)
-        col[static_cast<std::size_t>(i)] =
-            b.S[static_cast<std::size_t>(k * b.nAlt + i)];
-      Json s = Json::object();
-      const std::string wl =
-          k < static_cast<int>(b.commonWlNm.size())
-              ? csolve::formatG6(b.commonWlNm[static_cast<std::size_t>(k)])
-              : std::to_string(k + 1);
-      s["name"] = "S(" + wl + " нм)";
-      s["values"] = numberArray(col);
-      sSeries.push(std::move(s));
-    }
+  for (const auto& c : v.sColumns) {
+    Json s = Json::object();
+    s["name"] = c.name;
+    s["values"] = numberArray(c.values);
+    sSeries.push(std::move(s));
   }
   o["S"] = std::move(sSeries);
 
   Json dpol = Json::array();
-  for (std::size_t k = 0; k < b.dpol.size(); ++k) {
-    Json s = Json::object();
-    const std::string wl = k < b.dpolWl.size()
-                               ? csolve::formatG6(b.dpolWl[k] * 1e3)
-                               : std::to_string(k + 1);
-    s["name"] = "δ расч " + wl + " нм";
-    s["values"] = numberArray(b.dpol[k]);
-    dpol.push(std::move(s));
-  }
-  for (std::size_t k = 0; k < b.dpolMeas.size(); ++k) {
-    Json s = Json::object();
-    const std::string wl = k < b.dpolMeasWl.size()
-                               ? csolve::formatG6(b.dpolMeasWl[k] * 1e3)
-                               : std::to_string(k + 1);
-    s["name"] = "δ изм " + wl + " нм";
-    s["values"] = numberArray(b.dpolMeas[k]);
-    dpol.push(std::move(s));
+  for (const auto& s : v.dpolSeries) {
+    Json js = Json::object();
+    js["name"] = s.name;
+    js["values"] = numberArray(s.values);
+    dpol.push(std::move(js));
   }
   o["dpol"] = std::move(dpol);
 
-  if (static_cast<int>(b.sfVolMean.size()) == b.nAlt) {
+  if (v.hasSfrac) {
     Json sf = Json::object();
-    sf["mean"] = numberArray(b.sfVolMean);
-    sf["low"] = numberArray(b.sfVolLow);
-    sf["high"] = numberArray(b.sfVolHigh);
+    sf["mean"] = numberArray(v.sfVolMean);
+    sf["low"] = numberArray(v.sfVolLow);
+    sf["high"] = numberArray(v.sfVolHigh);
     o["sfrac"] = std::move(sf);
   }
   return o;

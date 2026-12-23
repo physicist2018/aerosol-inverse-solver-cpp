@@ -229,6 +229,7 @@ add_library(csolve_app STATIC
   app/export_service.cpp
   app/stage_name.cpp
   app/workspace_json.cpp
+  app/view_models.cpp
   gui/settings.cpp
 )
 # PUBLIC: app + src (the model headers every UI needs). PRIVATE: gui, only so
@@ -304,6 +305,7 @@ if(CSOLVE_BUILD_TESTS)
     tests/test_workspace_json.cpp
     tests/test_progress.cpp
     tests/test_parallel.cpp
+    tests/test_view_models.cpp
   )
   target_link_libraries(csolve_tests PRIVATE csolve_core csolve_app csolve_cli csolve_warnings)
   target_include_directories(csolve_tests PRIVATE tests gui cli)

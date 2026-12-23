@@ -18,38 +18,15 @@
 #include "ensemble.hpp"
 #include "report_doc.hpp"
 #include "spectra.hpp"
+#include "view_models.hpp"
 
 namespace gui {
 
 namespace {
 
-constexpr double kPerM3 = 1e6;
-
-std::vector<double> toCm3(const std::vector<double>& v) {
-  std::vector<double> out(v.size());
-  for (std::size_t i = 0; i < v.size(); ++i) out[i] = v[i] / kPerM3;
-  return out;
-}
-
-std::vector<double> maskNonPositive(const std::vector<double>& v) {
-  std::vector<double> out = v;
-  for (double& x : out)
-    if (!(x > 0.0) || !std::isfinite(x))
-      x = std::numeric_limits<double>::quiet_NaN();
-  return out;
-}
-
-bool anyFinite(const std::vector<double>& v) {
-  for (double x : v)
-    if (std::isfinite(x)) return true;
-  return false;
-}
-
-bool anyFinite(const std::vector<std::vector<double>>& v) {
-  for (const auto& s : v)
-    if (anyFinite(s)) return true;
-  return false;
-}
+using csolve::app::view::anyFinite;
+using csolve::app::view::maskNonPositive;
+using csolve::app::view::toCm3;
 
 // Labeled minor ticks for logarithmic X axes. ImPlot draws log minor grid
 // lines but hides their labels; adding custom minor ticks with labels and
@@ -453,17 +430,7 @@ void plotVerticalSeries(const char* id, const char* title, const char* xlabel,
 }
 
 std::vector<std::string> batchChannelLabels(const csolve::BatchResult& b) {
-  std::vector<std::string> labels;
-  labels.reserve(b.input.ch.size());
-  for (const auto& ch : b.input.ch) {
-    if (!ch.name.empty()) {
-      labels.push_back(ch.name);
-    } else {
-      labels.push_back(std::string(ch.kind == csolve::ChKind::Beta ? "β " : "α ") +
-                       csolve::formatG6(ch.wlUm * 1e3) + " нм");
-    }
-  }
-  return labels;
+  return csolve::app::view::batchChannelLabels(b);
 }
 
 }  // namespace
@@ -600,7 +567,7 @@ void drawEnsemble(const csolve::RunResult& r, int& selected) {
   for (int i = 0; i < n; ++i)
     curve[static_cast<std::size_t>(i)] =
         csolve::distAt(sol, g, r.profile.rGrid[static_cast<std::size_t>(i)]) /
-        kPerM3;
+        csolve::kCm3PerM3;
 
   PosRange xr;
   for (double x : r.profile.rGrid) xr.add(x);
