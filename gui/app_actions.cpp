@@ -36,8 +36,6 @@ namespace {
 
 namespace fs = std::filesystem;
 
-using csolve::app::pathFromUtf8;
-using csolve::app::pathToUtf8;
 using csolve::app::readTextFile;
 using csolve::app::writeTextFile;
 

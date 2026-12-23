@@ -428,9 +428,12 @@ bool anyFinite(const std::vector<std::vector<double>>& vals) {
 }
 
 // Tables of the batch report: microphysics/optics, log-normal modes and
-// linear depolarization (the latter only when finite values exist).
-std::vector<ReportTable> batchReportTables(const BatchInput& b,
-                                           const Metrics& met) {
+// linear depolarization (the latter only when finite values exist). Shared by
+// the in-run path (Metrics, fresh from emitProfile) and the export path
+// (BatchResult, the in-memory mirror).
+template <class M>
+std::vector<ReportTable> batchReportTablesImpl(const BatchInput& b,
+                                               const M& met) {
   std::vector<ReportTable> tables;
   ReportTable micro;
   micro.title =
@@ -492,6 +495,43 @@ std::vector<ReportTable> batchReportTables(const BatchInput& b,
   }
   tables.push_back(dep);
   return tables;
+}
+
+std::vector<ReportTable> batchReportTables(const BatchInput& b,
+                                           const Metrics& met) {
+  return batchReportTablesImpl(b, met);
+}
+
+std::vector<ReportTable> batchReportTables(const BatchInput& b,
+                                           const BatchResult& r) {
+  return batchReportTablesImpl(b, r);
+}
+
+ReportDoc batchReportDoc(const BatchInput& b, const BatchReport& rep,
+                         const std::vector<ReportTable>& tables) {
+  ReportDoc doc;
+  doc.title = "aerosol-inverse-solver-cpp: пакетный отчёт по высотам";
+  doc.meta = "Дата: " + rep.timestamp +
+             "; входные данные: " + rep.inputPath +
+             "; высот: " + std::to_string(b.nAlt) +
+             "; таблицы: " + rep.sourceLabel;
+  if (b.thinWindow > 0)
+    doc.meta += "; усреднение по высоте: окно " + formatG6(b.thinWindow) +
+                " м";
+  doc.meta += "; метод: ";
+  doc.meta += rep.method;
+  doc.options = rep.options;
+  doc.text = rep.text;
+  doc.warnings = rep.warnings;
+  doc.tables = tables;
+  for (const BatchReportSection& s : rep.sections) {
+    ReportSection rs;
+    rs.title = s.title;
+    for (const BatchReportFigure& f : s.figures)
+      rs.figures.push_back({f.path, f.caption});
+    doc.sections.push_back(std::move(rs));
+  }
+  return doc;
 }
 
 }  // namespace csolve

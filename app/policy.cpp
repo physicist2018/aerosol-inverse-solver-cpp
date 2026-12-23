@@ -106,12 +106,13 @@ void writeBatchReport(const BatchResult& b, const std::string& path,
                       const std::string& fallbackWarn, Console& con) {
   if (!b.report.has_value())
     throw std::runtime_error("Нет данных batch для отчёта");
-  ReportDoc doc = *b.report;
-  if (doc.text.empty() && doc.warnings.empty()) {
-    doc.text = fallbackText;
-    doc.warnings = fallbackWarn;
+  BatchReport rep = *b.report;
+  if (rep.text.empty() && rep.warnings.empty()) {
+    rep.text = fallbackText;
+    rep.warnings = fallbackWarn;
   }
-  writeReportDoc("", path, doc, con);
+  writeReportDoc("", path, batchReportDoc(b.input, rep, batchReportTables(b.input, b)),
+                 con);
 }
 
 }  // namespace csolve::app

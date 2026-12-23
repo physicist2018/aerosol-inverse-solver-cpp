@@ -5,10 +5,14 @@
 #include <string>
 #include <vector>
 
+#include "platform_paths.hpp"
+
 namespace gui {
 
-std::string pathToUtf8(const std::filesystem::path& p);
-std::filesystem::path pathFromUtf8(const std::string& s);
+// Path UTF-8 conversions live in the shared app layer; exposed here so the
+// GUI translation units keep their unqualified calls.
+using csolve::app::pathFromUtf8;
+using csolve::app::pathToUtf8;
 
 // Minimal in-app file browser: no native dialogs and no extra dependencies.
 class FileDialog {

@@ -357,29 +357,33 @@ void runBatch(const Args& a, Console& c, BatchResult* out,
 
   reportProgress(progress, Stage::Output, 0.95);
   if (!a.report.empty() || out != nullptr) {
-    ReportDoc doc;
-    doc.title = "aerosol-inverse-solver-cpp: пакетный отчёт по высотам";
-    const std::string srcLabel =
+    // Report material is captured here (render-free); the document itself is
+    // assembled by batchReportDoc() either right below (CLI file) or later at
+    // export time (GUI/Web).
+    BatchReport rep;
+    rep.timestamp = reportTimestamp();
+    rep.inputPath = a.batch;
+    rep.sourceLabel =
         st.src ? st.src->label() : std::string("встроенные таблицы");
-    doc.meta = "Дата: " + reportTimestamp() +
-               "; входные данные: " + a.batch +
-               "; высот: " + std::to_string(b.nAlt) +
-               "; таблицы: " + srcLabel;
-    if (b.thinWindow > 0)
-      doc.meta += "; усреднение по высоте: окно " + formatG6(b.thinWindow) +
-                  " м";
-    doc.meta += "; метод: ";
-    doc.meta += (a.method == Method::Monotone) ? "monotone" : "spline";
-    doc.options = appliedOptionLines(a);
-    doc.text = c.capturedOut();
-    doc.warnings = c.capturedWarnings();
-    doc.tables = batchReportTables(b, met);
-    if (!summaryFigures.empty())
-      doc.sections.push_back({"Сводные графики по высотам", summaryFigures});
-    if (!altitudeFigures.empty())
-      doc.sections.push_back({"Графики по высотам", altitudeFigures});
-    if (!a.report.empty()) writeReportDoc(outDir, a.report, doc, c);
-    if (out != nullptr) out->report = std::move(doc);
+    rep.method = (a.method == Method::Monotone) ? "monotone" : "spline";
+    rep.options = appliedOptionLines(a);
+    rep.text = c.capturedOut();
+    rep.warnings = c.capturedWarnings();
+    auto addSection = [&rep](const std::string& title,
+                             const std::vector<ReportFigure>& figs) {
+      if (figs.empty()) return;
+      BatchReportSection s;
+      s.title = title;
+      for (const ReportFigure& f : figs)
+        s.figures.push_back({f.path, f.caption});
+      rep.sections.push_back(std::move(s));
+    };
+    addSection("Сводные графики по высотам", summaryFigures);
+    addSection("Графики по высотам", altitudeFigures);
+    if (!a.report.empty())
+      writeReportDoc(outDir, a.report,
+                     batchReportDoc(b, rep, batchReportTables(b, met)), c);
+    if (out != nullptr) out->report = std::move(rep);
   }
 
   if (out != nullptr) {

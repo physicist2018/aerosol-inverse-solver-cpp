@@ -34,8 +34,6 @@ namespace gui {
 namespace fs = std::filesystem;
 
 using csolve::app::formatMemoryBytes;
-using csolve::app::pathFromUtf8;
-using csolve::app::pathToUtf8;
 using csolve::app::processMemoryBytes;
 using csolve::app::readTextFile;
 using csolve::app::writeTextFile;

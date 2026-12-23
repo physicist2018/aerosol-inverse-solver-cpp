@@ -171,12 +171,14 @@ TEST(BatchResultInMemory) {
   CHECK(br.outDir == (dir / "out").string());
   CHECK(br.report.has_value());
   if (br.report) {
-    CHECK(!br.report->title.empty());
-    CHECK(!br.report->tables.empty());
+    // The export path renders the report document from the in-memory result.
+    const ReportDoc doc =
+        batchReportDoc(br.input, *br.report, batchReportTables(br.input, br));
+    CHECK(!doc.title.empty());
+    CHECK(!doc.tables.empty());
     std::ostringstream rout, rerr;
     Console rcon(rout, rerr, false);
-    writeReportDoc("", (dir / "batch_report.docx").string(), *br.report,
-                   rcon);
+    writeReportDoc("", (dir / "batch_report.docx").string(), doc, rcon);
     CHECK(fs::exists(dir / "batch_report.docx"));
   }
   CHECK(!stages.empty());

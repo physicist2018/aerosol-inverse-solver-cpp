@@ -11,24 +11,6 @@
 
 namespace gui {
 
-std::string pathToUtf8(const std::filesystem::path& p) {
-#if defined(__cpp_lib_char8_t)
-  const auto u8 = p.u8string();
-  return std::string(reinterpret_cast<const char*>(u8.data()), u8.size());
-#else
-  return p.u8string();
-#endif
-}
-
-std::filesystem::path pathFromUtf8(const std::string& s) {
-#if defined(__cpp_lib_char8_t)
-  return std::filesystem::path(
-      std::u8string(reinterpret_cast<const char8_t*>(s.data()), s.size()));
-#else
-  return std::filesystem::path(s);
-#endif
-}
-
 namespace {
 
 std::string lower(std::string s) {

@@ -60,6 +60,34 @@ struct BatchProfileResult {
   std::vector<double> calcWl, calcVals, measVals;
 };
 
+// One figure of the batch report; the rendered report embeds the image by path.
+struct BatchReportFigure {
+  std::string path;
+  std::string caption;
+};
+
+// Figures sharing a common report heading.
+struct BatchReportSection {
+  std::string title;
+  std::vector<BatchReportFigure> figures;
+};
+
+// Material the batch report is assembled from: the run-specific parts of the
+// report metadata plus the captured console log and figure lists. Captured by
+// runBatch when an in-memory result is requested; batchReportDoc() renders it
+// into a ReportDoc at export time. Keeping it render-free lets BatchResult
+// stay a pure data model.
+struct BatchReport {
+  std::string timestamp;
+  std::string inputPath;
+  std::string sourceLabel;
+  std::string method;
+  std::vector<std::string> options;
+  std::string text;
+  std::string warnings;
+  std::vector<BatchReportSection> sections;
+};
+
 // In-memory copy of a batch run for interactive display. Files are still
 // written by runBatch; this only mirrors the data that is useful to a GUI.
 struct BatchResult {
@@ -78,11 +106,23 @@ struct BatchResult {
 
   // Directory the run wrote its files to.
   std::string outDir;
-  // Report document assembled by the run. Present when an in-memory result is
-  // requested, so the GUI can export .docx/.odt after the run without
+  // Report material assembled by the run. Present when an in-memory result is
+  // requested, so the GUI/Web can export .docx/.odt after the run without
   // repeating the computation.
-  std::optional<ReportDoc> report;
+  std::optional<BatchReport> report;
 };
+
+// Report tables derived from an in-memory batch result (the export path).
+// The in-run path builds the identical tables from the run metrics.
+std::vector<ReportTable> batchReportTables(const BatchInput& b,
+                                           const BatchResult& r);
+
+// Builds the batch report document: fixed title, metadata line (date, input,
+// altitudes, tables, averaging, method), applied options, captured console log
+// and the given report tables. Shared by runBatch (which writes the file right
+// after the run) and the export service (GUI/Web write it later).
+ReportDoc batchReportDoc(const BatchInput& b, const BatchReport& rep,
+                         const std::vector<ReportTable>& tables);
 
 void runBatch(const Args& a, Console& c, BatchResult* out = nullptr,
               const CancelToken* cancel = nullptr,
