@@ -11,6 +11,7 @@
 #include "batch.hpp"
 #include "file_dialog.hpp"
 #include "json.hpp"
+#include "report_doc.hpp"  // csolve::ReportFigure
 #include "run_controller.hpp"
 #include "service.hpp"
 

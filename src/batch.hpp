@@ -13,8 +13,7 @@
 #include "mixture.hpp"
 #include "profile.hpp"
 #include "progress.hpp"
-#include "report_doc.hpp"
-#include "tables.hpp"
+#include "types.hpp"
 
 namespace csolve {
 

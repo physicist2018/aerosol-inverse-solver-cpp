@@ -18,6 +18,7 @@
 #include "args.hpp"
 #include "batch.hpp"
 #include "json_value.hpp"
+#include "report_doc.hpp"  // csolve::ReportFigure
 #include "run_controller.hpp"  // csolve::app::RunController, csolve::app::LogLine
 #include "service.hpp"
 

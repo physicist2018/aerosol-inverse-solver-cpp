@@ -140,6 +140,9 @@ endif()
 set(CSOLVE_PCH_HEADER "${CMAKE_CURRENT_SOURCE_DIR}/src/pch.hpp")
 
 # --- core library --------------------------------------------------------
+# Pure computation: numeric primitives, the domain math and the compute entry
+# points. No filesystem, JSON parsing, file writers or rendering here - those
+# live in csolve_data / csolve_render below.
 add_library(csolve_core
   src/common.cpp
   src/spline.cpp
@@ -147,7 +150,6 @@ add_library(csolve_core
   src/basis.cpp
   src/monotone.cpp
   src/tables.cpp
-  src/tables_source.cpp
   src/kernels.cpp
   src/design.cpp
   src/inverse.cpp
@@ -158,37 +160,58 @@ add_library(csolve_core
   src/spectra.cpp
   src/mixture.cpp
   src/prepare.cpp
-  src/plot.cpp
-  src/plot_internal.cpp
-  src/batch_io.cpp
   src/batch_thin.cpp
   src/batch_lidar.cpp
-  src/batch_write.cpp
   src/batch_metrics.cpp
-  src/batch_report.cpp
   src/profile.cpp
-  src/json.cpp
   src/args.cpp
   src/console.cpp
-  src/report.cpp
-  src/report_doc.cpp
   src/service.cpp
-  src/embedded.cpp
-  ${CSOLVE_EMBED_SRC}
 )
 target_include_directories(csolve_core PUBLIC src)
-# Vendored, header-only Signalsmith plot (0BSD). SYSTEM keeps its warnings
-# out of the project's -Wall -Wextra -Wpedantic build.
-target_include_directories(csolve_core SYSTEM PRIVATE
-  "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
 target_link_libraries(csolve_core PUBLIC Eigen3::Eigen Threads::Threads)
 target_compile_features(csolve_core PUBLIC cxx_std_23)
-if(NOT CSOLVE_EMBED_BASES)
-  target_compile_definitions(csolve_core PRIVATE CSOLVE_NO_EMBEDDED_TABLES)
-endif()
-
 target_link_libraries(csolve_core PRIVATE csolve_warnings)
 target_precompile_headers(csolve_core PRIVATE "${CSOLVE_PCH_HEADER}")
+
+# --- data layer ----------------------------------------------------------
+# Everything that reads or writes structured data: cross-section table
+# repositories (files + embedded blob), the measurement/result JSON and the
+# batch file formats.
+add_library(csolve_data STATIC
+  src/tables_source.cpp
+  src/embedded.cpp
+  ${CSOLVE_EMBED_SRC}
+  src/json.cpp
+  src/batch_io.cpp
+  src/batch_write.cpp
+)
+target_include_directories(csolve_data PUBLIC src)
+target_link_libraries(csolve_data PUBLIC csolve_core)
+if(NOT CSOLVE_EMBED_BASES)
+  target_compile_definitions(csolve_data PRIVATE CSOLVE_NO_EMBEDDED_TABLES)
+endif()
+target_link_libraries(csolve_data PRIVATE csolve_warnings)
+target_precompile_headers(csolve_data PRIVATE "${CSOLVE_PCH_HEADER}")
+
+# --- render layer --------------------------------------------------------
+# SVG plot rendering plus the console/.docx/.odt report builders. Depends on
+# the model in csolve_core, never on csolve_data.
+add_library(csolve_render STATIC
+  src/plot.cpp
+  src/plot_internal.cpp
+  src/report.cpp
+  src/report_doc.cpp
+  src/batch_report.cpp
+)
+target_include_directories(csolve_render PUBLIC src)
+# Vendored, header-only Signalsmith plot (0BSD). SYSTEM keeps its warnings
+# out of the project's -Wall -Wextra -Wpedantic build.
+target_include_directories(csolve_render SYSTEM PRIVATE
+  "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
+target_link_libraries(csolve_render PUBLIC csolve_core)
+target_link_libraries(csolve_render PRIVATE csolve_warnings)
+target_precompile_headers(csolve_render PRIVATE "${CSOLVE_PCH_HEADER}")
 
 # --- shared application layer --------------------------------------------
 # Framework-agnostic orchestration used by every front-end (CLI adapters, the
@@ -210,7 +233,7 @@ add_library(csolve_app STATIC
 # gui/settings.cpp can see gui/settings.hpp; front-ends must not include gui/.
 target_include_directories(csolve_app PUBLIC app src)
 target_include_directories(csolve_app PRIVATE gui)
-target_link_libraries(csolve_app PUBLIC csolve_core)
+target_link_libraries(csolve_app PUBLIC csolve_core csolve_data csolve_render)
 if(WIN32)
   # GetProcessMemoryInfo lives in Psapi (app/process_memory.hpp).
   target_link_libraries(csolve_app PUBLIC psapi)
@@ -229,6 +252,8 @@ add_library(csolve_applib ALIAS csolve_app)
 # Opt-in because unity builds are sensitive to same-named internal-linkage
 # symbols across TUs (the test helpers already collide, hence csolve_tests is
 # deliberately left out) and the batch size trades parallelism for memory.
+# Only csolve_core is merged: data/render stay per-TU so their error strings
+# and small utilities keep one home.
 option(CSOLVE_UNITY_BUILD "Faster builds via a CMake unity build for csolve_core" OFF)
 if(CSOLVE_UNITY_BUILD)
   set_target_properties(csolve_core PROPERTIES
