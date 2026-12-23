@@ -62,7 +62,7 @@ add_library(csolve_webui_core STATIC
 )
 target_include_directories(csolve_webui_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_link_libraries(csolve_webui_core PUBLIC
-  csolve_core csolve_applib Threads::Threads)
+  csolve_core csolve_app Threads::Threads)
 target_link_libraries(csolve_webui_core PRIVATE csolve_warnings)
 target_precompile_headers(csolve_webui_core PRIVATE "${CSOLVE_PCH_HEADER}")
 
@@ -80,7 +80,7 @@ if(CSOLVE_BUILD_WASM)
   add_executable(csolve-wasm wasm_api.cpp)
   set_target_properties(csolve-wasm PROPERTIES OUTPUT_NAME "csolve-wasm")
   target_link_libraries(csolve-wasm PRIVATE
-    csolve_webui_core csolve_applib csolve_core csolve_warnings)
+    csolve_webui_core csolve_app csolve_core csolve_warnings)
   target_link_options(csolve-wasm PRIVATE
     --bind
     --pre-js "${CMAKE_CURRENT_SOURCE_DIR}/wasm/persist.js"
@@ -235,7 +235,7 @@ if(CSOLVE_BUILD_WEBUI OR CSOLVE_BUILD_WEBVIEW)
     set_target_properties(csolve-web PROPERTIES
       OUTPUT_NAME "aerosol-inverse-solver-cpp-web")
     target_link_libraries(csolve-web PRIVATE
-      csolve_webui_lib csolve_applib csolve_core csolve_warnings)
+      csolve_webui_lib csolve_app csolve_core csolve_warnings)
 
     if(NOT CSOLVE_EMBED_WEBUI)
       csolve_stage_webui_assets(csolve_web_assets "$<TARGET_FILE_DIR:csolve-web>")
@@ -285,7 +285,7 @@ if(CSOLVE_BUILD_WEBUI OR CSOLVE_BUILD_WEBVIEW)
     set_source_files_properties(webview_glue.cpp PROPERTIES COMPILE_FLAGS
       "$<$<CXX_COMPILER_ID:MSVC>:/std:c++20>$<$<NOT:$<CXX_COMPILER_ID:MSVC>>:-std=c++20>")
     target_link_libraries(csolve-webview PRIVATE
-      csolve_webui_lib csolve_applib csolve_core csolve_warnings webview::core)
+      csolve_webui_lib csolve_app csolve_core csolve_warnings webview::core)
     if(APPLE)
       find_library(CSOLVE_COCOA_FRAMEWORK Cocoa REQUIRED)
       find_library(CSOLVE_UNIFORMTYPE_FRAMEWORK UniformTypeIdentifiers REQUIRED)

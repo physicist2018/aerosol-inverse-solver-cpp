@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "job.hpp"
+#include "run_controller.hpp"
 
 #include <sstream>
 #include <utility>
 
 #include "console.hpp"
 
-namespace gui {
+namespace csolve::app {
 
 void LogStream::append(const char* s, std::size_t n) {
   std::lock_guard<std::mutex> lk(buf_->mu);
@@ -33,19 +33,20 @@ int LogStream::overflow(int c) {
   return c;
 }
 
-Job::Job() = default;
+RunController::RunController() = default;
 
-Job::~Job() { join(); }
+RunController::~RunController() { join(); }
 
-void Job::clearResults() {
+void RunController::clearResults() {
   std::lock_guard<std::mutex> lk(resultMu_);
   result_.reset();
   batch_.reset();
   error_.clear();
 }
 
-void Job::startSingle(const csolve::Args& args,
-                      const csolve::MeasurementInput& input, bool demo) {
+void RunController::startSingle(const csolve::Args& args,
+                                const csolve::MeasurementInput& input,
+                                bool demo) {
   if (running_.load(std::memory_order_acquire)) return;
   joinIfDone();
   clearResults();
@@ -55,7 +56,7 @@ void Job::startSingle(const csolve::Args& args,
     std::lock_guard<std::mutex> lk(progressMu_);
     progress_ = csolve::Progress{};
   }
-  kind_ = JobKind::Single;
+  kind_ = RunKind::Single;
   finished_.store(false, std::memory_order_release);
   running_.store(true, std::memory_order_release);
 
@@ -102,7 +103,7 @@ void Job::startSingle(const csolve::Args& args,
   }
 }
 
-void Job::startBatch(const csolve::Args& args) {
+void RunController::startBatch(const csolve::Args& args) {
   if (running_.load(std::memory_order_acquire)) return;
   joinIfDone();
   clearResults();
@@ -112,7 +113,7 @@ void Job::startBatch(const csolve::Args& args) {
     std::lock_guard<std::mutex> lk(progressMu_);
     progress_ = csolve::Progress{};
   }
-  kind_ = JobKind::Batch;
+  kind_ = RunKind::Batch;
   finished_.store(false, std::memory_order_release);
   running_.store(true, std::memory_order_release);
 
@@ -157,20 +158,20 @@ void Job::startBatch(const csolve::Args& args) {
   }
 }
 
-void Job::cancel() { cancelToken_.cancel(); }
+void RunController::cancel() { cancelToken_.cancel(); }
 
-void Job::joinIfDone() {
+void RunController::joinIfDone() {
   if (finished_.load(std::memory_order_acquire) && worker_.joinable())
     worker_.join();
 }
 
-void Job::join() {
+void RunController::join() {
   cancel();
   if (worker_.joinable()) worker_.join();
   running_.store(false, std::memory_order_release);
 }
 
-std::vector<LogLine> Job::takeLog() {
+std::vector<LogLine> RunController::takeLog() {
   std::vector<LogLine> out;
   std::lock_guard<std::mutex> lk(log_->mu);
   out.reserve(log_->lines.size());
@@ -181,23 +182,23 @@ std::vector<LogLine> Job::takeLog() {
   return out;
 }
 
-void Job::clearLog() {
+void RunController::clearLog() {
   std::lock_guard<std::mutex> lk(log_->mu);
   log_->lines.clear();
   log_->pending.clear();
 }
 
-csolve::Progress Job::progress() const {
+csolve::Progress RunController::progress() const {
   std::lock_guard<std::mutex> lk(progressMu_);
   return progress_;
 }
 
-std::string Job::error() const {
+std::string RunController::error() const {
   std::lock_guard<std::mutex> lk(resultMu_);
   return error_;
 }
 
-std::optional<csolve::RunResult> Job::takeResult() {
+std::optional<csolve::RunResult> RunController::takeResult() {
   joinIfDone();
   std::lock_guard<std::mutex> lk(resultMu_);
   std::optional<csolve::RunResult> out = std::move(result_);
@@ -205,7 +206,7 @@ std::optional<csolve::RunResult> Job::takeResult() {
   return out;
 }
 
-std::optional<csolve::BatchResult> Job::takeBatchResult() {
+std::optional<csolve::BatchResult> RunController::takeBatchResult() {
   joinIfDone();
   std::lock_guard<std::mutex> lk(resultMu_);
   std::optional<csolve::BatchResult> out = std::move(batch_);
@@ -213,4 +214,4 @@ std::optional<csolve::BatchResult> Job::takeBatchResult() {
   return out;
 }
 
-}  // namespace gui
+}  // namespace csolve::app

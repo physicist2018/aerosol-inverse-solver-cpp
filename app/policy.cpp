@@ -1,15 +1,18 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "tasks.hpp"
+#include "policy.hpp"
 
 #include <cmath>
 #include <filesystem>
 #include <stdexcept>
 #include <string>
 #include <system_error>
+#include <utility>
 #include <vector>
 
 #include "common.hpp"
+#include "json.hpp"
 #include "mixture.hpp"
+#include "platform_paths.hpp"
 #include "plot.hpp"
 
 namespace fs = std::filesystem;
@@ -17,11 +20,6 @@ namespace fs = std::filesystem;
 namespace csolve::app {
 
 namespace {
-
-std::string toUtf8(const fs::path& p) {
-  const std::u8string u8 = p.u8string();
-  return std::string(reinterpret_cast<const char*>(u8.data()), u8.size());
-}
 
 // Forces SVG where the desktop app does: the native backend only emits SVG,
 // and reports embed SVG figures.
@@ -49,6 +47,24 @@ void normalizeArgs(Args& a) {
     a.sphereFrac = 0.5;
 }
 
+void validateAndNormalize(Args& a, std::vector<std::string>& warnings) {
+  normalizeArgs(a);
+  for (std::string& w :
+       validateArgs(a, !a.tables.empty(), a.sphereFracSet))
+    warnings.push_back(std::move(w));
+  if (!a.tables.empty() && isMixedType(a.type))
+    throw std::runtime_error(
+        "Смесь sphere+... несовместима с внешним каталогом таблиц");
+}
+
+void prepareSingleRequest(Args& a, const MeasurementInput& input, bool demo,
+                          std::vector<std::string>& warnings) {
+  validateAndNormalize(a, warnings);
+  if (!demo && input.channels.empty())
+    throw std::runtime_error(
+        "Нет измеренных каналов: заполните редактор JSON");
+}
+
 std::vector<std::string> prepareBatchArgs(Args& a, bool batchReport) {
   normalizeArgs(a);
   std::vector<std::string> warnings;
@@ -62,7 +78,7 @@ std::vector<std::string> prepareBatchArgs(Args& a, bool batchReport) {
   std::error_code ec;
   fs::path cwd = fs::current_path(ec);
   if (ec) cwd = fs::path(".");
-  a.batchOutDir = a.outDir.empty() ? toUtf8(cwd) : a.outDir;
+  a.batchOutDir = a.outDir.empty() ? pathToUtf8(cwd) : a.outDir;
   a.report.clear();
   return warnings;
 }
@@ -81,7 +97,7 @@ Args autoSaveSingle(const RunResult& r, Args a, std::vector<ReportFigure>& figur
   exportJson(r, a, con);
   figures = exportPlots(r, a, con);
   for (ReportFigure& f : figures)
-    f.path = toUtf8(fs::absolute(fs::path(f.path)));
+    f.path = pathToUtf8(fs::absolute(fs::path(f.path)));
   return a;
 }
 

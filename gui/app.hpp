@@ -10,11 +10,16 @@
 #include "args.hpp"
 #include "batch.hpp"
 #include "file_dialog.hpp"
-#include "job.hpp"
 #include "json.hpp"
+#include "run_controller.hpp"
 #include "service.hpp"
 
 namespace gui {
+
+// The background run controller and the log line type live in the shared
+// application layer now; these aliases keep the GUI call sites unchanged.
+using Job = csolve::app::RunController;
+using LogLine = csolve::app::LogLine;
 
 class App {
  public:

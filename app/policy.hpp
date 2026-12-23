@@ -1,11 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
-// GUI-agnostic orchestration shared by the desktop (Dear ImGui) and web
-// front-ends. These helpers hold the "policy" that used to live inside
-// gui::App: argument normalisation performed by the parameters form, batch
-// output preparation, automatic result saving and the batch report writer.
-// Both front-ends call exactly these functions so they stay in lock-step.
+// GUI-agnostic orchestration shared by every front-end (CLI adapters, the
+// desktop Dear ImGui app and the browser/WebView clients). These helpers hold
+// the "policy" that used to live inside gui::App: argument normalisation
+// performed by the parameters form, batch output preparation, automatic
+// result saving and the batch report writer. All front-ends call exactly
+// these functions so they stay in lock-step.
 
 #include <string>
 #include <vector>
@@ -13,16 +14,33 @@
 #include "args.hpp"
 #include "batch.hpp"
 #include "console.hpp"
+#include "json.hpp"
 #include "report_doc.hpp"
 #include "service.hpp"
 
 namespace csolve::app {
 
-// Idempotent normalisation applied before any run:
+// Idempotent normalisation applied to a validated argument set:
 //   * monotone inversion always solves with non-negativity;
 //   * an enabled sphere fraction without a finite value defaults to 0.5
 //     (mirrors the parameters form).
 void normalizeArgs(Args& a);
+
+// The single documented run policy of the UI front-ends, in order:
+//   1. normalizeArgs() — mirrors what both parameters forms already do;
+//   2. validateArgs() — remaining invalid options throw exactly as before;
+//   3. the mixture + external-tables check.
+// Warnings collected along the way are appended to `warnings`; they are
+// filled before any throw so a caller can log them either way. (CLI parsing
+// keeps its historical validate-only order inside parseArgs(); for its
+// inputs the two orders are equivalent.)
+void validateAndNormalize(Args& a, std::vector<std::string>& warnings);
+
+// Single-run request: validateAndNormalize() plus the "measured channels"
+// check (skipped in demo mode). Throws std::runtime_error with the exact
+// messages the GUI and web front-ends have always shown.
+void prepareSingleRequest(Args& a, const MeasurementInput& input, bool demo,
+                          std::vector<std::string>& warnings);
 
 // Batch run preparation. Normalises the arguments, forces SVG when the
 // internal backend or a report is used, resolves `batchOutDir` (current

@@ -19,7 +19,9 @@
 #include <imgui_stdlib.h>
 
 #include "app_detail.hpp"
-#include "tasks.hpp"
+#include "export_service.hpp"
+#include "platform_paths.hpp"
+#include "policy.hpp"
 #include "common.hpp"
 #include "console.hpp"
 #include "mixture.hpp"
@@ -34,28 +36,24 @@ namespace {
 
 namespace fs = std::filesystem;
 
+using csolve::app::pathFromUtf8;
+using csolve::app::pathToUtf8;
+using csolve::app::readTextFile;
+using csolve::app::writeTextFile;
+
 }  // namespace
 
 void App::startSingle() {
   if (job_.running()) return;
   csolve::Args a = args_;
+  std::vector<std::string> warnings;
   try {
-    for (const std::string& warning :
-         csolve::validateArgs(a, !a.tables.empty(), a.sphereFracSet))
-      addLog(warning, true);
+    csolve::app::prepareSingleRequest(a, input_, demo_, warnings);
   } catch (const std::exception& e) {
     setError(e.what());
     return;
   }
-  if (!a.tables.empty() && csolve::isMixedType(a.type)) {
-    setError("Смесь sphere+... несовместима с внешним каталогом таблиц");
-    return;
-  }
-  csolve::app::normalizeArgs(a);
-  if (!demo_ && input_.channels.empty()) {
-    setError("Нет измеренных каналов: заполните редактор JSON");
-    return;
-  }
+  for (const std::string& warning : warnings) addLog(warning, true);
   args_ = a;
   lastSingleFigures_.clear();
   jobDrained_ = false;
@@ -67,18 +65,14 @@ void App::startSingle() {
 void App::startBatch() {
   if (job_.running()) return;
   csolve::Args a = args_;
+  std::vector<std::string> warnings;
   try {
-    for (const std::string& warning :
-         csolve::validateArgs(a, !a.tables.empty(), a.sphereFracSet))
-      addLog(warning, true);
+    csolve::app::validateAndNormalize(a, warnings);
   } catch (const std::exception& e) {
     setError(e.what());
     return;
   }
-  if (!a.tables.empty() && csolve::isMixedType(a.type)) {
-    setError("Смесь sphere+... несовместима с внешним каталогом таблиц");
-    return;
-  }
+  for (const std::string& warning : warnings) addLog(warning, true);
 
   bool haveText = batchLoaded_ || !batchText_.empty();
   if (!haveText && batchPath_.empty()) {
@@ -238,9 +232,8 @@ void App::saveSingleResult() {
 void App::exportJsonResult(const std::string& path) {
   if (!result_) return;
   try {
-    csolve::writeJsonResult(path, result_->sols, result_->profile,
-                            result_->channels, result_->g1, result_->nonType,
-                            args_.sphereFracSet);
+    csolve::app::ExportOutcome outcome;
+    csolve::app::exportResultJson(*result_, args_, path, outcome);
     status_ = "JSON результата сохранён";
     addLog("Результат JSON: " + path);
   } catch (const std::exception& e) {
@@ -251,21 +244,13 @@ void App::exportJsonResult(const std::string& path) {
 void App::exportPlotsResult(const std::string& path) {
   if (!result_) return;
   try {
-    std::ostringstream out, err;
-    csolve::Console con(out, err, false);
-    csolve::Args a = args_;
-    a.noPlot = false;
-    a.outDir.clear();
-    a.out = path;
-    a.plotFormat = "svg";
-    a.report.clear();
-    csolve::exportPlots(*result_, a, con);
-    std::error_code ec;
-    if (!fs::exists(pathFromUtf8(path), ec))
+    csolve::app::ExportOutcome outcome;
+    csolve::app::exportResultPlots(*result_, args_, path, outcome);
+    if (!outcome.saved)
       addLog("Графики не сохранены: " + path, true);
     else
       status_ = "Графики сохранены";
-    addLog(out.str());
+    addLog(outcome.out);
   } catch (const std::exception& e) {
     setError(e.what());
   }
@@ -274,45 +259,16 @@ void App::exportPlotsResult(const std::string& path) {
 void App::exportReportResult(const std::string& path) {
   if (!result_) return;
   try {
-    std::ostringstream out, err;
-    csolve::Console con(out, err, false);
-    csolve::Args a = args_;
-    a.noPlot = false;
-    a.report = path;
-    a.out.clear();
-    a.plotFormat = "svg";
-    a.outDir.clear();
-
-    // Prefer the plots already written to disk after the run (the "write plots
-    // to files" option); regenerate only when they are missing.
-    std::vector<csolve::ReportFigure> figures;
-    bool reuse = !lastSingleFigures_.empty();
-    std::error_code fec;
-    for (const csolve::ReportFigure& f : lastSingleFigures_)
-      if (!fs::exists(pathFromUtf8(f.path), fec)) {
-        reuse = false;
-        break;
-      }
-    if (reuse) {
-      figures = lastSingleFigures_;
-    } else {
-      const fs::path parent = pathFromUtf8(path).parent_path();
-      a.out = pathToUtf8(parent.empty() ? fs::path("csolve_result.svg")
-                                        : parent / "csolve_result.svg");
-      figures = csolve::exportPlots(*result_, a, con);
-    }
     std::string logText, warnText;
     for (const LogLine& line : log_) {
       std::string& dst = line.warning ? warnText : logText;
       dst += line.text;
       dst += '\n';
     }
-    if (!err.str().empty()) {
-      warnText += err.str();
-      if (warnText.back() != '\n') warnText += '\n';
-    }
-    csolve::exportReport(*result_, a, con, figures, logText, warnText);
-    addLog(out.str());
+    csolve::app::ExportOutcome outcome;
+    csolve::app::exportResultReport(*result_, args_, path, lastSingleFigures_,
+                                    logText, warnText, outcome);
+    addLog(outcome.out);
     status_ = "Отчёт сохранён";
   } catch (const std::exception& e) {
     setError(e.what());
@@ -335,13 +291,13 @@ void App::exportBatchReportResult(const std::string& path) {
       dst += line.text;
       dst += '\n';
     }
-    std::ostringstream out, err;
-    csolve::Console con(out, err, false);
+    csolve::app::ExportOutcome outcome;
     // The path already carries the output directory chosen by the user, so no
     // extra base directory is applied here.
-    csolve::app::writeBatchReport(*batchResult_, path, logText, warnText, con);
-    addLog(out.str());
-    if (!err.str().empty()) addLog(err.str(), true);
+    csolve::app::exportBatchReportDoc(*batchResult_, path, logText, warnText,
+                                      outcome);
+    addLog(outcome.out);
+    if (!outcome.err.empty()) addLog(outcome.err, true);
     status_ = "Отчёт batch сохранён";
     addLog("Отчёт batch: " + path);
   } catch (const std::exception& e) {

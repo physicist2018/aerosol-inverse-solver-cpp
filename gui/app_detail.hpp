@@ -11,9 +11,6 @@
 
 namespace gui {
 
-const char* stageName(csolve::Stage s);
-std::string readTextFile(const std::string& path);
-void writeTextFile(const std::string& path, const std::string& text);
 int typeIndex(const std::string& type);
 std::string batchColumnName(const csolve::BatchChannel& ch);
 bool pathField(const char* label, std::string* value, const char* id);

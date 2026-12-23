@@ -17,8 +17,8 @@
 
 #include "args.hpp"
 #include "batch.hpp"
-#include "job.hpp"  // gui::Job, gui::LogLine
 #include "json_value.hpp"
+#include "run_controller.hpp"  // csolve::app::RunController, csolve::app::LogLine
 #include "service.hpp"
 
 namespace webui {
@@ -117,13 +117,13 @@ class Session {
   bool batchDirty_ = false;
   csolve::BatchInput batchInput_;
 
-  gui::Job job_;
+  csolve::app::RunController job_;
   bool jobDrained_ = true;
   std::optional<csolve::RunResult> result_;
   std::optional<csolve::BatchResult> batchResult_;
   std::vector<csolve::ReportFigure> lastSingleFigures_;
 
-  std::deque<gui::LogLine> log_;
+  std::deque<csolve::app::LogLine> log_;
   std::size_t logBase_ = 0;   // sequence number of log_.front()
   std::size_t logTotal_ = 0;  // total lines ever appended
   std::string status_ = "Готово";

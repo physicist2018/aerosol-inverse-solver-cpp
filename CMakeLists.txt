@@ -191,19 +191,34 @@ target_link_libraries(csolve_core PRIVATE csolve_warnings)
 target_precompile_headers(csolve_core PRIVATE "${CSOLVE_PCH_HEADER}")
 
 # --- shared application layer --------------------------------------------
-# Framework-agnostic orchestration used by both the desktop (Dear ImGui) and
-# the browser (csolve-web) front-ends: the worker job, settings persistence,
-# memory probe and the run/save policy helpers. None of these pull in ImGui or
-# any windowing dependency, so headless targets can link them too.
-add_library(csolve_applib STATIC
-  gui/job.cpp
+# Framework-agnostic orchestration used by every front-end (CLI adapters, the
+# desktop Dear ImGui app and the browser/WebView clients): the background run
+# controller, platform paths, settings persistence, the run/export policy
+# helpers, the memory probe and the shared stage captions. None of these pull
+# in ImGui, httplib or any windowing dependency, so headless targets can link
+# them too.
+add_library(csolve_app STATIC
+  app/run_controller.cpp
+  app/platform_paths.cpp
+  app/policy.cpp
+  app/export_service.cpp
+  app/stage_name.cpp
   gui/settings.cpp
-  applib/tasks.cpp
 )
-target_include_directories(csolve_applib PUBLIC src gui applib)
-target_link_libraries(csolve_applib PUBLIC csolve_core)
-target_link_libraries(csolve_applib PRIVATE csolve_warnings)
-target_precompile_headers(csolve_applib PRIVATE "${CSOLVE_PCH_HEADER}")
+# PUBLIC: app + src (the model headers every UI needs). PRIVATE: gui, only so
+# gui/settings.cpp can see gui/settings.hpp; front-ends must not include gui/.
+target_include_directories(csolve_app PUBLIC app src)
+target_include_directories(csolve_app PRIVATE gui)
+target_link_libraries(csolve_app PUBLIC csolve_core)
+if(WIN32)
+  # GetProcessMemoryInfo lives in Psapi (app/process_memory.hpp).
+  target_link_libraries(csolve_app PUBLIC psapi)
+endif()
+target_link_libraries(csolve_app PRIVATE csolve_warnings)
+target_precompile_headers(csolve_app PRIVATE "${CSOLVE_PCH_HEADER}")
+
+# Compatibility alias for the previous target name.
+add_library(csolve_applib ALIAS csolve_app)
 
 # --- optional unity build (big compile-time win) -------------------------
 # Merging csolve_core's translation units into batches lets the compiler
@@ -245,7 +260,7 @@ if(CSOLVE_BUILD_TESTS)
     tests/test_progress.cpp
     tests/test_parallel.cpp
   )
-  target_link_libraries(csolve_tests PRIVATE csolve_core csolve_applib csolve_warnings)
+  target_link_libraries(csolve_tests PRIVATE csolve_core csolve_app csolve_warnings)
   target_include_directories(csolve_tests PRIVATE tests gui)
   target_compile_definitions(csolve_tests PRIVATE
     CSOLVE_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")

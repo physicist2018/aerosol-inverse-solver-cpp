@@ -15,18 +15,8 @@
 #include <system_error>
 #include <utility>
 
-#if defined(_WIN32)
-#ifndef NOMINMAX
-#define NOMINMAX
-#endif
-#include <windows.h>
-#elif defined(__APPLE__)
-#include <mach-o/dyld.h>
-#elif defined(__linux__)
-#include <unistd.h>
-#endif
-
 #include "common.hpp"
+#include "platform_paths.hpp"
 
 namespace gui {
 
@@ -34,57 +24,8 @@ namespace {
 
 namespace fs = std::filesystem;
 
-std::string toUtf8(const fs::path& p) {
-#if defined(__cpp_lib_char8_t)
-  const auto u8 = p.u8string();
-  return std::string(reinterpret_cast<const char*>(u8.data()), u8.size());
-#else
-  return p.u8string();
-#endif
-}
-
-// Directory of the running executable; last-resort fallback for the
-// configuration directory when no per-user location is available.
-fs::path executableDir() {
-#if defined(_WIN32)
-  std::wstring buf(MAX_PATH, L'\0');
-  for (;;) {
-    const DWORD n =
-        GetModuleFileNameW(nullptr, buf.data(), static_cast<DWORD>(buf.size()));
-    if (n == 0) return {};
-    if (n < buf.size()) {
-      buf.resize(n);
-      return fs::path(buf).parent_path();
-    }
-    buf.resize(buf.size() * 2);
-  }
-#elif defined(__APPLE__)
-  uint32_t size = 0;
-  _NSGetExecutablePath(nullptr, &size);
-  std::string buf(size, '\0');
-  if (_NSGetExecutablePath(buf.data(), &size) != 0) return {};
-  buf.resize(size);
-  std::error_code ec;
-  const fs::path resolved = fs::canonical(fs::path(buf), ec);
-  return (ec ? fs::path(buf) : resolved).parent_path();
-#elif defined(__linux__)
-  std::error_code ec;
-  const fs::path exe = fs::read_symlink("/proc/self/exe", ec);
-  return ec ? fs::path{} : exe.parent_path();
-#else
-  return {};
-#endif
-}
-
-#if defined(__APPLE__)
-// Per-user configuration: the bundle itself may be read-only
-// (Gatekeeper translocation) or installed system-wide.
-fs::path appSupportDir() {
-  if (const char* home = std::getenv("HOME"); home != nullptr && *home != '\0')
-    return fs::path(home) / "Library" / "Application Support" / "csolve-gui";
-  return {};
-}
-#endif
+using csolve::app::pathToUtf8;
+using csolve::app::settingsPath;
 
 std::string oneLine(std::string value) {
   for (char& c : value)
@@ -148,41 +89,13 @@ bool split2(const std::string& text, std::string& a, std::string& b) {
 
 }  // namespace
 
-fs::path configDir() {
-  if (const char* override = std::getenv("CSOLVE_GUI_CONFIG");
-      override != nullptr && *override != '\0')
-    return fs::path(override);
-#if defined(__APPLE__)
-  const fs::path support = appSupportDir();
-  if (!support.empty()) return support;
-#elif defined(_WIN32)
-  if (const char* appdata = std::getenv("APPDATA");
-      appdata != nullptr && *appdata != '\0')
-    return fs::path(appdata) / "csolve-gui";
-#elif defined(__linux__)
-  if (const char* xdg = std::getenv("XDG_CONFIG_HOME");
-      xdg != nullptr && *xdg != '\0')
-    return fs::path(xdg) / "csolve-gui";
-  if (const char* home = std::getenv("HOME"); home != nullptr && *home != '\0')
-    return fs::path(home) / ".config" / "csolve-gui";
-#endif
-  // Portable fallback: keep the configuration next to the executable.
-  const fs::path exe = executableDir();
-  if (!exe.empty()) return exe;
-  std::error_code ec;
-  const fs::path cwd = fs::current_path(ec);
-  return ec ? fs::path(".") : cwd;
-}
-
-fs::path settingsPath() { return configDir() / "settings.ini"; }
-
 std::string imguiIniPath() {
-  return toUtf8(configDir() / "imgui.ini");
+  return pathToUtf8(csolve::app::configDir() / "imgui.ini");
 }
 
 bool saveSettings(const GuiSettings& s, std::string* error) {
   std::error_code ec;
-  fs::create_directories(configDir(), ec);
+  fs::create_directories(csolve::app::configDir(), ec);
   if (ec) {
     if (error != nullptr)
       *error = "не удалось создать каталог настроек: " + ec.message();
@@ -335,14 +248,14 @@ bool saveSettings(const GuiSettings& s, std::string* error) {
   std::ofstream file(tmpPath, std::ios::binary | std::ios::trunc);
   if (!file) {
     if (error != nullptr)
-      *error = "не удалось открыть файл настроек: " + toUtf8(finalPath);
+      *error = "не удалось открыть файл настроек: " + pathToUtf8(finalPath);
     return false;
   }
   file << out.str();
   file.close();
   if (!file) {
     if (error != nullptr)
-      *error = "не удалось записать файл настроек: " + toUtf8(finalPath);
+      *error = "не удалось записать файл настроек: " + pathToUtf8(finalPath);
     std::error_code ecRemove;
     fs::remove(tmpPath, ecRemove);
     return false;
@@ -351,7 +264,7 @@ bool saveSettings(const GuiSettings& s, std::string* error) {
   fs::rename(tmpPath, finalPath, ecRename);
   if (ecRename) {
     if (error != nullptr)
-      *error = "не удалось сохранить файл настроек: " + toUtf8(finalPath) +
+      *error = "не удалось сохранить файл настроек: " + pathToUtf8(finalPath) +
                ": " + ecRename.message();
     std::error_code ecRemove;
     fs::remove(tmpPath, ecRemove);

@@ -22,7 +22,7 @@
 #include <fstream>
 #endif
 
-namespace gui {
+namespace csolve::app {
 
 // Current resident memory (working set) of this process, in bytes, or 0 if the
 // value cannot be queried. This is the figure an OS task manager shows as
@@ -73,4 +73,4 @@ inline std::string formatMemoryBytes(std::size_t bytes) {
   return buf;
 }
 
-}  // namespace gui
+}  // namespace csolve::app

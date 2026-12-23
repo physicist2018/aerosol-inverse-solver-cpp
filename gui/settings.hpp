@@ -6,6 +6,7 @@
 
 #include "args.hpp"
 #include "json.hpp"
+#include "platform_paths.hpp"
 
 namespace gui {
 
@@ -31,13 +32,8 @@ struct GuiSettings {
   int selectedM = 0;
 };
 
-// Per-user configuration directory:
-//   macOS  ~/Library/Application Support/csolve-gui
-//   Windows %APPDATA%/csolve-gui
-//   Linux  $XDG_CONFIG_HOME/csolve-gui or ~/.config/csolve-gui
-// CSOLVE_GUI_CONFIG overrides it (useful for tests/portable installs).
-std::filesystem::path configDir();
-std::filesystem::path settingsPath();
+// Per-user configuration directory: see csolve::app::configDir()
+// (app/platform_paths.hpp). `imguiIniPath` is the GUI-only layout file.
 std::string imguiIniPath();
 
 bool loadSettings(GuiSettings& settings, std::string* error = nullptr);

@@ -25,6 +25,7 @@
 #include "parallel.hpp"
 #include "plot.hpp"
 #include "plot_views.hpp"
+#include "platform_paths.hpp"
 #include "process_memory.hpp"
 #include "settings.hpp"
 
@@ -32,56 +33,12 @@ namespace gui {
 
 namespace fs = std::filesystem;
 
-const char* stageName(csolve::Stage s) {
-  switch (s) {
-    case csolve::Stage::Prepare:
-      return "Подготовка таблиц";
-    case csolve::Stage::Design:
-      return "Построение матриц";
-    case csolve::Stage::Scan:
-      return "Сканирование решений";
-    case csolve::Stage::Output:
-      return "Расчёт результатов";
-    case csolve::Stage::Spectra:
-      return "Спектры";
-    case csolve::Stage::Done:
-      return "Готово";
-  }
-  return "";
-}
-
-std::string readTextFile(const std::string& path) {
-  std::ifstream in(pathFromUtf8(path), std::ios::binary);
-  if (!in) throw std::runtime_error("failed to open file: " + path);
-  std::ostringstream ss;
-  ss << in.rdbuf();
-  return ss.str();
-}
-
-void writeTextFile(const std::string& path, const std::string& text) {
-  // Write to a temporary file and rename, so a crash or disk-full cannot
-  // corrupt an existing document.
-  const fs::path finalPath = pathFromUtf8(path);
-  fs::path tmpPath = finalPath;
-  tmpPath += ".tmp";
-  std::ofstream out(tmpPath, std::ios::binary | std::ios::trunc);
-  if (!out) throw std::runtime_error("failed to open file for writing: " + path);
-  out << text;
-  out.close();
-  if (!out) {
-    std::error_code ec;
-    fs::remove(tmpPath, ec);
-    throw std::runtime_error("failed to write file: " + path);
-  }
-  std::error_code ec;
-  fs::rename(tmpPath, finalPath, ec);
-  if (ec) {
-    std::error_code ecRemove;
-    fs::remove(tmpPath, ecRemove);
-    throw std::runtime_error("failed to replace file: " + path + ": " +
-                             ec.message());
-  }
-}
+using csolve::app::formatMemoryBytes;
+using csolve::app::pathFromUtf8;
+using csolve::app::pathToUtf8;
+using csolve::app::processMemoryBytes;
+using csolve::app::readTextFile;
+using csolve::app::writeTextFile;
 
 int typeIndex(const std::string& type) {
   static const char* types[] = {"sphere",          "spheroid",

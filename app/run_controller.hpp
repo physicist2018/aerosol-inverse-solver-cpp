@@ -1,6 +1,11 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 
+// Background run controller shared by every front-end (CLI helpers, Dear
+// ImGui desktop app, browser UI and WebView). It owns the worker thread,
+// the cancel token, progress, the captured console log and the result of
+// one solver job (single or batch). The UI polls it and moves results out.
+
 #include <atomic>
 #include <deque>
 #include <memory>
@@ -20,7 +25,7 @@
 #include "service.hpp"
 #include "worker_thread.hpp"
 
-namespace gui {
+namespace csolve::app {
 
 struct LogLine {
   std::string text;
@@ -50,22 +55,22 @@ class LogStream : public std::streambuf {
   bool warning_;
 };
 
-enum class JobKind { Single, Batch };
+enum class RunKind { Single, Batch };
 
 // Runs one solver job on a worker thread. The UI must create it on the main
 // thread and poll it from the frame loop; results are moved out after the
 // worker finishes.
-class Job {
+class RunController {
  public:
-  Job();
-  ~Job();
+  RunController();
+  ~RunController();
 
-  Job(const Job&) = delete;
-  Job& operator=(const Job&) = delete;
+  RunController(const RunController&) = delete;
+  RunController& operator=(const RunController&) = delete;
 
   bool running() const { return running_.load(std::memory_order_acquire); }
   bool finished() const { return finished_.load(std::memory_order_acquire); }
-  JobKind kind() const { return kind_; }
+  RunKind kind() const { return kind_; }
 
   void startSingle(const csolve::Args& args,
                    const csolve::MeasurementInput& input, bool demo);
@@ -97,7 +102,7 @@ class Job {
   WorkerThread worker_;
   std::atomic<bool> running_{false};
   std::atomic<bool> finished_{false};
-  JobKind kind_ = JobKind::Single;
+  RunKind kind_ = RunKind::Single;
   csolve::CancelToken cancelToken_;
 
   mutable std::mutex progressMu_;
@@ -109,4 +114,4 @@ class Job {
   std::string error_;
 };
 
-}  // namespace gui
+}  // namespace csolve::app

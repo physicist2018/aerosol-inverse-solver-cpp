@@ -35,6 +35,7 @@
 
 #include "app.hpp"
 #include "fonts.hpp"
+#include "platform_paths.hpp"
 #include "settings.hpp"
 
 namespace {
@@ -117,7 +118,7 @@ int main(int argc, char** argv) {
   std::string iniPath;
   if (!selftest) {
     std::error_code ec;
-    std::filesystem::create_directories(gui::configDir(), ec);
+    std::filesystem::create_directories(csolve::app::configDir(), ec);
     iniPath = gui::imguiIniPath();
     // Migrate a layout saved by older versions in the working directory.
     if (!std::filesystem::exists(iniPath, ec) &&

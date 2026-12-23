@@ -26,6 +26,7 @@
 #include "plot_views.hpp"
 #include "process_memory.hpp"
 #include "settings.hpp"
+#include "stage_name.hpp"
 
 namespace gui {
 
@@ -273,7 +274,8 @@ void App::drawLog() {
   ImGui::Begin("Лог");
   const csolve::Progress p = job_.progress();
   if (job_.running()) {
-    ImGui::Text("Стадия: %s", stageName(p.stage));
+    ImGui::Text("Стадия: %s",
+                csolve::app::stageName(p.stage, csolve::app::StageNameStyle::Desktop));
     char overlay[64];
     if (p.fraction >= 0.0)
       std::snprintf(overlay, sizeof(overlay), "%.0f%%", p.fraction * 100.0);

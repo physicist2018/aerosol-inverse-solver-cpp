@@ -16,7 +16,7 @@
 #include <pthread.h>
 #endif
 
-namespace gui {
+namespace csolve::app {
 
 // std::thread uses the platform default stack (512 KiB on macOS), which is too
 // small for the solver's stack-allocated Eigen matrices. This wrapper creates a
@@ -104,4 +104,4 @@ class WorkerThread {
 #endif
 };
 
-}  // namespace gui
+}  // namespace csolve::app

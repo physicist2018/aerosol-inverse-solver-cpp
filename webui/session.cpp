@@ -10,14 +10,16 @@
 #include <utility>
 
 #include "console.hpp"
+#include "export_service.hpp"
 #include "json.hpp"
 #include "mixture.hpp"
 #include "parallel.hpp"
+#include "platform_paths.hpp"
 #include "plot.hpp"
+#include "policy.hpp"
 #include "process_memory.hpp"
-#include "settings.hpp"
+#include "stage_name.hpp"
 #include "state_json.hpp"
-#include "tasks.hpp"
 #include "view_model.hpp"
 
 namespace fs = std::filesystem;
@@ -31,23 +33,11 @@ std::string toUtf8(const fs::path& p) {
   return std::string(reinterpret_cast<const char*>(u8.data()), u8.size());
 }
 
-const char* stageName(csolve::Stage s) {
-  switch (s) {
-    case csolve::Stage::Prepare:
-      return "Подготовка";
-    case csolve::Stage::Design:
-      return "Построение матриц";
-    case csolve::Stage::Scan:
-      return "Перебор решений";
-    case csolve::Stage::Output:
-      return "Профиль";
-    case csolve::Stage::Spectra:
-      return "Спектры";
-    default:
-      return "Готово";
-  }
-}
-
+// Web-specific file helpers: `readFile` reports a missing/unreadable file as
+// an empty document (the "файл не найден или пуст" check lives at the call
+// site) and `writeFile` creates parent directories. The generic
+// csolve::app::readTextFile/writeTextFile stay available for the rest of the
+// layer; these two are slated for Phase 3 (JSON workspace persistence).
 std::string readFile(const fs::path& path) {
   std::ifstream in(path, std::ios::binary);
   std::ostringstream ss;
@@ -65,7 +55,7 @@ void writeFile(const fs::path& path, const std::string& text) {
   if (!out) throw std::runtime_error("write failed: " + toUtf8(path));
 }
 
-fs::path statePath() { return gui::configDir() / "web-state.json"; }
+fs::path statePath() { return csolve::app::configDir() / "web-state.json"; }
 
 }  // namespace
 
@@ -87,7 +77,7 @@ Session::~Session() {
 // ---- logging ------------------------------------------------------------
 
 void Session::appendLogLocked(std::string text, bool warning) {
-  log_.push_back(gui::LogLine{std::move(text), warning});
+  log_.push_back(csolve::app::LogLine{std::move(text), warning});
   ++logTotal_;
   while (log_.size() > 5000) {
     log_.pop_front();
@@ -109,7 +99,7 @@ void Session::appendTextLocked(const std::string& text, bool warning) {
 
 std::string Session::consoleLogTextLocked(bool warnings) const {
   std::string out;
-  for (const gui::LogLine& line : log_) {
+  for (const csolve::app::LogLine& line : log_) {
     if (line.warning != warnings) continue;
     out += line.text;
     out += '\n';
@@ -123,7 +113,7 @@ void Session::pollLoop() {
   while (!stop_.load(std::memory_order_acquire)) {
     {
       std::lock_guard<std::mutex> lk(mu_);
-      for (gui::LogLine& line : job_.takeLog())
+      for (csolve::app::LogLine& line : job_.takeLog())
         appendLogLocked(std::move(line.text), line.warning);
 
       if (job_.finished() && !jobDrained_) {
@@ -373,27 +363,20 @@ void Session::startRun(bool batch, std::string& err) {
     return;
   }
   csolve::Args a = args_;
-  csolve::app::normalizeArgs(a);
 
   std::vector<std::string> warnings;
   try {
-    for (std::string& w :
-         csolve::validateArgs(a, !a.tables.empty(), a.sphereFracSet))
-      warnings.push_back(std::move(w));
+    if (batch) {
+      csolve::app::validateAndNormalize(a, warnings);
+    } else {
+      csolve::app::prepareSingleRequest(a, input_, demo_, warnings);
+    }
   } catch (const std::exception& e) {
     err = e.what();
     return;
   }
-  if (!a.tables.empty() && csolve::isMixedType(a.type)) {
-    err = "Смесь sphere+... несовместима с внешним каталогом таблиц";
-    return;
-  }
 
   if (!batch) {
-    if (!demo_ && input_.channels.empty()) {
-      err = "Нет измеренных каналов: заполните редактор JSON";
-      return;
-    }
     for (std::string& w : warnings) appendLogLocked(std::move(w), true);
     args_ = a;
     batchMode_ = false;
@@ -458,12 +441,13 @@ Json Session::status() {
   const csolve::Progress p = job_.progress();
   Json o = Json::object();
   o["running"] = job_.running();
-  o["stage"] = stageName(p.stage);
+  o["stage"] =
+      csolve::app::stageName(p.stage, csolve::app::StageNameStyle::Web);
   o["fraction"] = p.fraction;
   o["message"] = p.message;
   o["status"] = status_;
   o["error"] = error_;
-  o["memory"] = static_cast<double>(gui::processMemoryBytes());
+  o["memory"] = static_cast<double>(csolve::app::processMemoryBytes());
   o["threads"] = static_cast<double>(csolve::resolveJobs(args_.jobs));
   o["activeWorkers"] = static_cast<double>(csolve::activeWorkerCount());
   o["hasSingle"] = result_.has_value();
@@ -613,9 +597,8 @@ Json Session::exportJson(const std::string& path, std::string& err) {
     return Json();
   }
   try {
-    csolve::writeJsonResult(path, result_->sols, result_->profile,
-                            result_->channels, result_->g1, result_->nonType,
-                            args_.sphereFracSet);
+    csolve::app::ExportOutcome outcome;
+    csolve::app::exportResultJson(*result_, args_, path, outcome);
     appendLogLocked("Результат JSON: " + path, false);
     status_ = "JSON результата сохранён";
     Json o = Json::object();
@@ -634,27 +617,18 @@ Json Session::exportPlots(const std::string& path, std::string& err) {
     return Json();
   }
   try {
-    std::ostringstream out, errs;
-    csolve::Console con(out, errs, false);
-    csolve::Args a = args_;
-    a.noPlot = false;
-    a.outDir.clear();
-    a.out = path;
-    a.plotFormat = "svg";
-    a.report.clear();
-    const auto figures = csolve::exportPlots(*result_, a, con);
-    appendTextLocked(out.str(), false);
-    appendTextLocked(errs.str(), true);
-    std::error_code ec;
-    const bool saved = fs::exists(fs::path(path), ec);
-    if (!saved) appendLogLocked("Графики не сохранены: " + path, true);
-    status_ = saved ? "Графики сохранены" : status_;
+    csolve::app::ExportOutcome outcome;
+    csolve::app::exportResultPlots(*result_, args_, path, outcome);
+    appendTextLocked(outcome.out, false);
+    appendTextLocked(outcome.err, true);
+    if (!outcome.saved) appendLogLocked("Графики не сохранены: " + path, true);
+    status_ = outcome.saved ? "Графики сохранены" : status_;
     Json o = Json::object();
     o["path"] = path;
-    o["saved"] = saved;
-    o["figures"] = figures.size();
+    o["saved"] = outcome.saved;
+    o["figures"] = outcome.figures.size();
     Json files = Json::array();
-    for (const csolve::ReportFigure& f : figures) files.push(f.path);
+    for (const csolve::ReportFigure& f : outcome.figures) files.push(f.path);
     o["files"] = std::move(files);
     return o;
   } catch (const std::exception& e) {
@@ -670,36 +644,13 @@ Json Session::exportReport(const std::string& path, std::string& err) {
     return Json();
   }
   try {
-    std::ostringstream out, errs;
-    csolve::Console con(out, errs, false);
-    csolve::Args a = args_;
-    a.noPlot = false;
-    a.report = path;
-    a.out.clear();
-    a.plotFormat = "svg";
-    a.outDir.clear();
-
-    std::vector<csolve::ReportFigure> figures;
-    bool reuse = !lastSingleFigures_.empty();
-    std::error_code fec;
-    for (const csolve::ReportFigure& f : lastSingleFigures_)
-      if (!fs::exists(fs::path(f.path), fec)) {
-        reuse = false;
-        break;
-      }
-    if (reuse) {
-      figures = lastSingleFigures_;
-    } else {
-      const fs::path parent = fs::path(path).parent_path();
-      a.out = toUtf8(parent.empty() ? fs::path("csolve_result.svg")
-                                    : parent / "csolve_result.svg");
-      figures = csolve::exportPlots(*result_, a, con);
-    }
     const std::string logText = consoleLogTextLocked(false);
     const std::string warnText = consoleLogTextLocked(true);
-    csolve::exportReport(*result_, a, con, figures, logText, warnText);
-    appendTextLocked(out.str(), false);
-    appendTextLocked(errs.str(), true);
+    csolve::app::ExportOutcome outcome;
+    csolve::app::exportResultReport(*result_, args_, path, lastSingleFigures_,
+                                    logText, warnText, outcome);
+    appendTextLocked(outcome.out, false);
+    appendTextLocked(outcome.err, true);
     status_ = "Отчёт сохранён";
     Json o = Json::object();
     o["path"] = path;
@@ -717,16 +668,16 @@ Json Session::exportBatchReport(const std::string& path, std::string& err) {
     return Json();
   }
   try {
-    std::ostringstream out, errs;
-    csolve::Console con(out, errs, false);
     std::string file = path;
     if (file.empty())
       file = batchReportOdt_ ? "batch_report.odt" : "batch_report.docx";
     const std::string logText = consoleLogTextLocked(false);
     const std::string warnText = consoleLogTextLocked(true);
-    csolve::app::writeBatchReport(*batchResult_, file, logText, warnText, con);
-    appendTextLocked(out.str(), false);
-    appendTextLocked(errs.str(), true);
+    csolve::app::ExportOutcome outcome;
+    csolve::app::exportBatchReportDoc(*batchResult_, file, logText, warnText,
+                                      outcome);
+    appendTextLocked(outcome.out, false);
+    appendTextLocked(outcome.err, true);
     status_ = "Отчёт batch сохранён";
     appendLogLocked("Отчёт batch: " + file, false);
     Json o = Json::object();

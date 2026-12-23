@@ -70,10 +70,9 @@ add_library(csolve_gui_lib STATIC
   fonts.cpp
 )
 target_include_directories(csolve_gui_lib PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_link_libraries(csolve_gui_lib PUBLIC csolve_core csolve_applib csolve_imgui csolve_implot)
+target_link_libraries(csolve_gui_lib PUBLIC csolve_core csolve_app csolve_imgui csolve_implot)
 if(WIN32)
-  # GetProcessMemoryInfo lives in Psapi; used by the memory indicator.
-  target_link_libraries(csolve_gui_lib PUBLIC psapi)
+  # GetProcessMemoryInfo (Psapi) is linked via csolve_app (app/process_memory.hpp).
 endif()
 
 target_link_libraries(csolve_gui_lib PRIVATE csolve_warnings)
