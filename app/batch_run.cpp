@@ -2,19 +2,21 @@
 // Copyright (C) 2026 Шмирко Константин Александрович <kshmirko@dvo.ru>
 //
 // Batch processing orchestrator. The parsing/serialization, altitude thinning,
-// lidar-ratio constraint and output/report writing live in the sibling
-// batch_io.cpp / batch_thin.cpp / batch_lidar.cpp / batch_output.cpp files;
-// this unit only wires them together.
+// lidar-ratio constraint and plain-text output writing live in the sibling
+// batch_io.cpp / batch_thin.cpp / batch_lidar.cpp / batch_write.cpp files;
+// this unit wires them together and emits the per-altitude results.
 #include <algorithm>
 #include <filesystem>
 #include <limits>
 #include <optional>
+#include <sstream>
 #include <string>
 #include <system_error>
 #include <vector>
 
-#include "batch_detail.hpp"
 #include "batch_report.hpp"
+#include "batch_run.hpp"
+#include "batch_write.hpp"
 #include "common.hpp"
 #include "depol.hpp"
 #include "design.hpp"
@@ -28,8 +30,9 @@
 #include "profile.hpp"
 #include "report.hpp"
 #include "report_doc.hpp"
+#include "spectra.hpp"
 
-namespace csolve {
+namespace csolve::app {
 
 namespace fs = std::filesystem;
 
@@ -57,6 +60,170 @@ struct BatchDepol {
     return dc;
   }
 };
+
+void emitProfile(const Args& a, const std::string& outDir, double h,
+                 const BatchInput& b, const std::vector<Channel>& solveCh,
+                 const std::vector<double>& g1, const Solutions& sols,
+                 const std::vector<KTable>& kts,
+                 const std::vector<double>& mre,
+                 const std::vector<double>& mim,
+                 const std::vector<Geom>& geom, double r0Min, double r1Max,
+                 const std::vector<CommonWl>& common, int nl, bool writeLidar,
+                 Metrics& met, int hi, const DepolSet& ds, TableSource& src,
+                 const MixtureData* mix,
+                 std::vector<ReportFigure>* reportFigures, BatchResult* out,
+                 Console& c, ProfileScratch* scratch) {
+  (void)mre;
+  (void)mim;
+  std::vector<double> measVals;
+  if (b.ndep > 0)
+    for (int k = 0; k < b.ndep; ++k)
+      measVals.push_back(b.dep[static_cast<std::size_t>(hi * b.ndep + k)]);
+  const Profile prof = profileFinalize(a, solveCh, kts, sols, geom, r0Min,
+                                       r1Max, g1, &ds, &src, mix, &b.depWl,
+                                       &measVals, &c, scratch);
+
+  std::vector<double> calcWl = ds.wl;
+  std::vector<double> calcVals(calcWl.size(),
+                               std::numeric_limits<double>::quiet_NaN());
+  for (std::size_t i = 0; i < calcWl.size(); ++i) {
+    const int j = depolWlIndex(prof.deltaLwl, calcWl[i]);
+    if (j >= 0 && j < static_cast<int>(prof.deltaL.size()))
+      calcVals[i] = prof.deltaL[static_cast<std::size_t>(j)];
+  }
+  for (std::size_t i = 0; i < met.dpol.size() && i < calcVals.size(); ++i)
+    if (hi >= 0 && hi < static_cast<int>(met.dpol[i].size()))
+      met.dpol[i][static_cast<std::size_t>(hi)] = calcVals[i];
+  const int rawCount =
+      (b.thinWindow > 0 && hi < static_cast<int>(b.thinCounts.size()))
+          ? b.thinCounts[static_cast<std::size_t>(hi)]
+          : 0;
+  const double errSum = writeProfileFile(outDir, h, b, g1, rawCount, prof,
+                                         calcWl, calcVals, measVals);
+
+  if (!ds.wl.empty()) {
+    std::ostringstream fd;
+    fd << formatG6(h);
+    for (std::size_t i = 0; i < ds.wl.size(); ++i) {
+      const double v = i < prof.deltaL.size()
+                           ? prof.deltaL[i]
+                           : std::numeric_limits<double>::quiet_NaN();
+      fd << "  " << formatG6(v);
+    }
+    for (int k = 0; k < b.ndep; ++k)
+      fd << "  " << formatG6(b.dep[static_cast<std::size_t>(hi * b.ndep + k)]);
+    fd << '\n';
+    appendText((fs::path(outDir) / "delpol.txt").string(), fd.str());
+  }
+
+  met.err[static_cast<std::size_t>(hi)] = errSum;
+  met.V[static_cast<std::size_t>(hi)] = prof.moments.VolConcUm3PerCm3;
+  met.Vc[static_cast<std::size_t>(hi)] = prof.modes.coarse.V / kCm3PerM3;
+  met.Vf[static_cast<std::size_t>(hi)] = prof.modes.fine.V / kCm3PerM3;
+  met.rmf[static_cast<std::size_t>(hi)] = prof.modes.fine.Rm;
+  met.rmc[static_cast<std::size_t>(hi)] = prof.modes.coarse.Rm;
+  met.rmo[static_cast<std::size_t>(hi)] = prof.modes.overall.Rm;
+  met.reff[static_cast<std::size_t>(hi)] = prof.moments.REffUm;
+  met.Nc[static_cast<std::size_t>(hi)] = prof.moments.NCm3;
+  met.sgf[static_cast<std::size_t>(hi)] = prof.modes.fine.Sigma;
+  met.sgc[static_cast<std::size_t>(hi)] = prof.modes.coarse.Sigma;
+  met.sgo[static_cast<std::size_t>(hi)] = prof.modes.overall.Sigma;
+  met.mRe[static_cast<std::size_t>(hi)] = prof.mRe;
+  met.mIm[static_cast<std::size_t>(hi)] = prof.mIm;
+  for (int k = 0; k < nl && met.nl > 0; ++k)
+    met.S[static_cast<std::size_t>(k * met.nAlt + hi)] =
+        lidarRatioValue(prof.gFit, common, k);
+  if (mix != nullptr && met.sfVolMean.size() == static_cast<std::size_t>(b.nAlt)) {
+    met.sfNumMean[static_cast<std::size_t>(hi)] = prof.sfracNum;
+    met.sfNumLow[static_cast<std::size_t>(hi)] = prof.sfracNumLow;
+    met.sfNumHigh[static_cast<std::size_t>(hi)] = prof.sfracNumHigh;
+    met.sfVolMean[static_cast<std::size_t>(hi)] = prof.sfracVol;
+    met.sfVolLow[static_cast<std::size_t>(hi)] = prof.sfracVolLow;
+    met.sfVolHigh[static_cast<std::size_t>(hi)] = prof.sfracVolHigh;
+  }
+  if (mix != nullptr) {
+    std::ostringstream fsf;
+    fsf << formatG6(h) << "  " << formatG6(prof.sfracNum) << "  "
+        << formatG6(prof.sfracNumLow) << "  " << formatG6(prof.sfracNumHigh)
+        << "  " << formatG6(prof.sfracVol) << "  "
+        << formatG6(prof.sfracVolLow) << "  " << formatG6(prof.sfracVolHigh)
+        << '\n';
+    appendText((fs::path(outDir) / "sphere_fraction.txt").string(), fsf.str());
+  }
+
+  const std::string ext = plotFormatExt(a.plotFormat);
+  const std::string profilePath =
+      (fs::path(outDir) / ("plot_" + formatG6(h) + "." + ext)).string();
+  const std::string spectrumPath =
+      (fs::path(outDir) / ("spectrum_" + formatG6(h) + "." + ext)).string();
+  if (!a.noPlot) {
+    PlotOptions po;
+    po.fontSize = a.plotFontSize;
+    po.bestLimit = a.plotBestLimit;
+    po.con = &c;
+    if (plotProfile(po, profilePath, prof.rGrid, prof.nAvg, prof.nLow,
+                    prof.nHigh, prof.vCum, prof.nBest, prof.nBestCount,
+                    solveCh, g1, prof.gFit, h) &&
+        reportFigures != nullptr) {
+      reportFigures->push_back(
+          {profilePath, "H = " + formatG6(h) +
+                            " м — распределение dV/dln r, V(r) и "
+                            "коэффициенты"});
+    }
+    if (prof.spectra &&
+        plotSpectraPanels(po, spectrumPath, *prof.spectra, h) &&
+        reportFigures != nullptr) {
+      reportFigures->push_back(
+          {spectrumPath, "H = " + formatG6(h) +
+                             " м — спектры α(λ), β(λ), S(λ), δ_l(λ)"});
+    }
+  }
+
+  if (prof.spectra) writeSpectrumFile(outDir, h, *prof.spectra);
+
+  std::string sStr;
+  if (writeLidar) {
+    std::ostringstream fl;
+    fl << formatG6(h);
+    for (int k = 0; k < nl; ++k) fl << "  " << formatG6(lidarRatioValue(prof.gFit, common, k));
+    fl << '\n';
+    appendText((fs::path(outDir) / "lidar_ratios.txt").string(), fl.str());
+    std::ostringstream acc;
+    acc << "  S = ";
+    for (int k = 0; k < nl; ++k) {
+      if (k) acc << ", ";
+      const double v = lidarRatioValue(prof.gFit, common, k);
+      acc << (isFinite(v) ? formatG6(v) : "nan");
+    }
+    sStr = acc.str();
+  }
+  std::string dStr;
+  if (!prof.deltaL.empty()) {
+    std::ostringstream acc;
+    acc << "  delta_l = ";
+    for (std::size_t i = 0; i < prof.deltaL.size(); ++i) {
+      if (i) acc << "/";
+      acc << (isFinite(prof.deltaL[i]) ? formatG6(prof.deltaL[i]) : "nan");
+    }
+    acc << " %";
+    dStr = acc.str();
+  }
+  c.printf("  altitude {} m: <m> = {:.3f}{:+.3f}j, N = {:.3g} cm^-3{}{}\n",
+           formatG6(h).c_str(), prof.mRe, prof.mIm, prof.moments.NCm3,
+           sStr.c_str(), dStr.c_str());
+
+  if (out != nullptr) {
+    BatchProfileResult bp;
+    bp.alt = h;
+    bp.g1 = g1;
+    bp.rawCount = rawCount;
+    bp.profile = prof;
+    bp.calcWl = calcWl;
+    bp.calcVals = calcVals;
+    bp.measVals = measVals;
+    out->profiles.push_back(std::move(bp));
+  }
+}
 
 }  // namespace
 
@@ -423,4 +590,4 @@ void runBatch(const Args& a, Console& c, BatchResult* out,
   reportProgress(progress, Stage::Done, 1.0);
 }
 
-}  // namespace csolve
+}  // namespace csolve::app

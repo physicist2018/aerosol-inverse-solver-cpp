@@ -139,8 +139,4 @@ void applyLidarConstraint(const Args& a, std::vector<Solutions>& per,
                           const std::vector<std::vector<double>>& ratios,
                           const std::vector<std::vector<double>>& pen);
 
-void runBatch(const Args& a, Console& c, BatchResult* out = nullptr,
-              const CancelToken* cancel = nullptr,
-              const ProgressFn& progress = {});
-
 }  // namespace csolve

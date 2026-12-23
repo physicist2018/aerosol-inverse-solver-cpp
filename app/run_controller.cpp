@@ -4,6 +4,7 @@
 #include <sstream>
 #include <utility>
 
+#include "batch_run.hpp"
 #include "console.hpp"
 #include "report.hpp"
 
@@ -127,7 +128,7 @@ void RunController::startBatch(const csolve::Args& args) {
       std::ostringstream capOut, capErr;
       csolve::Console con(out_, err_, false, &capOut, &capErr);
       csolve::BatchResult br;
-      csolve::runBatch(
+      runBatch(
           args, con, &br, &cancelToken_,
           csolve::monotonicProgress([this](const csolve::Progress& p) {
             std::lock_guard<std::mutex> lk(progressMu_);

@@ -12,6 +12,7 @@
 #include <vector>
 
 #include "batch.hpp"
+#include "batch_run.hpp"
 #include "cli_args.hpp"
 #include "console.hpp"
 #include "export_service.hpp"
@@ -31,7 +32,7 @@ namespace {
 
 void run(const Args& a, Console& c, double tAll) {
   if (!a.batch.empty()) {
-    runBatch(a, c);
+    app::runBatch(a, c);
     c.phase("total", tAll);
     return;
   }

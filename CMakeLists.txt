@@ -159,11 +159,10 @@ add_library(csolve_core
   src/prepare.cpp
   src/plot.cpp
   src/plot_internal.cpp
-  src/batch.cpp
   src/batch_io.cpp
   src/batch_thin.cpp
   src/batch_lidar.cpp
-  src/batch_output.cpp
+  src/batch_write.cpp
   src/batch_metrics.cpp
   src/batch_report.cpp
   src/profile.cpp
@@ -198,6 +197,7 @@ target_precompile_headers(csolve_core PRIVATE "${CSOLVE_PCH_HEADER}")
 # in ImGui, httplib or any windowing dependency, so headless targets can link
 # them too.
 add_library(csolve_app STATIC
+  app/batch_run.cpp
   app/run_controller.cpp
   app/platform_paths.cpp
   app/policy.cpp

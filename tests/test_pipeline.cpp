@@ -13,6 +13,7 @@
 
 #include "args.hpp"
 #include "batch.hpp"
+#include "batch_run.hpp"
 #include "cli_args.hpp"
 #include "common.hpp"
 #include "design.hpp"
@@ -427,7 +428,7 @@ TEST(BatchEndToEnd) {
                             "--batch-thin", "100"});
   std::ostringstream so, se;
   Console con(so, se, false);
-  runBatch(a, con);
+  csolve::app::runBatch(a, con);
 
   CHECK(fs::exists(outDir / "moments.txt"));
   CHECK(fs::exists(outDir / "errors.txt"));

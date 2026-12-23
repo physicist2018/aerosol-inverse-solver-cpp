@@ -6,7 +6,7 @@
 #include <utility>
 #include <vector>
 
-#include "batch_detail.hpp"
+#include "batch.hpp"
 #include "common.hpp"
 #include "smoothing.hpp"
 

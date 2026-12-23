@@ -11,6 +11,7 @@
 #include "args.hpp"
 #include "batch.hpp"
 #include "batch_report.hpp"
+#include "batch_run.hpp"
 #include "console.hpp"
 #include "export_service.hpp"
 #include "json.hpp"
@@ -159,7 +160,7 @@ TEST(BatchResultInMemory) {
   std::vector<Stage> stages;
   std::vector<double> fractions;
   BatchResult br;
-  runBatch(a, con, &br, nullptr, [&](const Progress& p) {
+  csolve::app::runBatch(a, con, &br, nullptr, [&](const Progress& p) {
     stages.push_back(p.stage);
     fractions.push_back(p.fraction);
   });
