@@ -301,6 +301,7 @@ if(CSOLVE_BUILD_TESTS)
     tests/test_plot_internal.cpp
     tests/test_service.cpp
     tests/test_settings.cpp
+    tests/test_workspace_json.cpp
     tests/test_progress.cpp
     tests/test_parallel.cpp
   )
