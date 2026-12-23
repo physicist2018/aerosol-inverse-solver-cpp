@@ -79,6 +79,10 @@ RunResult computeRun(const RunRequest& req, Console& c,
                      const ProgressFn& progress,
                      const RunReporter& rep) {
   const Args& a = req.args;
+  if (!req.tables)
+    throw std::invalid_argument(
+        "RunRequest::tables is not set; assign "
+        "csolve::defaultTableRepositoryFactory() before calling computeRun");
   throwIfCancelled(cancel);
   const int jobs = resolveJobs(a.jobs);
   resetCholFallbackCount();
@@ -149,7 +153,7 @@ RunResult computeRun(const RunRequest& req, Console& c,
 
   const double tPrepare = nowSec();
   RunSetup st = prepareRun(a, c, in.channels, r.demo, trueRe, trueIm,
-                           in.depWl);
+                           in.depWl, *req.tables);
   r.tPrepare = nowSec() - tPrepare;
   throwIfCancelled(cancel);
   reportProgress(progress, Stage::Prepare, 0.15);

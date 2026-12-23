@@ -121,8 +121,9 @@ struct CoreResult {
 CoreResult runCore(const Args& a, const std::string& tables,
                    const std::string& jsonPath) {
   const MeasurementInput mi = loadJsonInput(jsonPath);
-  TableSource src(tables, tables, false);
-  const auto avail = src.collectAvailable();
+  std::shared_ptr<TableRepository> src =
+      defaultTableRepositoryFactory()->fromDir(tables, tables);
+  const auto avail = src->collectAvailable();
   CHECK(!avail.empty());
   std::vector<double> mre, mim;
   for (const auto& v : avail) {
@@ -133,7 +134,7 @@ CoreResult runCore(const Args& a, const std::string& tables,
   const double cbackScale = resolveCbackScale(a);
   double capmin = std::numeric_limits<double>::infinity();
   for (std::size_t i = 0; i < mre.size(); ++i) {
-    const Channels chs = loadTableChannels(src, mre[i], mim[i], mi.channels,
+    const Channels chs = loadTableChannels(*src, mre[i], mim[i], mi.channels,
                                            a.tableExtrapolate, a.tableRefWl,
                                            cbackScale);
     capmin = std::min(capmin, chs.cap);
@@ -143,7 +144,7 @@ CoreResult runCore(const Args& a, const std::string& tables,
 
   std::vector<KTable> kts;
   for (std::size_t i = 0; i < mre.size(); ++i) {
-    const Channels chs = loadTableChannels(src, mre[i], mim[i], mi.channels,
+    const Channels chs = loadTableChannels(*src, mre[i], mim[i], mi.channels,
                                            a.tableExtrapolate, a.tableRefWl,
                                            cbackScale);
     kts.push_back(ktableBuild(chs, a.r0Min, r1MaxEff, a.dxMax));
@@ -169,7 +170,7 @@ CoreResult runCore(const Args& a, const std::string& tables,
   std::vector<double> depWls;
   for (const Channel& c : mi.channels) depWls.push_back(c.wlUm);
   depWls.insert(depWls.end(), mi.depWl.begin(), mi.depWl.end());
-  const DepolSet ds = depolSetBuild(src, mre, mim, depWls, a.tableRefWl,
+  const DepolSet ds = depolSetBuild(*src, mre, mim, depWls, a.tableRefWl,
                                     a.r0Min, r1MaxEff, a.dxMax,
                                     a.tableExtrapolate, con);
   CoreResult result;
@@ -178,7 +179,8 @@ CoreResult runCore(const Args& a, const std::string& tables,
                              !a.absolute, con, nullptr, nullptr, {}, 1,
                              a.solver);
   result.prof = profileFinalize(a, mi.channels, kts, result.sols, design.geom,
-                                a.r0Min, r1MaxEff, mi.g1, &ds, &src, nullptr,
+                                a.r0Min, r1MaxEff, mi.g1, &ds, src.get(),
+                                nullptr,
                                 &mi.depWl, &mi.depVal, &con);
   return result;
 }
@@ -516,7 +518,7 @@ TEST(MixtureKernels) {
   ch[0].cbackScale = 1.0;
   std::ostringstream so, se;
   Console con(so, se, false);
-  const auto md = buildMixtureKernels(a, con, ch);
+  const auto md = buildMixtureKernels(a, con, ch, *defaultTableRepositoryFactory());
   CHECK(md != nullptr);
   CHECK(md->nM() > 0);
   for (double s : md->sfrac) CHECK_CLOSE("mixture sfrac", s, 0.5, 1e-12);
@@ -547,7 +549,7 @@ TEST(MixtureInterpolationAndCoverage) {
     a.r0Max = 0.01;
     a.r1Min = 0.01;
     a.r1Max = 0.1;
-    const auto md = buildMixtureKernels(a, con, ch);
+    const auto md = buildMixtureKernels(a, con, ch, *defaultTableRepositoryFactory());
     CHECK(md != nullptr);
     CHECK(md->r0MinEff > a.r0Min);
     CHECK(md->r1MaxEff >= a.r1Min);
@@ -569,7 +571,7 @@ TEST(MixtureInterpolationAndCoverage) {
     a.r0Max = 0.05;
     a.r1Min = 0.45;
     a.r1Max = 0.6;
-    const auto md = buildMixtureKernels(a, con, ch);
+    const auto md = buildMixtureKernels(a, con, ch, *defaultTableRepositoryFactory());
     CHECK(md != nullptr);
     CHECK(!md->aRe.empty());
     for (std::size_t i = 0; i < md->aRe.size(); ++i) {
@@ -599,7 +601,7 @@ TEST(MixtureSphereBilinear) {
   a.r0Max = 0.05;
   a.r1Min = 0.45;
   a.r1Max = 0.6;
-  const auto md = buildMixtureKernels(a, con, ch);
+  const auto md = buildMixtureKernels(a, con, ch, *defaultTableRepositoryFactory());
   CHECK(md != nullptr);
 
   // Anchor 1.30+0.0043j is interior in both mre and mim, and brackets the
@@ -614,12 +616,12 @@ TEST(MixtureSphereBilinear) {
   const double re0 = 1.29, re1 = 1.31, im0 = 0.0036, im1 = 0.00589;
   const double wre = (1.30 - re0) / (re1 - re0);
   const double wim = (0.0043 - im0) / (im1 - im0);
-  TableSource src = TableSource::builtinType("sphere");
+  auto src = defaultTableRepositoryFactory()->builtin("sphere");
   const double x = 1.0;
-  const double c00 = tableCrossSection(src.get(re0, im0, false), false, x);
-  const double c10 = tableCrossSection(src.get(re1, im0, false), false, x);
-  const double c01 = tableCrossSection(src.get(re0, im1, false), false, x);
-  const double c11 = tableCrossSection(src.get(re1, im1, false), false, x);
+  const double c00 = tableCrossSection(src->get(re0, im0, false), false, x);
+  const double c10 = tableCrossSection(src->get(re1, im0, false), false, x);
+  const double c01 = tableCrossSection(src->get(re0, im1, false), false, x);
+  const double c11 = tableCrossSection(src->get(re1, im1, false), false, x);
   const double want = (1 - wre) * (1 - wim) * c00 + wre * (1 - wim) * c10 +
                       (1 - wre) * wim * c01 + wre * wim * c11;
   const Table& t = *md->sphInterp[static_cast<std::size_t>(ai)];
@@ -647,7 +649,7 @@ TEST(MixtureLazyBlend) {
   a.nSfrac = 3;
   a.sfracMin = 0.25;
   a.sfracMax = 0.75;
-  const auto md = buildMixtureKernels(a, con, ch);
+  const auto md = buildMixtureKernels(a, con, ch, *defaultTableRepositoryFactory());
   CHECK(md != nullptr);
   CHECK(md->nM() == static_cast<int>(md->aRe.size()) * 3);
 

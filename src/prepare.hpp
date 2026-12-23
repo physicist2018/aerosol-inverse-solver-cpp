@@ -17,7 +17,7 @@ namespace csolve {
 // Tables, coverage, kernels and depolarization kernels for a run (single or
 // batch); built once and reused for all altitudes.
 struct RunSetup {
-  std::shared_ptr<TableSource> src;
+  std::shared_ptr<TableRepository> src;
   std::vector<double> mRe, mIm;
   // Non-mixture kernels; for mixtures the kernels live in `mix` and are
   // reached through kernels() - no duplicate of the na*nSf blend set.
@@ -37,6 +37,7 @@ struct RunSetup {
 
 RunSetup prepareRun(const Args& a, Console& c, const std::vector<Channel>& baseCh,
                     bool demo, double trueRe, double trueIm,
-                    const std::vector<double>& depWl);
+                    const std::vector<double>& depWl,
+                    const TableRepositoryFactory& tables);
 
 }  // namespace csolve

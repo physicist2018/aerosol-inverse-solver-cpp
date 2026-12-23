@@ -15,6 +15,7 @@
 #include "profile.hpp"
 #include "progress.hpp"
 #include "run_reporter.hpp"
+#include "tables.hpp"
 
 namespace csolve {
 
@@ -31,6 +32,9 @@ struct RunRequest {
   Args args;
   MeasurementInput input;
   bool demo = false;
+  // Table repository factory (files / embedded tables). Must be set by the
+  // caller; computeRun fails fast when it is null.
+  std::shared_ptr<TableRepositoryFactory> tables;
 };
 
 // Everything the GUI needs to display and export a single run. The design is

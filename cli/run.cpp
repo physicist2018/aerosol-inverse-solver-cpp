@@ -40,6 +40,7 @@ void run(const Args& a, Console& c, double tAll) {
   RunRequest req;
   req.args = a;
   req.demo = a.data.empty();
+  req.tables = defaultTableRepositoryFactory();
   if (!req.demo) req.input = loadJsonInput(a.data);
 
   const RunResult r = computeRun(req, c, nullptr, {}, consoleRunReporter());

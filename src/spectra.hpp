@@ -77,7 +77,7 @@ std::optional<Spectra> buildSpectra(const Args& a, const Solutions& sols,
                                     const std::vector<Geom>& geom,
                                     const std::vector<double>& rq,
                                     const std::vector<double>& wq,
-                                    const DepolSet* ds, TableSource& src,
+                                    const DepolSet* ds, TableRepository& src,
                                     const std::vector<Channel>& ch,
                                     const std::vector<double>& g1,
                                     const std::vector<double>& depWl,
@@ -106,7 +106,7 @@ struct SpectModel {
 };
 
 void applyMeanDistributionComputed(Spectra& sp, const Args& a,
-                                   TableSource* src, const MixtureData* mix,
+                                   TableRepository* src, const MixtureData* mix,
                                    const std::vector<Channel>& ch,
                                    const std::vector<double>& depWl,
                                    const std::vector<double>& rq,

@@ -94,7 +94,7 @@ Profile profileFinalize(const Args& a, const std::vector<Channel>& ch,
                         const std::vector<KTable>& kts, const Solutions& sols,
                         const std::vector<Geom>& geom, double rMin, double rMax,
                         const std::vector<double>& g1, const DepolSet* ds,
-                        TableSource* src, const MixtureData* mix,
+                        TableRepository* src, const MixtureData* mix,
                         const std::vector<double>* depWl,
                         const std::vector<double>* depVal,
                         Console* con, ProfileScratch* scratch) {

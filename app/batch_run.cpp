@@ -69,7 +69,7 @@ void emitProfile(const Args& a, const std::string& outDir, double h,
                  const std::vector<double>& mim,
                  const std::vector<Geom>& geom, double r0Min, double r1Max,
                  const std::vector<CommonWl>& common, int nl, bool writeLidar,
-                 Metrics& met, int hi, const DepolSet& ds, TableSource& src,
+                 Metrics& met, int hi, const DepolSet& ds, TableRepository& src,
                  const MixtureData* mix,
                  std::vector<ReportFigure>* reportFigures, BatchResult* out,
                  Console& c, ProfileScratch* scratch) {
@@ -268,7 +268,8 @@ void runBatch(const Args& a, Console& c, BatchResult* out,
   c.printf("lidar ratio S=alpha/beta smoothness constraint along altitude: {}\n",
            a.lidarRatioCons ? "enabled" : "disabled");
 
-  RunSetup st = prepareRun(a, c, solveCh, false, 1.45, -0.005, b.depWl);
+  const auto tables = defaultTableRepositoryFactory();
+  RunSetup st = prepareRun(a, c, solveCh, false, 1.45, -0.005, b.depWl, *tables);
 
   const std::vector<double> r0Grid = geomspace(st.r0MinEff, a.r0Max, a.nr0);
   const std::vector<double> r1Grid = geomspace(a.r1Min, st.r1MaxEff, a.nr1);

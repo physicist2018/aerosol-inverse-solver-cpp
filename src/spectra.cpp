@@ -319,7 +319,7 @@ std::optional<Spectra> buildSpectra(const Args& a, const Solutions& sols,
                                     const std::vector<Geom>& geom,
                                     const std::vector<double>& rq,
                                     const std::vector<double>& wq,
-                                    const DepolSet* ds, TableSource& src,
+                                    const DepolSet* ds, TableRepository& src,
                                     const std::vector<Channel>& ch,
                                     const std::vector<double>& g1,
                                     const std::vector<double>& depWl,
@@ -688,7 +688,7 @@ std::optional<Spectra> buildSpectraMix(const Args& a, const Solutions& sols,
   return sp;
 }
 
-void applyMeanDistributionComputed(Spectra& sp, const Args& a, TableSource* src,
+void applyMeanDistributionComputed(Spectra& sp, const Args& a, TableRepository* src,
                                    const MixtureData* mix,
                                    const std::vector<Channel>& ch,
                                    const std::vector<double>& depWl,

@@ -54,7 +54,8 @@ std::pair<double, double> resolveDemoM(double trueRe, double trueIm,
 
 RunSetup prepareRun(const Args& a, Console& c, const std::vector<Channel>& baseCh,
                     bool demo, double trueRe, double trueIm,
-                    const std::vector<double>& depWl) {
+                    const std::vector<double>& depWl,
+                    const TableRepositoryFactory& tables) {
   RunSetup st;
   st.trueRe = trueRe;
   st.trueIm = trueIm;
@@ -66,7 +67,7 @@ RunSetup prepareRun(const Args& a, Console& c, const std::vector<Channel>& baseC
   depWls.insert(depWls.end(), depWl.begin(), depWl.end());
 
   if (isMixedType(a.type)) {
-    st.mix = buildMixtureKernels(a, c, baseCh);
+    st.mix = buildMixtureKernels(a, c, baseCh, tables);
     st.src = st.mix->nonSrc;
     st.mRe = st.mix->mRe;
     st.mIm = st.mix->mIm;
@@ -91,9 +92,9 @@ RunSetup prepareRun(const Args& a, Console& c, const std::vector<Channel>& baseC
   }
 
   if (a.tables.empty())
-    st.src = std::make_shared<TableSource>(TableSource::builtinType(a.type));
+    st.src = tables.builtin(a.type);
   else
-    st.src = std::make_shared<TableSource>(a.tables, a.tables, false);
+    st.src = tables.fromDir(a.tables, a.tables);
 
   const auto avail = st.src->collectAvailable();
   if (avail.empty())

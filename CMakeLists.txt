@@ -147,6 +147,7 @@ add_library(csolve_core
   src/basis.cpp
   src/monotone.cpp
   src/tables.cpp
+  src/tables_source.cpp
   src/kernels.cpp
   src/design.cpp
   src/inverse.cpp

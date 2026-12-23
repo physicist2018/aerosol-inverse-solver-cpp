@@ -25,6 +25,7 @@ std::string runDemoImpl(int jobs) {
   csolve::RunRequest req;
   req.args = a;
   req.demo = true;
+  req.tables = csolve::defaultTableRepositoryFactory();
 
   std::ostringstream out, err;
   csolve::Console con(out, err, false);

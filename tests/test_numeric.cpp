@@ -766,11 +766,11 @@ TEST(EmbeddedTablesAvailable) {
   if (embedded::tables().empty()) {
     SKIP("no embedded data");
   }
-  TableSource src = TableSource::embeddedType("sphere");
-  CHECK(src.isBuiltin());
-  CHECK(src.isEmbedded());
+  auto src = defaultTableRepositoryFactory()->embedded("sphere");
+  CHECK(src->isBuiltin());
+  CHECK(src->isEmbedded());
 
-  const auto avail = src.collectAvailable();
+  const auto avail = src->collectAvailable();
   CHECK(!avail.empty());
   bool found = false;
   for (const auto& v : avail)
@@ -778,7 +778,7 @@ TEST(EmbeddedTablesAvailable) {
       found = true;
   CHECK(found);
 
-  const Table& t = src.get(1.45, 0.00589, false);
+  const Table& t = src->get(1.45, 0.00589, false);
   CHECK(t.hasCext && t.hasCback && t.hasS11 && t.hasS22);
   CHECK(t.x.size() >= 3);
 }

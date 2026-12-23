@@ -71,7 +71,7 @@ Bracket bracketOf(const std::vector<double>& g, double v) {
 // nonsphere cross sections at exactly the same x. Falls back to `tNear`
 // outside the sphere grid or on a non-product grid cell.
 std::unique_ptr<Table> interpolateSphereTable(
-    TableSource& src, const std::vector<double>& sReList,
+    TableRepository& src, const std::vector<double>& sReList,
     const std::vector<double>& sImList, double re, double im,
     bool extrapolate, const std::string& disp, const Table& tNear,
     bool& clamped) {
@@ -152,17 +152,16 @@ const KTable* MixtureData::demoKernel(double re, double im, double sf) const {
 }
 
 std::shared_ptr<MixtureData> buildMixtureKernels(
-    const Args& a, Console& c, const std::vector<Channel>& baseCh) {
+    const Args& a, Console& c, const std::vector<Channel>& baseCh,
+    const TableRepositoryFactory& tables) {
   std::string nonType;
   if (!splitMixType(a.type, nonType))
     throw std::runtime_error("not a mixture type " + a.type);
 
   auto md = std::make_shared<MixtureData>();
   md->nonType = nonType;
-  md->sphereSrc = std::make_shared<TableSource>(
-      TableSource::builtinType("sphere"));
-  md->nonSrc = std::make_shared<TableSource>(
-      TableSource::builtinType(nonType));
+  md->sphereSrc = tables.builtin("sphere");
+  md->nonSrc = tables.builtin(nonType);
   md->cbackSph = 1.0 / (4.0 * kPi);
   md->cbackNon = nonCbackScale(nonType);
 

@@ -183,7 +183,7 @@ inline std::vector<csolve::Channel> canonicalChannels() {
 
 struct Prepared {
   csolve::Args a;
-  std::optional<csolve::TableSource> src;
+  std::shared_ptr<csolve::TableRepository> src;
   std::vector<double> mRe, mIm;
   std::vector<csolve::Channel> baseCh;
   double rLo = 0.0, rHi = 0.0;
@@ -203,7 +203,8 @@ inline Prepared prepare(const BaseSpec& base, csolve::Args a) {
   // families store 4*pi*dSigma/dOmega, agglomerate families dSigma/dOmega.
   a.tableCback = base.cback4pi ? CbackConv::Pi4 : CbackConv::DSigma;
   p.a = a;
-  p.src.emplace(baseDir(base), base.name, false);
+  p.src =
+      csolve::defaultTableRepositoryFactory()->fromDir(baseDir(base), base.name);
   for (const auto& v : p.src->collectAvailable()) {
     p.mRe.push_back(v.first);
     p.mIm.push_back(v.second);

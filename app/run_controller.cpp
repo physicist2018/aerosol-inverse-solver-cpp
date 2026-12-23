@@ -70,6 +70,7 @@ void RunController::startSingle(const csolve::Args& args,
       req.args = args;
       req.input = input;
       req.demo = demo;
+      req.tables = csolve::defaultTableRepositoryFactory();
       csolve::RunResult r = csolve::computeRun(
           req, con, &cancelToken_,
           // The engine already reports a monotone timeline; this guard keeps

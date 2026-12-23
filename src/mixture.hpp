@@ -17,7 +17,7 @@ namespace csolve {
 
 // "sphere+X" mixture: K_mix = sfrac*K_sphere + (1-sfrac)*K_nonsphere.
 struct MixtureData {
-  std::shared_ptr<TableSource> sphereSrc, nonSrc;
+  std::shared_ptr<TableRepository> sphereSrc, nonSrc;
   std::string nonType;
   double cbackSph = 1.0 / (4.0 * kPi);
   double cbackNon = 1.0;
@@ -58,7 +58,8 @@ bool familyCback4pi(const std::string& type);
 int nearestAnchorIdx(const MixtureData& md, double re, double im);
 
 std::shared_ptr<MixtureData> buildMixtureKernels(
-    const Args& a, Console& c, const std::vector<Channel>& baseCh);
+    const Args& a, Console& c, const std::vector<Channel>& baseCh,
+    const TableRepositoryFactory& tables);
 
 DepolSet depolSetBuildMixed(MixtureData& md,
                             const std::vector<double>& wl, double refWl,

@@ -65,41 +65,51 @@ ParsedTable parseTable(const std::string& data, const std::string& disp,
 ParsedTable parseEmbeddedTable(const embedded::Entry& entry, bool extrapolate);
 double tableCrossSection(const Table& t, bool useCback, double x);
 
-// Directory with mre_<re>_mim_<im>/data.txt subdirectories.
-class TableSource {
+// Shared tail of the text and binary parsers: assembles the splines, checks
+// the grid and reports the largest x step. Exposed so the embedded-table
+// parser can reuse it without duplicating the validation logic.
+ParsedTable finalizeTable(std::vector<double> xs,
+                          std::map<std::string, std::vector<double>> cols,
+                          const std::string& disp, bool extrapolate);
+
+// Read-only access to a set of cross-section tables at (re, im) points.
+// Implementations may read from files (bases/<dir>/mre_*_mim_*/data.txt) or
+// from tables embedded in the binary.
+class TableRepository {
  public:
-  TableSource(std::string dir, std::string label, bool builtin);
+  virtual ~TableRepository() = default;
+
+  [[nodiscard]] virtual const std::string& label() const = 0;
+  [[nodiscard]] virtual bool isBuiltin() const = 0;
+  [[nodiscard]] virtual bool isEmbedded() const = 0;
+  [[nodiscard]] virtual std::string describe() const = 0;
+
+  virtual std::vector<std::pair<double, double>> collectAvailable() const = 0;
+  virtual const Table& get(double re, double im, bool extrapolate) = 0;
+};
+
+// Creates table repositories. The core only depends on this interface; the
+// default implementation (files + embedded tables) lives in the data layer.
+class TableRepositoryFactory {
+ public:
+  virtual ~TableRepositoryFactory() = default;
 
   // Maps a built-in --type value to bases/<dir> (honours CSOLVE_BASES),
   // falling back to the tables embedded in the binary.
-  static TableSource builtinType(const std::string& type);
+  virtual std::shared_ptr<TableRepository> builtin(
+      const std::string& type) const = 0;
 
   // Embedded source for a built-in type, ignoring CSOLVE_BASES.
-  static TableSource embeddedType(const std::string& type);
+  virtual std::shared_ptr<TableRepository> embedded(
+      const std::string& type) const = 0;
 
-  [[nodiscard]] const std::string& label() const { return label_; }
-  [[nodiscard]] bool isBuiltin() const { return builtin_; }
-  [[nodiscard]] bool isEmbedded() const { return backing_ == Backing::Embedded; }
-  [[nodiscard]] std::string describe() const;
-
-  std::vector<std::pair<double, double>> collectAvailable() const;
-  const Table& get(double re, double im, bool extrapolate);
-
- private:
-  enum class Backing { Files, Embedded };
-
-  TableSource(std::string label, bool builtin, Backing backing,
-              std::string embedPrefix);
-
-  std::optional<std::string> locate(double re, double im) const;
-  std::string dir_;
-  std::string label_;
-  bool builtin_ = false;
-  bool warnedDx_ = false;
-  Backing backing_ = Backing::Files;
-  std::string embedPrefix_;
-  std::map<std::tuple<double, double, bool>, Table> cache_;
+  // Directory with mre_<re>_mim_<im>/data.txt subdirectories.
+  virtual std::shared_ptr<TableRepository> fromDir(
+      const std::string& dir, const std::string& label) const = 0;
 };
+
+// Default factory backed by the filesystem and the embedded tables.
+std::shared_ptr<TableRepositoryFactory> defaultTableRepositoryFactory();
 
 // Synthetic table at (re, im) via bilinear interpolation of the surrounding
 // (mre, mim) grid tables at fixed x (blend of the raw cross-section columns,
@@ -107,8 +117,8 @@ class TableSource {
 // the grid or the surrounding cell is not a full product of available tables.
 // `fallback` (optional) supplies column values when the surrounding tables do
 // not all carry the same columns.
-std::unique_ptr<Table> interpolateTableM(TableSource& src, double re, double im,
-                                        bool extrapolate,
+std::unique_ptr<Table> interpolateTableM(TableRepository& src, double re,
+                                        double im, bool extrapolate,
                                         const Table* fallback = nullptr);
 
 // Build Channels bound to `tab`; throws when a requested channel column is
@@ -116,7 +126,7 @@ std::unique_ptr<Table> interpolateTableM(TableSource& src, double re, double im,
 Channels channelsForTable(const Table& tab, const std::vector<Channel>& base,
                           double refWl, double cbackScale);
 
-Channels loadTableChannels(TableSource& src, double mre, double mim,
+Channels loadTableChannels(TableRepository& src, double mre, double mim,
                            const std::vector<Channel>& base, bool extrapolate,
                            double refWl, double cbackScale);
 

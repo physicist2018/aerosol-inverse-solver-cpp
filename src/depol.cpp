@@ -74,7 +74,7 @@ std::optional<KTable> depolKtableBuild(const Table& tab, double wl, double refWl
   return kt;
 }
 
-DepolSet depolSetBuild(TableSource& src, const std::vector<double>& mre,
+DepolSet depolSetBuild(TableRepository& src, const std::vector<double>& mre,
                        const std::vector<double>& mim,
                        const std::vector<double>& wl, double refWl,
                        double rMin, double rMax, double dxMax, bool extrapolate,

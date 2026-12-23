@@ -97,6 +97,7 @@ TEST(ComputeRunDemoAndProgress) {
   RunRequest req;
   req.args = a;
   req.demo = true;
+  req.tables = defaultTableRepositoryFactory();
 
   std::ostringstream out, err;
   Console con(out, err, false);
@@ -221,6 +222,7 @@ TEST(SingleExportToOutputDir) {
   RunRequest req;
   req.args = a;
   req.demo = true;
+  req.tables = defaultTableRepositoryFactory();
   std::ostringstream out, err;
   Console con(out, err, false);
   const RunResult r = computeRun(req, con);
@@ -253,6 +255,7 @@ TEST(ComputeRunCancellation) {
   RunRequest req;
   req.args = a;
   req.demo = true;
+  req.tables = defaultTableRepositoryFactory();
 
   std::ostringstream out, err;
   Console con(out, err, false);
