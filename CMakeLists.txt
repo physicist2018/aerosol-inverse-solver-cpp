@@ -308,6 +308,15 @@ if(CSOLVE_BUILD_TESTS)
     CSOLVE_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   add_test(NAME csolve_tests COMMAND csolve_tests)
   target_precompile_headers(csolve_tests PRIVATE "${CSOLVE_PCH_HEADER}")
+
+  # Layer boundary check (plan §6.3): core/data/render/app/cli/gui/webui may
+  # only include headers owned by the layers they depend on.
+  find_package(Python3 COMPONENTS Interpreter QUIET)
+  if(Python3_FOUND)
+    add_test(NAME csolve_layers
+             COMMAND "${Python3_EXECUTABLE}"
+                     "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_layers.py")
+  endif()
 endif()
 
 # --- GUI (Dear ImGui + ImPlot) ------------------------------------------
