@@ -13,6 +13,7 @@
 
 #include "args.hpp"
 #include "batch.hpp"
+#include "cli_args.hpp"
 #include "common.hpp"
 #include "design.hpp"
 #include "embedded.hpp"

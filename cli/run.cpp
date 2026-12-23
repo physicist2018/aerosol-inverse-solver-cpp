@@ -11,8 +11,8 @@
 #include <string>
 #include <vector>
 
-#include "args.hpp"
 #include "batch.hpp"
+#include "cli_args.hpp"
 #include "console.hpp"
 #include "json.hpp"
 #include "report_doc.hpp"

@@ -110,9 +110,6 @@ struct Args {
   [[nodiscard]] int bestCount(int nTot) const;
 };
 
-// Throws std::runtime_error on invalid arguments.
-Args parseArgs(const std::vector<std::string>& argv);
-
 // Validates option values shared by the CLI and the GUI. `tablesExplicit`
 // means an external --tables directory was chosen (the built-in type check is
 // then skipped); `mixtureOptionsExplicit` means the user asked for sphere
@@ -124,7 +121,5 @@ std::vector<std::string> validateArgs(Args& a, bool tablesExplicit,
 // Auto uses the table-family convention (familyCback4pi) and falls back to
 // dsigma for external --tables, whose family is unknown.
 double resolveCbackScale(const Args& a);
-
-std::string usageText();
 
 }  // namespace csolve

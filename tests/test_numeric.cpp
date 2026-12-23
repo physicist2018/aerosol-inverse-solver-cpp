@@ -11,6 +11,7 @@
 
 #include "args.hpp"
 #include "basis.hpp"
+#include "cli_args.hpp"
 #include "common.hpp"
 #include "depol.hpp"
 #include "design.hpp"

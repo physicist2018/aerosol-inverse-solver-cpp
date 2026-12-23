@@ -171,7 +171,6 @@ add_library(csolve_core
   src/report.cpp
   src/report_doc.cpp
   src/service.cpp
-  src/run.cpp
   src/embedded.cpp
   ${CSOLVE_EMBED_SRC}
 )
@@ -182,7 +181,6 @@ target_include_directories(csolve_core SYSTEM PRIVATE
   "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
 target_link_libraries(csolve_core PUBLIC Eigen3::Eigen Threads::Threads)
 target_compile_features(csolve_core PUBLIC cxx_std_23)
-target_compile_definitions(csolve_core PRIVATE CSOLVE_VERSION="${CSOLVE_VERSION_STRING}")
 if(NOT CSOLVE_EMBED_BASES)
   target_compile_definitions(csolve_core PRIVATE CSOLVE_NO_EMBEDDED_TABLES)
 endif()
@@ -235,13 +233,27 @@ if(CSOLVE_UNITY_BUILD)
     UNITY_BUILD_BATCH_SIZE 8)
 endif()
 
+# --- CLI adapter ---------------------------------------------------------
+# Command-line parsing (parseArgs/usageText), the run command and the process
+# entry point. Everything CLI-specific lives here so the solver core stays
+# free of the option parser; the GUI/Web/WASM targets never link this.
+add_library(csolve_cli STATIC
+  cli/cli_args.cpp
+  cli/run.cpp
+)
+target_include_directories(csolve_cli PUBLIC cli)
+target_link_libraries(csolve_cli PUBLIC csolve_core)
+target_compile_definitions(csolve_cli PRIVATE CSOLVE_VERSION="${CSOLVE_VERSION_STRING}")
+target_link_libraries(csolve_cli PRIVATE csolve_warnings)
+target_precompile_headers(csolve_cli PRIVATE "${CSOLVE_PCH_HEADER}")
+
 # --- binary --------------------------------------------------------------
-add_executable(csolve src/main.cpp)
+add_executable(csolve cli/main.cpp)
 set_target_properties(csolve PROPERTIES
   OUTPUT_NAME "aerosol-inverse-solver-cpp")
-target_link_libraries(csolve PRIVATE csolve_core csolve_warnings)
+target_link_libraries(csolve PRIVATE csolve_cli csolve_warnings)
 # No PCH here: the binary has a single translation unit (main.cpp), so building
-# a per-target PCH costs more than it saves. csolve_core already compiles one.
+# a per-target PCH costs more than it saves. csolve_cli already compiles one.
 
 # --- tests ---------------------------------------------------------------
 if(CSOLVE_BUILD_TESTS)
@@ -260,8 +272,8 @@ if(CSOLVE_BUILD_TESTS)
     tests/test_progress.cpp
     tests/test_parallel.cpp
   )
-  target_link_libraries(csolve_tests PRIVATE csolve_core csolve_app csolve_warnings)
-  target_include_directories(csolve_tests PRIVATE tests gui)
+  target_link_libraries(csolve_tests PRIVATE csolve_core csolve_app csolve_cli csolve_warnings)
+  target_include_directories(csolve_tests PRIVATE tests gui cli)
   target_compile_definitions(csolve_tests PRIVATE
     CSOLVE_SOURCE_DIR="${CMAKE_CURRENT_SOURCE_DIR}")
   add_test(NAME csolve_tests COMMAND csolve_tests)
