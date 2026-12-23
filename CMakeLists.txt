@@ -242,7 +242,9 @@ add_library(csolve_cli STATIC
   cli/run.cpp
 )
 target_include_directories(csolve_cli PUBLIC cli)
-target_link_libraries(csolve_cli PUBLIC csolve_core)
+# csolve_app supplies the shared export helpers (export_service.hpp); csolve_core
+# comes in transitively through it.
+target_link_libraries(csolve_cli PUBLIC csolve_app)
 target_compile_definitions(csolve_cli PRIVATE CSOLVE_VERSION="${CSOLVE_VERSION_STRING}")
 target_link_libraries(csolve_cli PRIVATE csolve_warnings)
 target_precompile_headers(csolve_cli PRIVATE "${CSOLVE_PCH_HEADER}")

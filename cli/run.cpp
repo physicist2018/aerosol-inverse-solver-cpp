@@ -14,6 +14,7 @@
 #include "batch.hpp"
 #include "cli_args.hpp"
 #include "console.hpp"
+#include "export_service.hpp"
 #include "json.hpp"
 #include "report_doc.hpp"
 #include "service.hpp"
@@ -41,11 +42,11 @@ void run(const Args& a, Console& c, double tAll) {
 
   const RunResult r = computeRun(req, c);
 
-  if (!a.json.empty()) exportJson(r, a, c);
-  const std::vector<ReportFigure> figures = exportPlots(r, a, c);
+  if (!a.json.empty()) app::exportJson(r, a, c);
+  const std::vector<ReportFigure> figures = app::exportPlots(r, a, c);
   c.phase("total", tAll);
   if (!a.report.empty())
-    exportReport(r, a, c, figures, c.capturedOut(), c.capturedWarnings());
+    app::exportReport(r, a, c, figures, c.capturedOut(), c.capturedWarnings());
 }
 
 }  // namespace

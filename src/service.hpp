@@ -7,13 +7,13 @@
 #include <vector>
 
 #include "args.hpp"
+#include "console.hpp"
 #include "design.hpp"
 #include "inverse.hpp"
 #include "kernels.hpp"
 #include "measurement.hpp"
 #include "profile.hpp"
 #include "progress.hpp"
-#include "report_doc.hpp"
 
 namespace csolve {
 
@@ -54,14 +54,5 @@ struct RunResult {
 RunResult computeRun(const RunRequest& req, Console& con,
                      const CancelToken* cancel = nullptr,
                      const ProgressFn& progress = {});
-
-// Side effects, decoupled from the computation. `exportPlots` returns the
-// figures it produced so a report can embed them.
-void exportJson(const RunResult& r, const Args& a, Console& c);
-std::vector<ReportFigure> exportPlots(const RunResult& r, const Args& a,
-                                      Console& c);
-void exportReport(const RunResult& r, const Args& a, Console& c,
-                  const std::vector<ReportFigure>& figures,
-                  const std::string& consoleOut, const std::string& warnings);
 
 }  // namespace csolve

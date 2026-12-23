@@ -2,11 +2,14 @@
 #include "export_service.hpp"
 
 #include <filesystem>
+#include <limits>
 #include <sstream>
 #include <system_error>
 #include <utility>
 
 #include "console.hpp"
+#include "json.hpp"
+#include "mixture.hpp"
 #include "platform_paths.hpp"
 #include "plot.hpp"
 #include "policy.hpp"
@@ -14,6 +17,61 @@
 namespace fs = std::filesystem;
 
 namespace csolve::app {
+
+namespace {
+
+std::string resolveOutPath(const std::string& dir, const std::string& path) {
+  if (dir.empty() || path.empty() || std::filesystem::path(path).is_absolute())
+    return path;
+  return (std::filesystem::path(dir) / path).string();
+}
+
+void ensureParentDir(const std::string& path) {
+  const auto parent = std::filesystem::path(path).parent_path();
+  if (!parent.empty()) {
+    std::error_code ec;
+    std::filesystem::create_directories(parent, ec);
+  }
+}
+
+ReportDoc singleReportDoc(const Args& a, const RunResult& r,
+                          const std::vector<ReportFigure>& figures,
+                          const std::string& consoleOut,
+                          const std::string& warnings) {
+  ReportDoc doc;
+  doc.title = "aerosol-inverse-solver-cpp: результат восстановления";
+  doc.meta = "Дата: " + reportTimestamp() +
+             "; входные данные: " +
+             (r.demo ? "демо-данные"
+                     : (a.data.empty() ? "редактор измерений" : a.data));
+  doc.options = appliedOptionLines(a);
+  doc.text = consoleOut;
+  doc.warnings = warnings;
+
+  if (r.profile.sfracMix) {
+    std::string nonType = r.nonType;
+    if (nonType.empty()) splitMixType(a.type, nonType);
+    ReportTable t;
+    t.title = "Доля сфер (смесь sphere + " + nonType + ")";
+    t.headers = {"величина", "значение"};
+    t.rows = {
+        {"доля сфер по концентрации (среднее)",
+         reportNum(r.profile.sfracNum)},
+        {"доля сфер по концентрации (диапазон)",
+         reportNum(r.profile.sfracNumLow) + " … " +
+             reportNum(r.profile.sfracNumHigh)},
+        {"доля сфер по объёму (среднее)", reportNum(r.profile.sfracVol)},
+        {"доля сфер по объёму (диапазон)",
+         reportNum(r.profile.sfracVolLow) + " … " +
+             reportNum(r.profile.sfracVolHigh)},
+    };
+    doc.tables.push_back(t);
+  }
+  if (!figures.empty()) doc.sections.push_back({"", figures});
+  return doc;
+}
+
+}  // namespace
 
 void exportResultJson(const RunResult& r, const Args& args,
                       const std::string& path, ExportOutcome& outcome) {
@@ -95,6 +153,62 @@ void exportBatchReportDoc(const BatchResult& b, const std::string& path,
   writeBatchReport(b, path, logText, warnText, con);
   outcome.out = out.str();
   outcome.err = err.str();
+}
+
+void exportJson(const RunResult& r, const Args& a, Console& c) {
+  if (a.json.empty()) return;
+  const std::string path = resolveOutPath(a.outDir, a.json);
+  ensureParentDir(path);
+  writeJsonResult(path, r.sols, r.profile, r.channels, r.g1, r.nonType,
+                  a.sphereFracSet);
+  c.printf("results saved: {}\n", path.c_str());
+}
+
+std::vector<ReportFigure> exportPlots(const RunResult& r, const Args& a,
+                                      Console& c) {
+  std::vector<ReportFigure> figures;
+  if (a.noPlot) return figures;
+
+  const std::string ext = plotFormatExt(a.plotFormat);
+  std::string plotPath = a.out;
+  if (plotPath.empty()) plotPath = "result." + ext;
+  plotPath = resolveOutPath(a.outDir, plotPath);
+  ensureParentDir(plotPath);
+  PlotOptions po;
+  po.fontSize = a.plotFontSize;
+  po.bestLimit = a.plotBestLimit;
+  po.con = &c;
+
+  if (plotResults(po, plotPath, r.profile.rGrid, r.nTrue, r.profile.nAvg,
+                  r.profile.nAvgRaw, r.profile.nLow, r.profile.nHigh,
+                  r.profile.vCum, r.profile.nBest, r.profile.nBestCount,
+                  r.channels, r.g1, r.profile.gFit, r.profile.mRe,
+                  r.profile.mIm)) {
+    figures.push_back(
+        {plotPath,
+         "Результат восстановления: dV/dln r, V(r) и сравнение "
+         "коэффициентов"});
+  }
+  if (r.profile.spectra) {
+    for (const auto& panel : spectrumPanels(*r.profile.spectra)) {
+      const std::string sp = spectrumPlotPath(plotPath, panel.suffix, ext);
+      if (plotSpectrumPanel(po, sp, r.profile.spectra->wlNm, panel,
+                            std::numeric_limits<double>::quiet_NaN())) {
+        figures.push_back({sp, panel.title});
+      }
+    }
+  }
+  return figures;
+}
+
+void exportReport(const RunResult& r, const Args& a, Console& c,
+                  const std::vector<ReportFigure>& figures,
+                  const std::string& consoleOut,
+                  const std::string& warnings) {
+  if (a.report.empty()) return;
+  const ReportDoc doc =
+      singleReportDoc(a, r, figures, consoleOut, warnings);
+  writeReportDoc(a.outDir, a.report, doc, c);
 }
 
 }  // namespace csolve::app

@@ -25,6 +25,16 @@ struct ExportOutcome {
   bool saved = false;
 };
 
+// Single-run export primitives shared by every front-end. They write files and
+// print the same progress lines on `c` that the CLI has always produced.
+// `exportPlots` returns the figures it produced so a report can embed them.
+void exportJson(const RunResult& r, const Args& a, Console& c);
+std::vector<ReportFigure> exportPlots(const RunResult& r, const Args& a,
+                                      Console& c);
+void exportReport(const RunResult& r, const Args& a, Console& c,
+                  const std::vector<ReportFigure>& figures,
+                  const std::string& consoleOut, const std::string& warnings);
+
 // Writes `result.json` for a finished single run (same content the CLI
 // writes). Throws on I/O errors.
 void exportResultJson(const RunResult& r, const Args& args,

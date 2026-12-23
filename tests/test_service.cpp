@@ -11,6 +11,7 @@
 #include "args.hpp"
 #include "batch.hpp"
 #include "console.hpp"
+#include "export_service.hpp"
 #include "json.hpp"
 #include "plot.hpp"
 #include "progress.hpp"
@@ -230,8 +231,8 @@ TEST(SingleExportToOutputDir) {
   exportArgs.noPlot = false;
   exportArgs.report.clear();
 
-  exportJson(r, exportArgs, con);
-  exportPlots(r, exportArgs, con);
+  csolve::app::exportJson(r, exportArgs, con);
+  csolve::app::exportPlots(r, exportArgs, con);
   CHECK(fs::exists(dir / "result.json"));
   CHECK(fs::exists(dir / "result.svg"));
   fs::remove_all(dir);

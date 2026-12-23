@@ -10,6 +10,7 @@
 #include <vector>
 
 #include "common.hpp"
+#include "export_service.hpp"
 #include "json.hpp"
 #include "mixture.hpp"
 #include "platform_paths.hpp"
