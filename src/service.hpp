@@ -10,7 +10,7 @@
 #include "design.hpp"
 #include "inverse.hpp"
 #include "kernels.hpp"
-#include "json.hpp"
+#include "measurement.hpp"
 #include "profile.hpp"
 #include "progress.hpp"
 #include "report_doc.hpp"

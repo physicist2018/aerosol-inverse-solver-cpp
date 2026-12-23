@@ -5,21 +5,12 @@
 #include <string>
 #include <vector>
 
-#include "args.hpp"
 #include "inverse.hpp"
+#include "measurement.hpp"
 #include "profile.hpp"
 #include "tables.hpp"
 
 namespace csolve {
-
-struct MeasurementInput {
-  std::vector<Channel> channels;
-  std::vector<double> g1;
-  std::vector<double> depWl;
-  std::vector<double> depVal;
-  bool hasMRe = false, hasMIm = false;
-  double mRe = 0.0, mIm = 0.0;
-};
 
 // Reads the Python/Go-compatible measurement JSON.
 MeasurementInput loadJsonInput(const std::string& path);

@@ -15,6 +15,7 @@
 #include "console.hpp"
 #include "depol.hpp"
 #include "kernels.hpp"
+#include "json.hpp"
 #include "linalg.hpp"
 #include "mixture.hpp"
 #include "parallel.hpp"
