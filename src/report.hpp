@@ -9,6 +9,7 @@
 #include "design.hpp"
 #include "inverse.hpp"
 #include "profile.hpp"
+#include "run_reporter.hpp"
 
 namespace csolve {
 
@@ -25,5 +26,9 @@ void reportMoments(const Moments& m, const Console& c);
 void reportModes(const Modes& m, double rSplit, ModesKind method,
                  const Console& c);
 void reportDepolarization(const Profile& p, const Console& c);
+
+// RunReporter wired to the console report functions above: passing it to
+// computeRun() restores the classic console report at every report point.
+RunReporter consoleRunReporter();
 
 }  // namespace csolve

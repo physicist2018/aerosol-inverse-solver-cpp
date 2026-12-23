@@ -206,4 +206,15 @@ void reportDepolarization(const Profile& p, const Console& c) {
   }
 }
 
+RunReporter consoleRunReporter() {
+  RunReporter rep;
+  rep.condition = reportCondition;
+  rep.ensembleSize = reportEnsembleSize;
+  rep.summary = reportSummary;
+  rep.moments = reportMoments;
+  rep.modes = reportModes;
+  rep.depolarization = reportDepolarization;
+  return rep;
+}
+
 }  // namespace csolve

@@ -14,6 +14,7 @@
 #include "measurement.hpp"
 #include "profile.hpp"
 #include "progress.hpp"
+#include "run_reporter.hpp"
 
 namespace csolve {
 
@@ -50,9 +51,12 @@ struct RunResult {
 };
 
 // Runs the inversion pipeline without writing files. Throws on invalid input;
-// throws RunCancelled when `cancel` is triggered.
+// throws RunCancelled when `cancel` is triggered. `rep` receives the
+// intermediate results at the historical report points; pass
+// consoleRunReporter() to restore the classic console report.
 RunResult computeRun(const RunRequest& req, Console& con,
                      const CancelToken* cancel = nullptr,
-                     const ProgressFn& progress = {});
+                     const ProgressFn& progress = {},
+                     const RunReporter& rep = {});
 
 }  // namespace csolve

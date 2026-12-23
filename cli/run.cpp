@@ -16,6 +16,7 @@
 #include "console.hpp"
 #include "export_service.hpp"
 #include "json.hpp"
+#include "report.hpp"
 #include "report_doc.hpp"
 #include "service.hpp"
 #include "strutil.hpp"
@@ -40,7 +41,7 @@ void run(const Args& a, Console& c, double tAll) {
   req.demo = a.data.empty();
   if (!req.demo) req.input = loadJsonInput(a.data);
 
-  const RunResult r = computeRun(req, c);
+  const RunResult r = computeRun(req, c, nullptr, {}, consoleRunReporter());
 
   if (!a.json.empty()) app::exportJson(r, a, c);
   const std::vector<ReportFigure> figures = app::exportPlots(r, a, c);

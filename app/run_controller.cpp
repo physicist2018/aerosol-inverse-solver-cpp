@@ -5,6 +5,7 @@
 #include <utility>
 
 #include "console.hpp"
+#include "report.hpp"
 
 namespace csolve::app {
 
@@ -75,7 +76,8 @@ void RunController::startSingle(const csolve::Args& args,
           csolve::monotonicProgress([this](const csolve::Progress& p) {
             std::lock_guard<std::mutex> lk(progressMu_);
             progress_ = p;
-          }));
+          }),
+          csolve::consoleRunReporter());
       {
         std::lock_guard<std::mutex> lk(resultMu_);
         result_ = std::move(r);

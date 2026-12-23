@@ -16,7 +16,6 @@
 #include "mixture.hpp"
 #include "parallel.hpp"
 #include "prepare.hpp"
-#include "report.hpp"
 #include "spectra.hpp"
 
 namespace csolve {
@@ -77,7 +76,8 @@ std::vector<double> forwardMeasurements(const KTable& kt,
 
 RunResult computeRun(const RunRequest& req, Console& c,
                      const CancelToken* cancel,
-                     const ProgressFn& progress) {
+                     const ProgressFn& progress,
+                     const RunReporter& rep) {
   const Args& a = req.args;
   throwIfCancelled(cancel);
   const int jobs = resolveJobs(a.jobs);
@@ -206,7 +206,7 @@ RunResult computeRun(const RunRequest& req, Console& c,
   r.tDesign = nowSec() - tDesign;
   c.phase("design", tDesign);
   throwIfCancelled(cancel);
-  reportCondition(design, c);
+  if (rep.condition) rep.condition(design, c);
 
   // Depolarization constraint setup.
   std::optional<DepolProj> depProj;
@@ -261,7 +261,7 @@ RunResult computeRun(const RunRequest& req, Console& c,
   if (sols.n == 0)
     throw std::runtime_error(
         "no valid window [r0, r1] - check the bounds and min-ratio");
-  reportEnsembleSize(a, sols.n, c);
+  if (rep.ensembleSize) rep.ensembleSize(a, sols.n, c);
   if (a.solver == SolveBackend::Cholesky)
     c.printf("solver chol: SVD fallback count = {}\n",
              static_cast<long long>(cholFallbackCount()));
@@ -277,10 +277,10 @@ RunResult computeRun(const RunRequest& req, Console& c,
   r.tOutput = nowSec() - tOut;
   c.phase("output", tOut);
 
-  reportSummary(a, sols, in.g1, in.channels, prof, c);
-  reportMoments(prof.moments, c);
-  reportDepolarization(prof, c);
-  reportModes(prof.modes, a.rSplit, a.modes, c);
+  if (rep.summary) rep.summary(a, sols, in.g1, in.channels, prof, c);
+  if (rep.moments) rep.moments(prof.moments, c);
+  if (rep.depolarization) rep.depolarization(prof, c);
+  if (rep.modes) rep.modes(prof.modes, a.rSplit, a.modes, c);
 
   if (isMixedType(a.type)) splitMixType(a.type, r.nonType);
 
