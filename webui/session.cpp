@@ -68,10 +68,7 @@ Session::Session(bool restoreState) {
 Session::~Session() {
   stop_.store(true, std::memory_order_release);
   if (poller_.joinable()) poller_.join();
-  {
-    std::lock_guard<std::mutex> lk(mu_);
-    saveState();
-  }
+  saveState();
   job_.join();
 }
 
@@ -112,6 +109,11 @@ std::string Session::consoleLogTextLocked(bool warnings) const {
 
 void Session::pollLoop() {
   while (!stop_.load(std::memory_order_acquire)) {
+    // Drain log + drain a finished job under the lock; heavy I/O (auto-save,
+    // batch report) is then performed outside it (plan §4.3 P3-6).
+    bool runFinished = false;
+    bool batchFinished = false;
+    std::string jobErr;
     {
       std::lock_guard<std::mutex> lk(mu_);
       for (csolve::app::LogLine& line : job_.takeLog())
@@ -119,72 +121,127 @@ void Session::pollLoop() {
 
       if (job_.finished() && !jobDrained_) {
         job_.joinIfDone();
-        auto r = job_.takeResult();
-        auto b = job_.takeBatchResult();
-        const std::string err = job_.error();
+        std::optional<csolve::RunResult> r = job_.takeResult();
+        std::optional<csolve::BatchResult> b = job_.takeBatchResult();
+        jobErr = job_.error();
         jobDrained_ = true;
-        const bool gotR = r.has_value();
-        const bool gotB = b.has_value();
-        if (gotR)
-          finishSingleLocked(std::move(*r));
-        else if (gotB)
-          finishBatchLocked(std::move(*b));
-        if (!err.empty()) {
-          ws_.error = err;
+        runFinished = r.has_value();
+        batchFinished = b.has_value();
+        if (runFinished)
+          result_ = std::move(*r);
+        else if (batchFinished)
+          batchResult_ = std::move(*b);
+        if (runFinished)
+          ws_.status = "Расчёт завершён";
+        else if (batchFinished)
+          ws_.status = "Batch завершён";
+        if (!jobErr.empty()) {
+          ws_.error = jobErr;
           ws_.status = "Ошибка";
-          appendTextLocked("error: " + err, true);
-        } else if (!gotR && !gotB) {
+          appendTextLocked("error: " + jobErr, true);
+        } else if (!runFinished && !batchFinished) {
           ws_.status = "Остановлено";
         }
       }
+    }
+    // Heavy I/O outside the lock. We re-take a snapshot of the result so a
+    // concurrent startRun() that drops it (or a future cancel path that
+    // mutates it) cannot invalidate the in-flight export.
+    if (runFinished) {
+      csolve::RunResult snapshot;
+      bool have = false;
+      {
+        std::lock_guard<std::mutex> lk(mu_);
+        if (result_) {
+          snapshot = *result_;
+          have = true;
+        }
+      }
+      if (have) finishSingleAfter(snapshot);
+    } else if (batchFinished) {
+      csolve::BatchResult snapshot;
+      bool have = false;
+      {
+        std::lock_guard<std::mutex> lk(mu_);
+        if (batchResult_) {
+          snapshot = *batchResult_;
+          have = true;
+        }
+      }
+      if (have) finishBatchAfter(snapshot);
     }
     std::this_thread::sleep_for(std::chrono::milliseconds(120));
   }
 }
 
-void Session::finishSingleLocked(csolve::RunResult r) {
-  result_ = std::move(r);
-  batchResult_.reset();
-  lastSingleFigures_.clear();
-  ws_.status = "Расчёт завершён";
-  std::ostringstream out, err;
-  csolve::Console con(out, err, false);
+void Session::finishSingleAfter(const csolve::RunResult& r) {
+  // Snapshot args/figures under mu_, run auto-save outside, then publish the
+  // figures back to the session. The result is already in result_; this call
+  // only does the file work and reattaches the produced figures.
+  csolve::Args norm;
+  std::vector<csolve::ReportFigure> figures;
+  std::string consoleOut, consoleErr;
   try {
-    const csolve::Args norm =
-        csolve::app::autoSaveSingle(*result_, ws_.args, lastSingleFigures_, con);
-    ws_.args.plotFormat = norm.plotFormat;
+    csolve::Args argsCopy;
+    {
+      std::lock_guard<std::mutex> lk(mu_);
+      argsCopy = ws_.args;
+    }
+    std::ostringstream out, err;
+    csolve::Console con(out, err, false);
+    norm = csolve::app::autoSaveSingle(r, argsCopy, figures, con);
+    consoleOut = out.str();
+    consoleErr = err.str();
   } catch (const std::exception& e) {
-    appendLogLocked("Не удалось сохранить результат: " + std::string(e.what()),
-                    true);
+    std::lock_guard<std::mutex> lk(mu_);
+    appendLogLocked(
+        "Не удалось сохранить результат: " + std::string(e.what()), true);
+    if (!consoleOut.empty()) appendTextLocked(consoleOut, false);
+    if (!consoleErr.empty()) appendTextLocked(consoleErr, true);
+    return;
   }
-  appendTextLocked(out.str(), false);
-  appendTextLocked(err.str(), true);
+  std::lock_guard<std::mutex> lk(mu_);
+  lastSingleFigures_ = std::move(figures);
+  ws_.args.plotFormat = norm.plotFormat;
+  if (!consoleOut.empty()) appendTextLocked(consoleOut, false);
+  if (!consoleErr.empty()) appendTextLocked(consoleErr, true);
 }
 
-void Session::finishBatchLocked(csolve::BatchResult b) {
-  batchResult_ = std::move(b);
-  result_.reset();
-  lastSingleFigures_.clear();
-  ws_.status = "Batch завершён";
-  if (!ws_.batchReport || !batchResult_->report.has_value()) return;
-
-  fs::path dir = batchResult_->outDir.empty() ? fs::path(".")
-                                              : fs::path(batchResult_->outDir);
-  const fs::path file =
-      dir / (ws_.batchReportOdt ? "batch_report.odt" : "batch_report.docx");
-  std::ostringstream out, err;
-  csolve::Console con(out, err, false);
-  try {
-    const std::string text = consoleLogTextLocked(false);
-    const std::string warn = consoleLogTextLocked(true);
-    csolve::app::writeBatchReport(*batchResult_, toUtf8(file), text, warn, con);
-  } catch (const std::exception& e) {
-    appendLogLocked("Не удалось сохранить отчёт batch: " +
-                        std::string(e.what()),
-                    true);
+void Session::finishBatchAfter(const csolve::BatchResult& b) {
+  // Snapshot the relevant config under mu_, write the report outside.
+  std::string outDir;
+  bool wantReport = false;
+  bool batchReportOdt = false;
+  std::string logText, warnText;
+  {
+    std::lock_guard<std::mutex> lk(mu_);
+    outDir = b.outDir;
+    wantReport = ws_.batchReport && b.report.has_value();
+    batchReportOdt = ws_.batchReportOdt;
+    if (wantReport) {
+      logText = consoleLogTextLocked(false);
+      warnText = consoleLogTextLocked(true);
+    }
   }
-  appendTextLocked(out.str(), false);
-  appendTextLocked(err.str(), true);
+  if (!wantReport) return;
+  fs::path dir = outDir.empty() ? fs::path(".") : fs::path(outDir);
+  const fs::path file = dir / (batchReportOdt ? "batch_report.odt"
+                                               : "batch_report.docx");
+  std::ostringstream out, err;
+  std::string errMsg;
+  try {
+    csolve::Console con(out, err, false);
+    csolve::app::writeBatchReport(b, toUtf8(file), logText, warnText, con);
+  } catch (const std::exception& e) {
+    errMsg = e.what();
+  }
+  std::lock_guard<std::mutex> lk(mu_);
+  if (!errMsg.empty())
+    appendLogLocked("Не удалось сохранить отчёт batch: " + errMsg, true);
+  const std::string outStr = out.str();
+  const std::string errStr = err.str();
+  if (!outStr.empty()) appendTextLocked(outStr, false);
+  if (!errStr.empty()) appendTextLocked(errStr, true);
 }
 
 // ---- state --------------------------------------------------------------
@@ -580,14 +637,24 @@ Json Session::batchSummary(std::string& err) {
 // ---- exports ------------------------------------------------------------
 
 Json Session::exportJson(const std::string& path, std::string& err) {
-  std::lock_guard<std::mutex> lk(mu_);
-  if (!result_) {
-    err = "Нет результата";
-    return Json();
+  csolve::RunResult r;
+  csolve::Args argsCopy;
+  bool have = false;
+  {
+    std::lock_guard<std::mutex> lk(mu_);
+    if (!result_) {
+      err = "Нет результата";
+      return Json();
+    }
+    r = *result_;
+    argsCopy = ws_.args;
+    have = true;
   }
+  if (!have) return Json();
   try {
     csolve::app::ExportOutcome outcome;
-    csolve::app::exportResultJson(*result_, ws_.args, path, outcome);
+    csolve::app::exportResultJson(r, argsCopy, path, outcome);
+    std::lock_guard<std::mutex> lk(mu_);
     appendLogLocked("Результат JSON: " + path, false);
     ws_.status = "JSON результата сохранён";
     Json o = Json::object();
@@ -600,14 +667,24 @@ Json Session::exportJson(const std::string& path, std::string& err) {
 }
 
 Json Session::exportPlots(const std::string& path, std::string& err) {
-  std::lock_guard<std::mutex> lk(mu_);
-  if (!result_) {
-    err = "Нет результата";
-    return Json();
+  csolve::RunResult r;
+  csolve::Args argsCopy;
+  bool have = false;
+  {
+    std::lock_guard<std::mutex> lk(mu_);
+    if (!result_) {
+      err = "Нет результата";
+      return Json();
+    }
+    r = *result_;
+    argsCopy = ws_.args;
+    have = true;
   }
+  if (!have) return Json();
   try {
     csolve::app::ExportOutcome outcome;
-    csolve::app::exportResultPlots(*result_, ws_.args, path, outcome);
+    csolve::app::exportResultPlots(r, argsCopy, path, outcome);
+    std::lock_guard<std::mutex> lk(mu_);
     appendTextLocked(outcome.out, false);
     appendTextLocked(outcome.err, true);
     if (!outcome.saved) appendLogLocked("Графики не сохранены: " + path, true);
@@ -627,17 +704,30 @@ Json Session::exportPlots(const std::string& path, std::string& err) {
 }
 
 Json Session::exportReport(const std::string& path, std::string& err) {
-  std::lock_guard<std::mutex> lk(mu_);
-  if (!result_) {
-    err = "Нет результата";
-    return Json();
+  csolve::RunResult r;
+  csolve::Args argsCopy;
+  std::vector<csolve::ReportFigure> figures;
+  std::string logText, warnText;
+  bool have = false;
+  {
+    std::lock_guard<std::mutex> lk(mu_);
+    if (!result_) {
+      err = "Нет результата";
+      return Json();
+    }
+    r = *result_;
+    argsCopy = ws_.args;
+    figures = lastSingleFigures_;
+    logText = consoleLogTextLocked(false);
+    warnText = consoleLogTextLocked(true);
+    have = true;
   }
+  if (!have) return Json();
   try {
-    const std::string logText = consoleLogTextLocked(false);
-    const std::string warnText = consoleLogTextLocked(true);
     csolve::app::ExportOutcome outcome;
-    csolve::app::exportResultReport(*result_, ws_.args, path, lastSingleFigures_,
-                                    logText, warnText, outcome);
+    csolve::app::exportResultReport(r, argsCopy, path, figures, logText, warnText,
+                                    outcome);
+    std::lock_guard<std::mutex> lk(mu_);
     appendTextLocked(outcome.out, false);
     appendTextLocked(outcome.err, true);
     ws_.status = "Отчёт сохранён";
@@ -651,20 +741,29 @@ Json Session::exportReport(const std::string& path, std::string& err) {
 }
 
 Json Session::exportBatchReport(const std::string& path, std::string& err) {
-  std::lock_guard<std::mutex> lk(mu_);
-  if (!batchResult_ || !batchResult_->report.has_value()) {
-    err = "Нет данных batch для отчёта";
-    return Json();
+  csolve::BatchResult b;
+  std::string logText, warnText;
+  bool batchReportOdt = false;
+  bool have = false;
+  {
+    std::lock_guard<std::mutex> lk(mu_);
+    if (!batchResult_ || !batchResult_->report.has_value()) {
+      err = "Нет данных batch для отчёта";
+      return Json();
+    }
+    b = *batchResult_;
+    batchReportOdt = ws_.batchReportOdt;
+    logText = consoleLogTextLocked(false);
+    warnText = consoleLogTextLocked(true);
+    have = true;
   }
+  if (!have) return Json();
+  std::string file = path;
+  if (file.empty()) file = batchReportOdt ? "batch_report.odt" : "batch_report.docx";
   try {
-    std::string file = path;
-    if (file.empty())
-      file = ws_.batchReportOdt ? "batch_report.odt" : "batch_report.docx";
-    const std::string logText = consoleLogTextLocked(false);
-    const std::string warnText = consoleLogTextLocked(true);
     csolve::app::ExportOutcome outcome;
-    csolve::app::exportBatchReportDoc(*batchResult_, file, logText, warnText,
-                                      outcome);
+    csolve::app::exportBatchReportDoc(b, file, logText, warnText, outcome);
+    std::lock_guard<std::mutex> lk(mu_);
     appendTextLocked(outcome.out, false);
     appendTextLocked(outcome.err, true);
     ws_.status = "Отчёт batch сохранён";
@@ -693,15 +792,32 @@ void Session::loadState() {
 }
 
 void Session::saveState() {
+  // The state document is captured under mu_ (the only place that mutates
+  // ws_) and written outside it; this is the same P3-6 pattern the export
+  // methods use so the destructor and explicit saveStateNow() calls do not
+  // block other request threads.
+  std::string text;
   try {
-    writeFile(statePath(), csolve::app::workspaceJsonText(ws_));
+    {
+      std::lock_guard<std::mutex> lk(mu_);
+      text = csolve::app::workspaceJsonText(ws_);
+    }
+    writeFile(statePath(), text);
   } catch (...) {
   }
 }
 
 void Session::saveStateNow() {
-  std::lock_guard<std::mutex> lk(mu_);
-  saveState();
+  // Snapshot under the lock, write outside (same P3-6 pattern).
+  std::string text;
+  try {
+    {
+      std::lock_guard<std::mutex> lk(mu_);
+      text = csolve::app::workspaceJsonText(ws_);
+    }
+    writeFile(statePath(), text);
+  } catch (...) {
+  }
 }
 
 }  // namespace webui

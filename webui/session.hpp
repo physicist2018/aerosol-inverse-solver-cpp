@@ -15,6 +15,8 @@
 #include <thread>
 #include <vector>
 
+#include "args.hpp"
+#include "batch.hpp"
 #include "json_value.hpp"
 #include "report_doc.hpp"  // csolve::ReportFigure
 #include "run_controller.hpp"  // csolve::app::RunController, csolve::app::LogLine
@@ -94,10 +96,12 @@ class Session {
   void appendTextLocked(const std::string& text, bool warning);
   void loadState();
   void saveState();
-  // Applies the completed single/batch result (auto-save etc.). Called with
-  // the lock held from the poll loop.
-  void finishSingleLocked(csolve::RunResult r);
-  void finishBatchLocked(csolve::BatchResult b);
+  // Lock-free variants of the heavy work triggered by pollLoop(): auto-save
+  // for a single run, batch report writing. Called from pollLoop after the
+  // result has been moved into the session under mu_; they re-acquire the
+  // lock only to publish the resulting figures / status / log entries.
+  void finishSingleAfter(const csolve::RunResult& r);
+  void finishBatchAfter(const csolve::BatchResult& b);
   std::string consoleLogTextLocked(bool warnings) const;
 
   mutable std::mutex mu_;
