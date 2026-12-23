@@ -12,236 +12,17 @@
 #include <stdexcept>
 
 #include "common.hpp"
+#include "json_value.hpp"
 
 namespace csolve {
 
 namespace {
 
-struct JValue {
-  enum class Type { Null, Bool, Number, String, Array, Object } type = Type::Null;
-  bool b = false;
-  double num = 0.0;
-  std::string str;
-  std::vector<JValue> arr;
-  std::map<std::string, JValue> obj;
-
-  [[nodiscard]] bool isObject() const { return type == Type::Object; }
-  [[nodiscard]] bool isArray() const { return type == Type::Array; }
-  [[nodiscard]] bool isNumber() const { return type == Type::Number; }
-  const JValue* find(const std::string& key) const {
-    const auto it = obj.find(key);
-    return it == obj.end() ? nullptr : &it->second;
-  }
-};
-
-class JsonParser {
- public:
-  explicit JsonParser(const std::string& s) : s_(s) {}
-
-  JValue parse() {
-    JValue v = parseValue();
-    skipWs();
-    if (pos_ != s_.size()) fail("trailing characters");
-    return v;
-  }
-
- private:
-  [[noreturn]] void fail(const std::string& msg) const {
-    throw std::runtime_error("JSON parse error at offset " +
-                             std::to_string(pos_) + ": " + msg);
-  }
-  void skipWs() {
-    while (pos_ < s_.size() &&
-           (s_[pos_] == ' ' || s_[pos_] == '\t' || s_[pos_] == '\n' ||
-            s_[pos_] == '\r'))
-      ++pos_;
-  }
-  char peek() {
-    skipWs();
-    if (pos_ >= s_.size()) fail("unexpected end");
-    return s_[pos_];
-  }
-  void expect(char c) {
-    if (peek() != c) fail(std::string("expected '") + c + "'");
-    ++pos_;
-  }
-
-  JValue parseValue() {
-    switch (peek()) {
-      case '{':
-        return parseObject();
-      case '[':
-        return parseArray();
-      case '"': {
-        JValue v;
-        v.type = JValue::Type::String;
-        v.str = parseString();
-        return v;
-      }
-      case 't':
-        literal("true");
-        return boolValue(true);
-      case 'f':
-        literal("false");
-        return boolValue(false);
-      case 'n':
-        literal("null");
-        return JValue{};
-      default:
-        return parseNumber();
-    }
-  }
-
-  static JValue boolValue(bool b) {
-    JValue v;
-    v.type = JValue::Type::Bool;
-    v.b = b;
-    return v;
-  }
-
-  void literal(const char* lit) {
-    const std::string l(lit);
-    if (s_.compare(pos_, l.size(), l) != 0) fail("invalid literal");
-    pos_ += l.size();
-  }
-
-  JValue parseObject() {
-    expect('{');
-    JValue v;
-    v.type = JValue::Type::Object;
-    if (peek() == '}') {
-      ++pos_;
-      return v;
-    }
-    while (true) {
-      const std::string key = parseString();
-      expect(':');
-      v.obj[key] = parseValue();
-      const char c = peek();
-      if (c == ',') {
-        ++pos_;
-        continue;
-      }
-      if (c == '}') {
-        ++pos_;
-        break;
-      }
-      fail("expected ',' or '}'");
-    }
-    return v;
-  }
-
-  JValue parseArray() {
-    expect('[');
-    JValue v;
-    v.type = JValue::Type::Array;
-    if (peek() == ']') {
-      ++pos_;
-      return v;
-    }
-    while (true) {
-      v.arr.push_back(parseValue());
-      const char c = peek();
-      if (c == ',') {
-        ++pos_;
-        continue;
-      }
-      if (c == ']') {
-        ++pos_;
-        break;
-      }
-      fail("expected ',' or ']'");
-    }
-    return v;
-  }
-
-  JValue parseNumber() {
-    skipWs();
-    const std::size_t start = pos_;
-    while (pos_ < s_.size()) {
-      const char c = s_[pos_];
-      if ((c >= '0' && c <= '9') || c == '-' || c == '+' || c == '.' ||
-          c == 'e' || c == 'E')
-        ++pos_;
-      else
-        break;
-    }
-    if (start == pos_) fail("expected a value");
-    char* end = nullptr;
-    const std::string tok = s_.substr(start, pos_ - start);
-    const double d = std::strtod(tok.c_str(), &end);
-    if (end != tok.c_str() + tok.size()) fail("invalid number");
-    JValue v;
-    v.type = JValue::Type::Number;
-    v.num = d;
-    return v;
-  }
-
-  std::string parseString() {
-    expect('"');
-    std::string out;
-    while (true) {
-      if (pos_ >= s_.size()) fail("unterminated string");
-      const char c = s_[pos_++];
-      if (c == '"') return out;
-      if (c != '\\') {
-        out.push_back(c);
-        continue;
-      }
-      if (pos_ >= s_.size()) fail("unterminated escape");
-      const char e = s_[pos_++];
-      switch (e) {
-        case '"': out.push_back('"'); break;
-        case '\\': out.push_back('\\'); break;
-        case '/': out.push_back('/'); break;
-        case 'b': out.push_back('\b'); break;
-        case 'f': out.push_back('\f'); break;
-        case 'n': out.push_back('\n'); break;
-        case 'r': out.push_back('\r'); break;
-        case 't': out.push_back('\t'); break;
-        case 'u': {
-          if (pos_ + 4 > s_.size()) fail("invalid \\u escape");
-          unsigned code = 0;
-          for (int k = 0; k < 4; ++k) {
-            const char h = s_[pos_++];
-            code <<= 4;
-            if (h >= '0' && h <= '9')
-              code |= static_cast<unsigned>(h - '0');
-            else if (h >= 'a' && h <= 'f')
-              code |= static_cast<unsigned>(h - 'a' + 10);
-            else if (h >= 'A' && h <= 'F')
-              code |= static_cast<unsigned>(h - 'A' + 10);
-            else
-              fail("invalid \\u escape");
-          }
-          // UTF-8 encode (BMP only).
-          if (code < 0x80) {
-            out.push_back(static_cast<char>(code));
-          } else if (code < 0x800) {
-            out.push_back(static_cast<char>(0xC0 | (code >> 6)));
-            out.push_back(static_cast<char>(0x80 | (code & 0x3F)));
-          } else {
-            out.push_back(static_cast<char>(0xE0 | (code >> 12)));
-            out.push_back(static_cast<char>(0x80 | ((code >> 6) & 0x3F)));
-            out.push_back(static_cast<char>(0x80 | (code & 0x3F)));
-          }
-          break;
-        }
-        default:
-          fail("invalid escape");
-      }
-    }
-  }
-
-  const std::string& s_;
-  std::size_t pos_ = 0;
-};
-
-std::vector<double> numbersOf(const JValue* v) {
+std::vector<double> numbersOf(const Json* v) {
   std::vector<double> out;
   if (!v || !v->isArray()) return out;
-  for (const JValue& e : v->arr)
-    if (e.isNumber()) out.push_back(e.num);
+  for (const Json& e : v->items())
+    if (e.isNumber()) out.push_back(e.asNumber());
   return out;
 }
 
@@ -301,24 +82,24 @@ std::string jnum(double v) {
 
 MeasurementInput parseJsonInput(const std::string& text,
                                 const std::string& disp) {
-  const JValue root = JsonParser(text).parse();
+  const Json root = Json::parse(text);
   if (!root.isObject())
     throw std::runtime_error("failed to parse input JSON " + disp +
                              ": root must be an object");
 
   MeasurementInput out;
-  if (const JValue* m = root.find("m"); m && m->isObject()) {
-    if (const JValue* re = m->find("real"); re && re->isNumber()) {
+  if (const Json* m = root.find("m"); m && m->isObject()) {
+    if (const Json* re = m->find("real"); re && re->isNumber()) {
       out.hasMRe = true;
-      out.mRe = re->num;
+      out.mRe = re->asNumber();
     }
-    if (const JValue* im = m->find("imag"); im && im->isNumber()) {
+    if (const Json* im = m->find("imag"); im && im->isNumber()) {
       out.hasMIm = true;
-      out.mIm = im->num;
+      out.mIm = im->asNumber();
     }
   }
 
-  auto add = [&](const JValue* grp, ChKind kind) {
+  auto add = [&](const Json* grp, ChKind kind) {
     if (!grp || !grp->isObject()) return;
     const std::vector<double> wl = numbersOf(grp->find("wavelengths_nm"));
     const std::vector<double> coef = numbersOf(grp->find("coefficients"));
@@ -340,7 +121,7 @@ MeasurementInput parseJsonInput(const std::string& text,
   if (out.channels.empty())
     throw std::runtime_error("no channels in data");
 
-  if (const JValue* grp = root.find("depolarization"); grp && grp->isObject()) {
+  if (const Json* grp = root.find("depolarization"); grp && grp->isObject()) {
     const std::vector<double> wl = numbersOf(grp->find("wavelengths_nm"));
     const std::vector<double> coef = numbersOf(grp->find("coefficients"));
     const std::size_t cnt = std::min(wl.size(), coef.size());

@@ -182,6 +182,7 @@ add_library(csolve_data STATIC
   src/tables_source.cpp
   src/embedded.cpp
   ${CSOLVE_EMBED_SRC}
+  src/json_value.cpp
   src/json.cpp
   src/batch_io.cpp
   src/batch_write.cpp

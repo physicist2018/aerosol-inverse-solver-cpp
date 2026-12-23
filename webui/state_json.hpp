@@ -6,6 +6,7 @@
 #include "args.hpp"
 #include "batch.hpp"
 #include "json_value.hpp"
+#include "measurement.hpp"
 
 namespace webui {
 
