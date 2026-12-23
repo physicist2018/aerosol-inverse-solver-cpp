@@ -8,6 +8,9 @@
 
 #include "args.hpp"
 #include "console.hpp"
+#include "depol.hpp"
+#include "inverse.hpp"
+#include "mixture.hpp"
 #include "profile.hpp"
 #include "progress.hpp"
 #include "report_doc.hpp"
@@ -112,17 +115,29 @@ struct BatchResult {
   std::optional<BatchReport> report;
 };
 
-// Report tables derived from an in-memory batch result (the export path).
-// The in-run path builds the identical tables from the run metrics.
-std::vector<ReportTable> batchReportTables(const BatchInput& b,
-                                           const BatchResult& r);
+// Per-altitude result columns accumulated while writing the output files and
+// mirrored into BatchResult by runBatch.
+struct Metrics {
+  std::vector<double> err, V, Vc, Vf, rmf, rmc, rmo, reff, Nc, sgf, sgc, sgo,
+      mRe, mIm;
+  std::vector<double> S;  // nl * nAlt
+  std::vector<std::vector<double>> dpol, dpolMeas;
+  std::vector<double> dpolWl, dpolMeasWl;
+  std::vector<double> sfNumMean, sfNumLow, sfNumHigh, sfVolMean, sfVolLow,
+      sfVolHigh;
+  int nAlt = 0, nl = 0;
+};
 
-// Builds the batch report document: fixed title, metadata line (date, input,
-// altitudes, tables, averaging, method), applied options, captured console log
-// and the given report tables. Shared by runBatch (which writes the file right
-// after the run) and the export service (GUI/Web write it later).
-ReportDoc batchReportDoc(const BatchInput& b, const BatchReport& rep,
-                         const std::vector<ReportTable>& tables);
+Metrics newMetrics(const BatchInput& b, const DepolSet& ds, int nl,
+                   const MixtureData* mix);
+
+bool anyFinite(const std::vector<std::vector<double>>& vals);
+
+void applyLidarConstraint(const Args& a, std::vector<Solutions>& per,
+                          const std::vector<double>& alt, int nl, double w,
+                          int maxIter,
+                          const std::vector<std::vector<double>>& ratios,
+                          const std::vector<std::vector<double>>& pen);
 
 void runBatch(const Args& a, Console& c, BatchResult* out = nullptr,
               const CancelToken* cancel = nullptr,

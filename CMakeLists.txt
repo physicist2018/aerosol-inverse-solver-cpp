@@ -164,6 +164,8 @@ add_library(csolve_core
   src/batch_thin.cpp
   src/batch_lidar.cpp
   src/batch_output.cpp
+  src/batch_metrics.cpp
+  src/batch_report.cpp
   src/profile.cpp
   src/json.cpp
   src/args.cpp

@@ -10,6 +10,7 @@
 
 #include "args.hpp"
 #include "batch.hpp"
+#include "batch_report.hpp"
 #include "console.hpp"
 #include "export_service.hpp"
 #include "json.hpp"

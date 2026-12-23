@@ -20,22 +20,6 @@
 
 namespace csolve {
 
-// Per-altitude result columns accumulated while writing the output files and
-// mirrored into BatchResult by runBatch.
-struct Metrics {
-  std::vector<double> err, V, Vc, Vf, rmf, rmc, rmo, reff, Nc, sgf, sgc, sgo,
-      mRe, mIm;
-  std::vector<double> S;  // nl * nAlt
-  std::vector<std::vector<double>> dpol, dpolMeas;
-  std::vector<double> dpolWl, dpolMeasWl;
-  std::vector<double> sfNumMean, sfNumLow, sfNumHigh, sfVolMean, sfVolLow,
-      sfVolHigh;
-  int nAlt = 0, nl = 0;
-};
-
-Metrics newMetrics(const BatchInput& b, const DepolSet& ds, int nl,
-                   const MixtureData* mix);
-
 std::string batchOutDir(const Args& a);
 
 void writeBatchHeaders(const std::string& outDir, const BatchInput& b,
@@ -54,16 +38,5 @@ void emitProfile(const Args& a, const std::string& outDir, double h,
                  const MixtureData* mix,
                  std::vector<ReportFigure>* reportFigures, BatchResult* out,
                  Console& c, ProfileScratch* scratch);
-
-bool anyFinite(const std::vector<std::vector<double>>& vals);
-
-std::vector<ReportTable> batchReportTables(const BatchInput& b,
-                                           const Metrics& met);
-
-void applyLidarConstraint(const Args& a, std::vector<Solutions>& per,
-                          const std::vector<double>& alt, int nl, double w,
-                          int maxIter,
-                          const std::vector<std::vector<double>>& ratios,
-                          const std::vector<std::vector<double>>& pen);
 
 }  // namespace csolve

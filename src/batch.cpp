@@ -14,6 +14,7 @@
 #include <vector>
 
 #include "batch_detail.hpp"
+#include "batch_report.hpp"
 #include "common.hpp"
 #include "depol.hpp"
 #include "design.hpp"

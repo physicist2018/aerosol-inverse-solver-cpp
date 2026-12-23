@@ -9,6 +9,7 @@
 #include <utility>
 #include <vector>
 
+#include "batch_report.hpp"
 #include "common.hpp"
 #include "export_service.hpp"
 #include "json.hpp"
