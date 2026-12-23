@@ -116,6 +116,8 @@ fs::path configDir() {
   return ec ? fs::path(".") : cwd;
 }
 
+fs::path workspaceJsonPath() { return configDir() / "workspace.json"; }
+
 fs::path settingsPath() { return configDir() / "settings.ini"; }
 
 std::string readTextFile(const std::string& path) {

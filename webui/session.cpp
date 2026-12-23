@@ -19,8 +19,8 @@
 #include "policy.hpp"
 #include "process_memory.hpp"
 #include "stage_name.hpp"
-#include "state_json.hpp"
 #include "view_model.hpp"
+#include "workspace_json.hpp"
 
 namespace fs = std::filesystem;
 
@@ -60,6 +60,7 @@ fs::path statePath() { return csolve::app::configDir() / "web-state.json"; }
 }  // namespace
 
 Session::Session(bool restoreState) {
+  ws_.status = "Готово";
   if (restoreState) loadState();
   poller_ = std::thread([this] { pollLoop(); });
 }
@@ -129,11 +130,11 @@ void Session::pollLoop() {
         else if (gotB)
           finishBatchLocked(std::move(*b));
         if (!err.empty()) {
-          error_ = err;
-          status_ = "Ошибка";
+          ws_.error = err;
+          ws_.status = "Ошибка";
           appendTextLocked("error: " + err, true);
         } else if (!gotR && !gotB) {
-          status_ = "Остановлено";
+          ws_.status = "Остановлено";
         }
       }
     }
@@ -145,13 +146,13 @@ void Session::finishSingleLocked(csolve::RunResult r) {
   result_ = std::move(r);
   batchResult_.reset();
   lastSingleFigures_.clear();
-  status_ = "Расчёт завершён";
+  ws_.status = "Расчёт завершён";
   std::ostringstream out, err;
   csolve::Console con(out, err, false);
   try {
     const csolve::Args norm =
-        csolve::app::autoSaveSingle(*result_, args_, lastSingleFigures_, con);
-    args_.plotFormat = norm.plotFormat;
+        csolve::app::autoSaveSingle(*result_, ws_.args, lastSingleFigures_, con);
+    ws_.args.plotFormat = norm.plotFormat;
   } catch (const std::exception& e) {
     appendLogLocked("Не удалось сохранить результат: " + std::string(e.what()),
                     true);
@@ -164,13 +165,13 @@ void Session::finishBatchLocked(csolve::BatchResult b) {
   batchResult_ = std::move(b);
   result_.reset();
   lastSingleFigures_.clear();
-  status_ = "Batch завершён";
-  if (!batchReport_ || !batchResult_->report.has_value()) return;
+  ws_.status = "Batch завершён";
+  if (!ws_.batchReport || !batchResult_->report.has_value()) return;
 
   fs::path dir = batchResult_->outDir.empty() ? fs::path(".")
                                               : fs::path(batchResult_->outDir);
   const fs::path file =
-      dir / (batchReportOdt_ ? "batch_report.odt" : "batch_report.docx");
+      dir / (ws_.batchReportOdt ? "batch_report.odt" : "batch_report.docx");
   std::ostringstream out, err;
   csolve::Console con(out, err, false);
   try {
@@ -190,62 +191,50 @@ void Session::finishBatchLocked(csolve::BatchResult b) {
 
 Json Session::state() {
   std::lock_guard<std::mutex> lk(mu_);
-  Json o = Json::object();
-  o["args"] = argsToJson(args_);
-  o["measurement"] = measurementToJson(input_);
-  o["batch"] = batchToJson(batchInput_);
-  o["demo"] = demo_;
-  o["batchMode"] = batchMode_;
-  o["batchReport"] = batchReport_;
-  o["batchReportOdt"] = batchReportOdt_;
-  o["jsonPath"] = jsonPath_;
-  o["batchPath"] = batchPath_;
-  o["jsonRaw"] = jsonRaw_;
-  o["batchRaw"] = batchRaw_;
-  o["batchLoaded"] = batchLoaded_;
-  o["batchDirty"] = batchDirty_;
-  o["status"] = status_;
-  o["error"] = error_;
-  return o;
+  // The same workspace document the desktop and the browser autosave use
+  // (plan §3.7), without the view-only "ui" section. The key set is fixed:
+  // args, measurement, batch, flags, paths, raw markers, batchDirty,
+  // status, error.
+  return csolve::app::workspaceToJson(ws_, false);
 }
 
 void Session::patchArgs(const Json& patch, std::string& err) {
   std::lock_guard<std::mutex> lk(mu_);
   (void)err;
-  applyArgs(patch, args_);
+  csolve::app::applyArgs(patch, ws_.args);
 }
 
 void Session::setMeasurement(const Json& j, std::string& err) {
   std::lock_guard<std::mutex> lk(mu_);
   (void)err;
-  input_ = measurementFromJson(j);
-  demo_ = input_.channels.empty() ? demo_ : false;
+  ws_.input = csolve::app::measurementFromJson(j);
+  ws_.demo = ws_.input.channels.empty() ? ws_.demo : false;
 }
 
 void Session::setBatch(const Json& j, std::string& err) {
   std::lock_guard<std::mutex> lk(mu_);
   (void)err;
-  batchInput_ = batchFromJson(j);
-  batchLoaded_ = true;
-  batchDirty_ = true;
+  ws_.batch = csolve::app::batchFromJson(j);
+  ws_.batchLoaded = true;
+  ws_.batchDirty = true;
 }
 
 void Session::setFlags(const Json& j, std::string& err) {
   std::lock_guard<std::mutex> lk(mu_);
   (void)err;
-  demo_ = j.boolOr("demo", demo_);
-  batchMode_ = j.boolOr("batchMode", batchMode_);
-  batchReport_ = j.boolOr("batchReport", batchReport_);
-  batchReportOdt_ = j.boolOr("batchReportOdt", batchReportOdt_);
-  jsonPath_ = j.strOr("jsonPath", jsonPath_);
-  batchPath_ = j.strOr("batchPath", batchPath_);
-  jsonRaw_ = j.boolOr("jsonRaw", jsonRaw_);
-  batchRaw_ = j.boolOr("batchRaw", batchRaw_);
+  ws_.demo = j.boolOr("demo", ws_.demo);
+  ws_.batchMode = j.boolOr("batchMode", ws_.batchMode);
+  ws_.batchReport = j.boolOr("batchReport", ws_.batchReport);
+  ws_.batchReportOdt = j.boolOr("batchReportOdt", ws_.batchReportOdt);
+  ws_.jsonPath = j.strOr("jsonPath", ws_.jsonPath);
+  ws_.batchPath = j.strOr("batchPath", ws_.batchPath);
+  ws_.jsonRaw = j.boolOr("jsonRaw", ws_.jsonRaw);
+  ws_.batchRaw = j.boolOr("batchRaw", ws_.batchRaw);
 }
 
 void Session::setDemo(bool demo) {
   std::lock_guard<std::mutex> lk(mu_);
-  demo_ = demo;
+  ws_.demo = demo;
 }
 
 void Session::loadMeasurementFile(const std::string& path, std::string& err) {
@@ -254,11 +243,11 @@ void Session::loadMeasurementFile(const std::string& path, std::string& err) {
     const std::string text = readFile(path);
     if (text.empty())
       throw std::runtime_error("файл не найден или пуст: " + path);
-    input_ = csolve::parseJsonInput(text, path);
-    demo_ = false;
-    jsonPath_ = path;
-    args_.data = path;
-    status_ = "JSON загружен";
+    ws_.input = csolve::parseJsonInput(text, path);
+    ws_.demo = false;
+    ws_.jsonPath = path;
+    ws_.args.data = path;
+    ws_.status = "JSON загружен";
     appendLogLocked("JSON загружен: " + path, false);
   } catch (const std::exception& e) {
     err = e.what();
@@ -269,11 +258,11 @@ void Session::saveMeasurementFile(const std::string& path, std::string& err) {
   std::lock_guard<std::mutex> lk(mu_);
   try {
     const std::string text =
-        jsonRaw_ ? jsonText_ : csolve::measurementJsonText(input_);
+        ws_.jsonRaw ? jsonText_ : csolve::measurementJsonText(ws_.input);
     writeFile(path, text);
-    jsonPath_ = path;
-    args_.data = path;
-    status_ = "JSON сохранён";
+    ws_.jsonPath = path;
+    ws_.args.data = path;
+    ws_.status = "JSON сохранён";
     appendLogLocked("JSON сохранён: " + path, false);
   } catch (const std::exception& e) {
     err = e.what();
@@ -286,14 +275,14 @@ void Session::loadBatchFile(const std::string& path, std::string& err) {
     const std::string text = readFile(path);
     if (text.empty())
       throw std::runtime_error("файл не найден или пуст: " + path);
-    batchInput_ = csolve::parseBatchText(text, path);
-    batchLoaded_ = true;
-    batchDirty_ = false;
-    batchRaw_ = false;
-    batchPath_ = path;
+    ws_.batch = csolve::parseBatchText(text, path);
+    ws_.batchLoaded = true;
+    ws_.batchDirty = false;
+    ws_.batchRaw = false;
+    ws_.batchPath = path;
     batchText_ = text;
-    args_.batch = path;
-    status_ = "Batch-профиль загружен";
+    ws_.args.batch = path;
+    ws_.status = "Batch-профиль загружен";
     appendLogLocked("Batch загружен: " + path, false);
   } catch (const std::exception& e) {
     err = e.what();
@@ -303,13 +292,13 @@ void Session::loadBatchFile(const std::string& path, std::string& err) {
 void Session::saveBatchFile(const std::string& path, std::string& err) {
   std::lock_guard<std::mutex> lk(mu_);
   try {
-    const std::string text = (batchRaw_ || !batchLoaded_)
+    const std::string text = (ws_.batchRaw || !ws_.batchLoaded)
                                  ? batchText_
-                                 : csolve::batchText(batchInput_);
+                                 : csolve::batchText(ws_.batch);
     writeFile(path, text);
-    batchPath_ = path;
-    args_.batch = path;
-    status_ = "Batch-профиль сохранён";
+    ws_.batchPath = path;
+    ws_.args.batch = path;
+    ws_.status = "Batch-профиль сохранён";
     appendLogLocked("Batch сохранён: " + path, false);
   } catch (const std::exception& e) {
     err = e.what();
@@ -320,9 +309,9 @@ void Session::parseMeasurementText(const std::string& text,
                                    const std::string& disp, std::string& err) {
   std::lock_guard<std::mutex> lk(mu_);
   try {
-    input_ = csolve::parseJsonInput(text, disp);
-    demo_ = false;
-    status_ = "JSON применён";
+    ws_.input = csolve::parseJsonInput(text, disp);
+    ws_.demo = false;
+    ws_.status = "JSON применён";
     appendLogLocked("JSON применён: " + disp, false);
   } catch (const std::exception& e) {
     err = e.what();
@@ -331,18 +320,18 @@ void Session::parseMeasurementText(const std::string& text,
 
 std::string Session::measurementText() {
   std::lock_guard<std::mutex> lk(mu_);
-  return csolve::measurementJsonText(input_);
+  return csolve::measurementJsonText(ws_.input);
 }
 
 void Session::parseBatchText(const std::string& text, const std::string& disp,
                              std::string& err) {
   std::lock_guard<std::mutex> lk(mu_);
   try {
-    batchInput_ = csolve::parseBatchText(text, disp);
-    batchLoaded_ = true;
-    batchDirty_ = false;
+    ws_.batch = csolve::parseBatchText(text, disp);
+    ws_.batchLoaded = true;
+    ws_.batchDirty = false;
     batchText_ = text;
-    status_ = "Batch-текст применён";
+    ws_.status = "Batch-текст применён";
   } catch (const std::exception& e) {
     err = e.what();
   }
@@ -350,7 +339,7 @@ void Session::parseBatchText(const std::string& text, const std::string& disp,
 
 std::string Session::batchTextOut() {
   std::lock_guard<std::mutex> lk(mu_);
-  return batchLoaded_ || !batchText_.empty() ? csolve::batchText(batchInput_)
+  return ws_.batchLoaded || !batchText_.empty() ? csolve::batchText(ws_.batch)
                                              : batchText_;
 }
 
@@ -362,14 +351,14 @@ void Session::startRun(bool batch, std::string& err) {
     err = "Расчёт уже выполняется";
     return;
   }
-  csolve::Args a = args_;
+  csolve::Args a = ws_.args;
 
   std::vector<std::string> warnings;
   try {
     if (batch) {
       csolve::app::validateAndNormalize(a, warnings);
     } else {
-      csolve::app::prepareSingleRequest(a, input_, demo_, warnings);
+      csolve::app::prepareSingleRequest(a, ws_.input, ws_.demo, warnings);
     }
   } catch (const std::exception& e) {
     err = e.what();
@@ -378,28 +367,28 @@ void Session::startRun(bool batch, std::string& err) {
 
   if (!batch) {
     for (std::string& w : warnings) appendLogLocked(std::move(w), true);
-    args_ = a;
-    batchMode_ = false;
+    ws_.args = a;
+    ws_.batchMode = false;
     jobDrained_ = false;
-    status_ = "Расчёт запущен";
-    error_.clear();
+    ws_.status = "Расчёт запущен";
+    ws_.error.clear();
     // Drop any previous results immediately: a new run invalidates every tab.
     result_.reset();
     batchResult_.reset();
     lastSingleFigures_.clear();
-    job_.startSingle(args_, input_, demo_);
+    job_.startSingle(ws_.args, ws_.input, ws_.demo);
     return;
   }
 
-  const bool haveText = batchLoaded_ || !batchText_.empty();
-  if (!haveText && batchPath_.empty()) {
+  const bool haveText = ws_.batchLoaded || !batchText_.empty();
+  if (!haveText && ws_.batchPath.empty()) {
     err = "Не выбран batch-профиль";
     return;
   }
   if (haveText) {
-    const std::string text = (batchRaw_ || !batchLoaded_)
+    const std::string text = (ws_.batchRaw || !ws_.batchLoaded)
                                  ? batchText_
-                                 : csolve::batchText(batchInput_);
+                                 : csolve::batchText(ws_.batch);
     try {
       std::error_code ec;
       const fs::path tmp =
@@ -411,21 +400,21 @@ void Session::startRun(bool batch, std::string& err) {
       return;
     }
   } else {
-    a.batch = batchPath_;
+    a.batch = ws_.batchPath;
   }
-  for (std::string& w : csolve::app::prepareBatchArgs(a, batchReport_))
+  for (std::string& w : csolve::app::prepareBatchArgs(a, ws_.batchReport))
     warnings.push_back(std::move(w));
   for (std::string& w : warnings) appendLogLocked(std::move(w), true);
 
-  args_ = a;
-  batchMode_ = true;
+  ws_.args = a;
+  ws_.batchMode = true;
   jobDrained_ = false;
-  status_ = "Batch запущен";
-  error_.clear();
+  ws_.status = "Batch запущен";
+  ws_.error.clear();
   result_.reset();
   batchResult_.reset();
   lastSingleFigures_.clear();
-  job_.startBatch(args_);
+  job_.startBatch(ws_.args);
 }
 
 void Session::cancel() { job_.cancel(); }
@@ -445,15 +434,15 @@ Json Session::status() {
       csolve::app::stageName(p.stage, csolve::app::StageNameStyle::Web);
   o["fraction"] = p.fraction;
   o["message"] = p.message;
-  o["status"] = status_;
-  o["error"] = error_;
+  o["status"] = ws_.status;
+  o["error"] = ws_.error;
   o["memory"] = static_cast<double>(csolve::app::processMemoryBytes());
-  o["threads"] = static_cast<double>(csolve::resolveJobs(args_.jobs));
+  o["threads"] = static_cast<double>(csolve::resolveJobs(ws_.args.jobs));
   o["activeWorkers"] = static_cast<double>(csolve::activeWorkerCount());
   o["hasSingle"] = result_.has_value();
   o["hasBatch"] = batchResult_.has_value();
-  o["batchMode"] = batchMode_;
-  o["demo"] = demo_;
+  o["batchMode"] = ws_.batchMode;
+  o["demo"] = ws_.demo;
   return o;
 }
 
@@ -598,9 +587,9 @@ Json Session::exportJson(const std::string& path, std::string& err) {
   }
   try {
     csolve::app::ExportOutcome outcome;
-    csolve::app::exportResultJson(*result_, args_, path, outcome);
+    csolve::app::exportResultJson(*result_, ws_.args, path, outcome);
     appendLogLocked("Результат JSON: " + path, false);
-    status_ = "JSON результата сохранён";
+    ws_.status = "JSON результата сохранён";
     Json o = Json::object();
     o["path"] = path;
     return o;
@@ -618,11 +607,11 @@ Json Session::exportPlots(const std::string& path, std::string& err) {
   }
   try {
     csolve::app::ExportOutcome outcome;
-    csolve::app::exportResultPlots(*result_, args_, path, outcome);
+    csolve::app::exportResultPlots(*result_, ws_.args, path, outcome);
     appendTextLocked(outcome.out, false);
     appendTextLocked(outcome.err, true);
     if (!outcome.saved) appendLogLocked("Графики не сохранены: " + path, true);
-    status_ = outcome.saved ? "Графики сохранены" : status_;
+    ws_.status = outcome.saved ? "Графики сохранены" : ws_.status;
     Json o = Json::object();
     o["path"] = path;
     o["saved"] = outcome.saved;
@@ -647,11 +636,11 @@ Json Session::exportReport(const std::string& path, std::string& err) {
     const std::string logText = consoleLogTextLocked(false);
     const std::string warnText = consoleLogTextLocked(true);
     csolve::app::ExportOutcome outcome;
-    csolve::app::exportResultReport(*result_, args_, path, lastSingleFigures_,
+    csolve::app::exportResultReport(*result_, ws_.args, path, lastSingleFigures_,
                                     logText, warnText, outcome);
     appendTextLocked(outcome.out, false);
     appendTextLocked(outcome.err, true);
-    status_ = "Отчёт сохранён";
+    ws_.status = "Отчёт сохранён";
     Json o = Json::object();
     o["path"] = path;
     return o;
@@ -670,7 +659,7 @@ Json Session::exportBatchReport(const std::string& path, std::string& err) {
   try {
     std::string file = path;
     if (file.empty())
-      file = batchReportOdt_ ? "batch_report.odt" : "batch_report.docx";
+      file = ws_.batchReportOdt ? "batch_report.odt" : "batch_report.docx";
     const std::string logText = consoleLogTextLocked(false);
     const std::string warnText = consoleLogTextLocked(true);
     csolve::app::ExportOutcome outcome;
@@ -678,7 +667,7 @@ Json Session::exportBatchReport(const std::string& path, std::string& err) {
                                       outcome);
     appendTextLocked(outcome.out, false);
     appendTextLocked(outcome.err, true);
-    status_ = "Отчёт batch сохранён";
+    ws_.status = "Отчёт batch сохранён";
     appendLogLocked("Отчёт batch: " + file, false);
     Json o = Json::object();
     o["path"] = file;
@@ -696,21 +685,8 @@ void Session::loadState() {
     const fs::path p = statePath();
     std::error_code ec;
     if (!fs::exists(p, ec)) return;
-    Json j = Json::parse(readFile(p));
-    if (!j.isObject()) return;
-    if (const Json* v = j.find("args")) applyArgs(*v, args_);
-    if (const Json* v = j.find("measurement"))
-      input_ = measurementFromJson(*v);
-    if (const Json* v = j.find("batch")) batchInput_ = batchFromJson(*v);
-    demo_ = j.boolOr("demo", demo_);
-    batchMode_ = j.boolOr("batchMode", batchMode_);
-    batchReport_ = j.boolOr("batchReport", batchReport_);
-    batchReportOdt_ = j.boolOr("batchReportOdt", batchReportOdt_);
-    jsonPath_ = j.strOr("jsonPath", jsonPath_);
-    batchPath_ = j.strOr("batchPath", batchPath_);
-    jsonRaw_ = j.boolOr("jsonRaw", jsonRaw_);
-    batchRaw_ = j.boolOr("batchRaw", batchRaw_);
-    batchLoaded_ = j.boolOr("batchLoaded", batchLoaded_);
+    // The shared workspace document: one schema for every UI (plan §3.7).
+    csolve::app::applyWorkspaceJson(Json::parse(readFile(p)), ws_);
   } catch (...) {
     // A corrupt state file must not prevent the server from starting.
   }
@@ -718,20 +694,7 @@ void Session::loadState() {
 
 void Session::saveState() {
   try {
-    Json j = Json::object();
-    j["args"] = argsToJson(args_);
-    j["measurement"] = measurementToJson(input_);
-    j["batch"] = batchToJson(batchInput_);
-    j["demo"] = demo_;
-    j["batchMode"] = batchMode_;
-    j["batchReport"] = batchReport_;
-    j["batchReportOdt"] = batchReportOdt_;
-    j["jsonPath"] = jsonPath_;
-    j["batchPath"] = batchPath_;
-    j["jsonRaw"] = jsonRaw_;
-    j["batchRaw"] = batchRaw_;
-    j["batchLoaded"] = batchLoaded_;
-    writeFile(statePath(), j.dump(2));
+    writeFile(statePath(), csolve::app::workspaceJsonText(ws_));
   } catch (...) {
   }
 }

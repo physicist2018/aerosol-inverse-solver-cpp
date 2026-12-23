@@ -15,12 +15,11 @@
 #include <thread>
 #include <vector>
 
-#include "args.hpp"
-#include "batch.hpp"
 #include "json_value.hpp"
 #include "report_doc.hpp"  // csolve::ReportFigure
 #include "run_controller.hpp"  // csolve::app::RunController, csolve::app::LogLine
 #include "service.hpp"
+#include "workspace_state.hpp"  // csolve::app::WorkspaceState
 
 namespace webui {
 
@@ -102,21 +101,13 @@ class Session {
   std::string consoleLogTextLocked(bool warnings) const;
 
   mutable std::mutex mu_;
-  csolve::Args args_;
-  csolve::MeasurementInput input_;
-  bool demo_ = true;
-  bool batchMode_ = false;
-  bool batchReport_ = false;
-  bool batchReportOdt_ = false;
-  std::string jsonPath_;
-  std::string batchPath_;
+  // The shared workspace model (plan §3.5/§3.7): options, inputs, run flags,
+  // source paths and the raw-editor markers all live in one struct serialized
+  // by csolve::app::workspace_json. The two raw editor buffers and the run
+  // state below are session-local and never persisted.
+  csolve::app::WorkspaceState ws_;
   std::string jsonText_;
   std::string batchText_;
-  bool jsonRaw_ = false;
-  bool batchRaw_ = false;
-  bool batchLoaded_ = false;
-  bool batchDirty_ = false;
-  csolve::BatchInput batchInput_;
 
   csolve::app::RunController job_;
   bool jobDrained_ = true;
@@ -127,9 +118,6 @@ class Session {
   std::deque<csolve::app::LogLine> log_;
   std::size_t logBase_ = 0;   // sequence number of log_.front()
   std::size_t logTotal_ = 0;  // total lines ever appended
-  std::string status_ = "Готово";
-  std::string error_;
-
   std::thread poller_;
   std::atomic<bool> stop_{false};
 };

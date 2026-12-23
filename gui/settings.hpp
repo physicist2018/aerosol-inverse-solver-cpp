@@ -1,36 +1,21 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 Шмирко Константин Александрович <kshmirko@dvo.ru>
 #pragma once
 
-#include <filesystem>
+// Desktop settings persistence. The GUI keeps no option model of its own: it
+// drives the solver through csolve::app::WorkspaceState and saves/loads it with
+// the one shared serializer (app/workspace_json.*), the same document the web
+// API state uses. Legacy pre-JSON settings.ini files are still read on load.
+
 #include <string>
 
-#include "args.hpp"
-#include "json.hpp"
-#include "platform_paths.hpp"
+#include "workspace_state.hpp"
 
 namespace gui {
 
-// Persistent GUI state. Solver options, mode and paths are enough to restore
-// the form; the measurement editor is saved as a small channel list.
-struct GuiSettings {
-  csolve::Args args;
-  csolve::MeasurementInput input;
-  bool demo = true;
-  bool batchMode = false;
-  bool batchReport = false;
-  bool batchReportOdt = false;
-  std::string jsonPath;
-  std::string batchPath;
-  bool distLogY = false;
-  bool coefLogY = true;
-  bool showBest = true;
-  bool showCond = true;
-  bool logAutoScroll = true;
-  int maxBest = 20;
-  int selectedSolution = 0;
-  int selectedAlt = 0;
-  int selectedM = 0;
-};
+// The GUI view of the shared workspace model. One options struct (Args) plus
+// the workspace payload - see app/workspace_state.hpp.
+using GuiSettings = csolve::app::WorkspaceState;
 
 // Per-user configuration directory: see csolve::app::configDir()
 // (app/platform_paths.hpp). `imguiIniPath` is the GUI-only layout file.

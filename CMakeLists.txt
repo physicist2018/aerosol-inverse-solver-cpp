@@ -228,6 +228,7 @@ add_library(csolve_app STATIC
   app/policy.cpp
   app/export_service.cpp
   app/stage_name.cpp
+  app/workspace_json.cpp
   gui/settings.cpp
 )
 # PUBLIC: app + src (the model headers every UI needs). PRIVATE: gui, only so

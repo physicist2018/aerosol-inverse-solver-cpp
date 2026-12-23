@@ -57,7 +57,6 @@ endif()
 add_library(csolve_webui_core STATIC
   session.cpp
   view_model.cpp
-  state_json.cpp
   api_dispatch.cpp
 )
 target_include_directories(csolve_webui_core PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})

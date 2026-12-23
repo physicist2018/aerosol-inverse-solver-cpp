@@ -18,6 +18,11 @@ namespace csolve::app {
 // CSOLVE_GUI_CONFIG overrides it (useful for tests/portable installs; the
 // WASM bridge points it at an IDBFS mount).
 std::filesystem::path configDir();
+// The workspace document written by every front-end (plan §3.7, JSON schema
+// shared with the web API state).
+std::filesystem::path workspaceJsonPath();
+// Legacy key=value settings of pre-JSON builds (settings.ini). Read-only
+// fallback for migration; new saves go to workspaceJsonPath().
 std::filesystem::path settingsPath();
 
 // UTF-8 <-> std::filesystem::path conversions (paths may contain non-ASCII

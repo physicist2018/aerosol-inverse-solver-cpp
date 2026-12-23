@@ -18,7 +18,7 @@
 
 Сборка: `-DCSOLVE_BUILD_WASM=ON` (только под Emscripten, иначе ошибка
 конфигурации). В `webui/CMakeLists.txt` ядро `csolve_webui_core`
-(session/view_model/state_json/api_dispatch) общее; HTTPS-часть
+(session/view_model/api_dispatch) общее; HTTPS-часть
 (`csolve_webui_lib`) — только для нативных целей.
 
 ### JS-контракт

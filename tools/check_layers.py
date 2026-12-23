@@ -57,7 +57,7 @@ CORE_HEADERS = {
 }
 DATA_HEADERS = {
     "batch_io.hpp", "batch_write.hpp", "embedded.hpp", "embedded_detail.hpp",
-    "json.hpp",
+    "json.hpp", "json_value.hpp",
 }
 RENDER_HEADERS = {
     "batch_report.hpp", "plot.hpp", "plot_internal.hpp", "report.hpp",
