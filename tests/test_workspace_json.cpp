@@ -55,6 +55,8 @@ TEST(WorkspaceJsonArgsRoundTrip) {
   a.hasMImag = true;
   a.mReal = 1.53;
   a.mImag = -0.021;
+  a.nMIm = 13;
+  a.mImStep = 2.0;
   a.noise = 0.012;
   a.seed = 77;
   a.outDir = "/tmp/out dir";
@@ -132,6 +134,8 @@ TEST(WorkspaceJsonArgsRoundTrip) {
   CHECK(b.hasMImag == a.hasMImag);
   CHECK_CLOSE("mReal", b.mReal, a.mReal, 0.0);
   CHECK_CLOSE("mImag", b.mImag, a.mImag, 0.0);
+  CHECK(b.nMIm == a.nMIm);
+  CHECK_CLOSE("mImStep", b.mImStep, a.mImStep, 0.0);
   CHECK_CLOSE("noise", b.noise, a.noise, 0.0);
   CHECK(b.seed == a.seed);
   CHECK(b.outDir == a.outDir);

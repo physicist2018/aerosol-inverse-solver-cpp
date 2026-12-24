@@ -203,6 +203,10 @@ Json argsToJson(const csolve::Args& a) {
   o["hasMImag"] = a.hasMImag;
   o["mReal"] = a.mReal;
   o["mImag"] = a.mImag;
+  o["nMIm"] = a.nMIm;
+  o["mImStep"] = std::isfinite(a.mImStep)
+                      ? Json(a.mImStep)
+                      : Json();
   o["noise"] = a.noise;
   o["seed"] = a.seed;
 
@@ -314,6 +318,14 @@ void applyArgs(const Json& p, csolve::Args& a) {
   boolean("hasMImag", a.hasMImag);
   num("mReal", a.mReal);
   num("mImag", a.mImag);
+  integer("nMIm", a.nMIm);
+  // mImStep: only overwrite the default (NaN) when the JSON carries a
+  // finite number; a JSON null or non-number keeps whatever Args holds
+  // (so older workspaces that pre-date --nmim/--mim-step still round-trip).
+  if (const Json* v = p.find("mImStep"); v && v->isNumber() &&
+      std::isfinite(v->asNumber())) {
+    a.mImStep = v->asNumber();
+  }
   num("noise", a.noise);
   integer("seed", a.seed);
 
