@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "view_models.hpp"
+#include "csolve/app/view_models.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -9,7 +9,7 @@
 #include <string>
 #include <utility>
 
-#include "common.hpp"
+#include "csolve/core/common.hpp"
 
 namespace csolve::app::view {
 

@@ -10,8 +10,8 @@
 
 #include <string>
 
-#include "json_value.hpp"
-#include "workspace_state.hpp"
+#include "csolve/data/json_value.hpp"
+#include "csolve/app/workspace_state.hpp"
 
 namespace csolve::app {
 

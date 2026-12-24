@@ -5,7 +5,7 @@
 // exact texts each UI has always shown: the desktop captions are longer, the
 // browser captions are compact.
 
-#include "types.hpp"
+#include "csolve/core/types.hpp"
 
 namespace csolve::app {
 

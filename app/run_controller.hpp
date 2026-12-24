@@ -19,12 +19,12 @@
 #include <utility>
 #include <vector>
 
-#include "args.hpp"
-#include "batch.hpp"
-#include "json.hpp"
-#include "progress.hpp"
-#include "service.hpp"
-#include "worker_thread.hpp"
+#include "csolve/core/args.hpp"
+#include "csolve/core/batch.hpp"
+#include "csolve/data/json.hpp"
+#include "csolve/core/progress.hpp"
+#include "csolve/core/service.hpp"
+#include "csolve/app/worker_thread.hpp"
 
 namespace csolve::app {
 

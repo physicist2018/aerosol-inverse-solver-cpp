@@ -8,9 +8,9 @@
 // constraint), writes the batch output files and assembles the report
 // material. The solver core stays free of this wiring.
 
-#include "batch.hpp"
-#include "console.hpp"
-#include "progress.hpp"
+#include "csolve/core/batch.hpp"
+#include "csolve/core/console.hpp"
+#include "csolve/core/progress.hpp"
 
 namespace csolve::app {
 

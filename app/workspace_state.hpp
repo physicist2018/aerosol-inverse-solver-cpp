@@ -9,9 +9,9 @@
 
 #include <string>
 
-#include "args.hpp"
-#include "batch.hpp"
-#include "measurement.hpp"
+#include "csolve/core/args.hpp"
+#include "csolve/core/batch.hpp"
+#include "csolve/core/measurement.hpp"
 
 namespace csolve::app {
 

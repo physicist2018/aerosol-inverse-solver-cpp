@@ -168,7 +168,11 @@ add_library(csolve_core
   src/console.cpp
   src/service.cpp
 )
-target_include_directories(csolve_core PUBLIC src include)
+# PUBLIC include: only the stable public surface under include/csolve/.
+# Internal sources in src/ are PRIVATE so any cross-layer include would fail
+# at compile time (csolve_layers ctest enforces the same rule on the source).
+target_include_directories(csolve_core PUBLIC include)
+target_include_directories(csolve_core PRIVATE src)
 target_link_libraries(csolve_core PUBLIC Eigen3::Eigen Threads::Threads)
 target_compile_features(csolve_core PUBLIC cxx_std_23)
 target_link_libraries(csolve_core PRIVATE csolve_warnings)
@@ -187,7 +191,8 @@ add_library(csolve_data STATIC
   src/batch_io.cpp
   src/batch_write.cpp
 )
-target_include_directories(csolve_data PUBLIC src include)
+target_include_directories(csolve_data PUBLIC include)
+target_include_directories(csolve_data PRIVATE src)
 target_link_libraries(csolve_data PUBLIC csolve_core)
 if(NOT CSOLVE_EMBED_BASES)
   target_compile_definitions(csolve_data PRIVATE CSOLVE_NO_EMBEDDED_TABLES)
@@ -205,7 +210,8 @@ add_library(csolve_render STATIC
   src/report_doc.cpp
   src/batch_report.cpp
 )
-target_include_directories(csolve_render PUBLIC src include)
+target_include_directories(csolve_render PUBLIC include)
+target_include_directories(csolve_render PRIVATE src)
 # Vendored, header-only Signalsmith plot (0BSD). SYSTEM keeps its warnings
 # out of the project's -Wall -Wextra -Wpedantic build.
 target_include_directories(csolve_render SYSTEM PRIVATE
@@ -232,10 +238,12 @@ add_library(csolve_app STATIC
   app/view_models.cpp
   gui/settings.cpp
 )
-# PUBLIC: app + src (the model headers every UI needs). PRIVATE: gui, only so
-# gui/settings.cpp can see gui/settings.hpp; front-ends must not include gui/.
-target_include_directories(csolve_app PUBLIC app src include)
-target_include_directories(csolve_app PRIVATE gui)
+# PUBLIC: the shared orchestration headers under include/csolve/app/ and the
+# local app/ directory. PRIVATE: src/ (the core/data/render implementation
+# files front-ends must not reach) and gui/ (only needed so gui/settings.cpp
+# can see gui/settings.hpp; front-ends must not include gui/).
+target_include_directories(csolve_app PUBLIC include app)
+target_include_directories(csolve_app PRIVATE src gui)
 target_link_libraries(csolve_app PUBLIC csolve_core csolve_data csolve_render)
 if(WIN32)
   # GetProcessMemoryInfo lives in Psapi (app/process_memory.hpp).
@@ -272,7 +280,7 @@ add_library(csolve_cli STATIC
   cli/cli_args.cpp
   cli/run.cpp
 )
-target_include_directories(csolve_cli PUBLIC cli)
+target_include_directories(csolve_cli PRIVATE cli)
 # csolve_app supplies the shared export helpers (export_service.hpp); csolve_core
 # comes in transitively through it.
 target_link_libraries(csolve_cli PUBLIC csolve_app)

@@ -11,9 +11,9 @@
 #include <string>
 #include <vector>
 
-#include "batch.hpp"
-#include "inverse.hpp"
-#include "service.hpp"
+#include "csolve/core/batch.hpp"
+#include "csolve/core/inverse.hpp"
+#include "csolve/core/service.hpp"
 
 namespace csolve::app::view {
 

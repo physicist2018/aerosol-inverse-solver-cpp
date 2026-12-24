@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "export_service.hpp"
+#include "csolve/app/export_service.hpp"
 
 #include <filesystem>
 #include <limits>
@@ -7,12 +7,12 @@
 #include <system_error>
 #include <utility>
 
-#include "console.hpp"
-#include "json.hpp"
-#include "mixture.hpp"
-#include "platform_paths.hpp"
-#include "plot.hpp"
-#include "policy.hpp"
+#include "csolve/core/console.hpp"
+#include "csolve/data/json.hpp"
+#include "csolve/core/mixture.hpp"
+#include "csolve/app/platform_paths.hpp"
+#include "csolve/render/plot.hpp"
+#include "csolve/app/policy.hpp"
 
 namespace fs = std::filesystem;
 

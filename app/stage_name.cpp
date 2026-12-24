@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "stage_name.hpp"
+#include "csolve/app/stage_name.hpp"
 
 namespace csolve::app {
 

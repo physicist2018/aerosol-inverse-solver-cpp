@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Шмирко Константин Александрович <kshmirko@dvo.ru>
-#include "workspace_json.hpp"
+#include "csolve/app/workspace_json.hpp"
 
 #include <algorithm>
 #include <cerrno>

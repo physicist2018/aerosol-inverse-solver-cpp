@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "platform_paths.hpp"
+#include "csolve/app/platform_paths.hpp"
 
 #include <cstdlib>
 #include <fstream>

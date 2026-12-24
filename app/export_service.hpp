@@ -10,10 +10,10 @@
 #include <string>
 #include <vector>
 
-#include "args.hpp"
-#include "batch.hpp"
-#include "report_doc.hpp"
-#include "service.hpp"
+#include "csolve/core/args.hpp"
+#include "csolve/core/batch.hpp"
+#include "csolve/render/report_doc.hpp"
+#include "csolve/core/service.hpp"
 
 namespace csolve::app {
 
