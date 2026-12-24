@@ -76,7 +76,7 @@ function coefTraces(d) {
   if (!d) return [];
   return [
     { x: d.labels, y: d.measured, mode: 'lines+markers', name: 'Измерено', line: { color: '#c0392b' }, marker: { color: '#c0392b' } },
-    { x: d.labels, y: d.fit, mode: 'lines+markers', name: 'Восстановлено', line: { color: '#2e7d32' }, marker: { color: '#2e7d32' } },
+    { x: d.labels, y: d.fitted, mode: 'lines+markers', name: 'Восстановлено', line: { color: '#2e7d32' }, marker: { color: '#2e7d32' } },
   ];
 }
 function spectraToPanels(sp) {
@@ -435,7 +435,7 @@ export default defineComponent({
         <table v-if="coefRows.length">
           <thead><tr><th>Канал</th><th>Измерено</th><th>Восстановлено</th><th>Отн. ошибка, %</th></tr></thead>
           <tbody>
-            <tr v-for="(r, i) in coefRows" :key="i"><td>{{ r.label }}</td><td>{{ fmt(r.measured) }}</td><td>{{ fmt(r.fit) }}</td><td>{{ fmt(r.relErr) }}</td></tr>
+            <tr v-for="(r, i) in coefRows" :key="i"><td>{{ r.label }}</td><td>{{ fmt(r.measured) }}</td><td>{{ fmt(r.fitted) }}</td><td>{{ fmt(r.residual) }}</td></tr>
           </tbody>
         </table>
       </div>
