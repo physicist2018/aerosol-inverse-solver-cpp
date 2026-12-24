@@ -19,14 +19,14 @@
 #include <imgui_stdlib.h>
 
 #include "app_detail.hpp"
-#include "common.hpp"
-#include "console.hpp"
-#include "mixture.hpp"
-#include "plot.hpp"
+#include "csolve/core/common.hpp"
+#include "csolve/core/console.hpp"
+#include "csolve/core/mixture.hpp"
+#include "csolve/render/plot.hpp"
 #include "plot_views.hpp"
-#include "process_memory.hpp"
+#include "csolve/app/process_memory.hpp"
 #include "settings.hpp"
-#include "stage_name.hpp"
+#include "csolve/app/stage_name.hpp"
 
 namespace gui {
 

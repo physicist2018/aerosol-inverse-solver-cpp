@@ -2,11 +2,15 @@
 // Copyright (C) 2026 Шмирко Константин Александрович <kshmirko@dvo.ru>
 #pragma once
 
-// Thin shim: the shared JSON value lives in the data layer (src/json_value.hpp)
-// so the measurement/result I/O and the web API use one type. Kept under the
-// webui/ name so existing includes keep working.
+// Thin shim: the shared JSON value lives in the data layer
+// (include/csolve/data/json_value.hpp) so the measurement/result I/O and the
+// web API use one type. Kept under the webui/ name so existing includes keep
+// working, and so code inside `namespace webui` can refer to `Json` without
+// spelling `csolve::` everywhere.
 
-#include "../src/json_value.hpp"
+#pragma once
+
+#include "csolve/data/json_value.hpp"
 
 namespace webui {
 

@@ -14,16 +14,16 @@
 #include <string>
 #include <vector>
 
-#include "batch.hpp"
-#include "batch_run.hpp"
+#include "csolve/core/batch.hpp"
+#include "csolve/app/batch_run.hpp"
 #include "cli_args.hpp"
-#include "console.hpp"
-#include "export_service.hpp"
-#include "json.hpp"
-#include "policy.hpp"
-#include "report.hpp"
-#include "report_doc.hpp"
-#include "service.hpp"
+#include "csolve/core/console.hpp"
+#include "csolve/app/export_service.hpp"
+#include "csolve/data/json.hpp"
+#include "csolve/app/policy.hpp"
+#include "csolve/render/report.hpp"
+#include "csolve/render/report_doc.hpp"
+#include "csolve/core/service.hpp"
 
 #ifndef CSOLVE_VERSION
 #define CSOLVE_VERSION "1.0.0"

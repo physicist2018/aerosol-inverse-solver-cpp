@@ -5,7 +5,7 @@
 #include <string>
 #include <vector>
 
-#include "platform_paths.hpp"
+#include "csolve/app/platform_paths.hpp"
 
 namespace gui {
 

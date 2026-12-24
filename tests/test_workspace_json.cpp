@@ -5,7 +5,7 @@
 #include <string>
 
 #include "test_util.hpp"
-#include "workspace_json.hpp"
+#include "csolve/app/workspace_json.hpp"
 
 using namespace csolve;
 using csolve::app::WorkspaceState;

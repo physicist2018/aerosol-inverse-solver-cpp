@@ -14,13 +14,13 @@
 #include <thread>
 #include <vector>
 
-#include "args.hpp"
-#include "batch.hpp"
+#include "csolve/core/args.hpp"
+#include "csolve/core/batch.hpp"
 #include "json_value.hpp"
-#include "report_doc.hpp"  // csolve::ReportFigure
-#include "run_controller.hpp"  // csolve::app::RunController, csolve::app::LogLine
-#include "service.hpp"
-#include "workspace_state.hpp"  // csolve::app::WorkspaceState
+#include "csolve/render/report_doc.hpp"  // csolve::ReportFigure
+#include "csolve/app/run_controller.hpp"  // csolve::app::RunController, csolve::app::LogLine
+#include "csolve/core/service.hpp"
+#include "csolve/app/workspace_state.hpp"  // csolve::app::WorkspaceState
 
 namespace webui {
 

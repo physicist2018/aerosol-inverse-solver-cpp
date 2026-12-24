@@ -10,7 +10,7 @@
 #include <string>
 #include <vector>
 
-#include "plot.hpp"
+#include "csolve/render/plot.hpp"
 
 using namespace csolve;
 namespace fs = std::filesystem;

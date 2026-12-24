@@ -6,8 +6,8 @@
 
 #include <string>
 
-#include "batch.hpp"
-#include "types.hpp"
+#include "csolve/core/batch.hpp"
+#include "csolve/core/types.hpp"
 
 namespace gui {
 

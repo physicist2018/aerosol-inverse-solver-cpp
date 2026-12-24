@@ -7,13 +7,13 @@
 #include <string>
 #include <vector>
 
-#include "args.hpp"
-#include "batch.hpp"
+#include "csolve/core/args.hpp"
+#include "csolve/core/batch.hpp"
 #include "file_dialog.hpp"
-#include "json.hpp"
-#include "report_doc.hpp"  // csolve::ReportFigure
-#include "run_controller.hpp"
-#include "service.hpp"
+#include "csolve/data/json.hpp"
+#include "csolve/render/report_doc.hpp"  // csolve::ReportFigure
+#include "csolve/app/run_controller.hpp"
+#include "csolve/core/service.hpp"
 
 namespace gui {
 

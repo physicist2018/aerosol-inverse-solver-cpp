@@ -3,7 +3,7 @@
 // Progress timeline helpers: the reported fraction must never move backwards.
 #include <vector>
 
-#include "progress.hpp"
+#include "csolve/core/progress.hpp"
 #include "test_util.hpp"
 
 using namespace csolve;

@@ -12,11 +12,11 @@
 #include <string>
 #include <vector>
 
-#include "view_models.hpp"
+#include "csolve/app/view_models.hpp"
 
-#include "args.hpp"
-#include "common.hpp"
-#include "service.hpp"
+#include "csolve/core/args.hpp"
+#include "csolve/core/common.hpp"
+#include "csolve/core/service.hpp"
 
 using namespace csolve;
 using csolve::app::view::anyFinite;

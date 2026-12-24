@@ -35,7 +35,7 @@
 
 #include "app.hpp"
 #include "fonts.hpp"
-#include "platform_paths.hpp"
+#include "csolve/app/platform_paths.hpp"
 #include "settings.hpp"
 
 namespace {

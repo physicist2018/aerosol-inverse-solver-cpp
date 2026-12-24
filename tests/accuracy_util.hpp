@@ -31,16 +31,16 @@
 #include <string>
 #include <vector>
 
-#include "args.hpp"
-#include "common.hpp"
-#include "console.hpp"
-#include "design.hpp"
-#include "inverse.hpp"
-#include "kernels.hpp"
-#include "profile.hpp"
-#include "service.hpp"
-#include "stats.hpp"
-#include "tables.hpp"
+#include "csolve/core/args.hpp"
+#include "csolve/core/common.hpp"
+#include "csolve/core/console.hpp"
+#include "csolve/core/design.hpp"
+#include "csolve/core/inverse.hpp"
+#include "csolve/core/kernels.hpp"
+#include "csolve/core/profile.hpp"
+#include "csolve/core/service.hpp"
+#include "csolve/core/stats.hpp"
+#include "csolve/data/tables.hpp"
 
 namespace accuracy {
 

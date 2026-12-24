@@ -12,7 +12,7 @@
 #include <thread>
 #include <vector>
 
-#include "run_controller.hpp"
+#include "csolve/app/run_controller.hpp"
 
 using csolve::app::kLogCapacity;
 using csolve::app::LogBuffer;

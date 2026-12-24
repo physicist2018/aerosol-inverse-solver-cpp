@@ -7,7 +7,7 @@
 #include <limits>
 #include <vector>
 
-#include "ensemble.hpp"
+#include "csolve/core/ensemble.hpp"
 #include "test_util.hpp"
 
 using namespace csolve;

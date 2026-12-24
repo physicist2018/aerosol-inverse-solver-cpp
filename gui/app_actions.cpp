@@ -19,15 +19,15 @@
 #include <imgui_stdlib.h>
 
 #include "app_detail.hpp"
-#include "export_service.hpp"
-#include "platform_paths.hpp"
-#include "policy.hpp"
-#include "common.hpp"
-#include "console.hpp"
-#include "mixture.hpp"
-#include "plot.hpp"
+#include "csolve/app/export_service.hpp"
+#include "csolve/app/platform_paths.hpp"
+#include "csolve/app/policy.hpp"
+#include "csolve/core/common.hpp"
+#include "csolve/core/console.hpp"
+#include "csolve/core/mixture.hpp"
+#include "csolve/render/plot.hpp"
 #include "plot_views.hpp"
-#include "process_memory.hpp"
+#include "csolve/app/process_memory.hpp"
 #include "settings.hpp"
 
 namespace gui {

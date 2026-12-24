@@ -14,11 +14,11 @@
 #include <imgui.h>
 #include <implot.h>
 
-#include "common.hpp"
-#include "ensemble.hpp"
-#include "report_doc.hpp"
-#include "spectra.hpp"
-#include "view_models.hpp"
+#include "csolve/core/common.hpp"
+#include "csolve/core/ensemble.hpp"
+#include "csolve/render/report_doc.hpp"
+#include "csolve/core/spectra.hpp"
+#include "csolve/app/view_models.hpp"
 
 namespace gui {
 

@@ -9,18 +9,18 @@
 #include <system_error>
 #include <utility>
 
-#include "console.hpp"
-#include "export_service.hpp"
-#include "json.hpp"
-#include "mixture.hpp"
-#include "parallel.hpp"
-#include "platform_paths.hpp"
-#include "plot.hpp"
-#include "policy.hpp"
-#include "process_memory.hpp"
-#include "stage_name.hpp"
+#include "csolve/core/console.hpp"
+#include "csolve/app/export_service.hpp"
+#include "csolve/data/json.hpp"
+#include "csolve/core/mixture.hpp"
+#include "csolve/core/parallel.hpp"
+#include "csolve/app/platform_paths.hpp"
+#include "csolve/render/plot.hpp"
+#include "csolve/app/policy.hpp"
+#include "csolve/app/process_memory.hpp"
+#include "csolve/app/stage_name.hpp"
 #include "view_model.hpp"
-#include "workspace_json.hpp"
+#include "csolve/app/workspace_json.hpp"
 
 namespace fs = std::filesystem;
 

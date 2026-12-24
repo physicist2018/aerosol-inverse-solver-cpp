@@ -10,8 +10,8 @@
 #include <string>
 #include <vector>
 
-#include "args.hpp"
-#include "report.hpp"
+#include "csolve/core/args.hpp"
+#include "csolve/render/report.hpp"
 #include "test_util.hpp"
 
 using namespace csolve;

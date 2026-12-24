@@ -4,8 +4,8 @@
 #include <string>
 #include <vector>
 
-#include "batch.hpp"
-#include "service.hpp"
+#include "csolve/core/batch.hpp"
+#include "csolve/core/service.hpp"
 
 namespace gui {
 

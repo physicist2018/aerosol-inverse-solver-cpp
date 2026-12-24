@@ -6,7 +6,7 @@
 #include <chrono>
 #include <thread>
 
-#include "parallel.hpp"
+#include "csolve/core/parallel.hpp"
 #include "test_util.hpp"
 
 using namespace csolve;

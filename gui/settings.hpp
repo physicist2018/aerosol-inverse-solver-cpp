@@ -9,7 +9,7 @@
 
 #include <string>
 
-#include "workspace_state.hpp"
+#include "csolve/app/workspace_state.hpp"
 
 namespace gui {
 

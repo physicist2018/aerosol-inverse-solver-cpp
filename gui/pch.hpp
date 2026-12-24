@@ -7,7 +7,7 @@
 // headers (GLFW, OpenGL, <windows.h>, ...) stay in the translation units that
 // actually need them.
 
-#include "../src/pch.hpp"
+#include "csolve/core/pch.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>

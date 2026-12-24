@@ -8,16 +8,16 @@
 #include <string>
 #include <vector>
 
-#include "args.hpp"
-#include "batch.hpp"
-#include "batch_report.hpp"
-#include "batch_run.hpp"
-#include "console.hpp"
-#include "export_service.hpp"
-#include "json.hpp"
-#include "plot.hpp"
-#include "progress.hpp"
-#include "service.hpp"
+#include "csolve/core/args.hpp"
+#include "csolve/core/batch.hpp"
+#include "csolve/render/batch_report.hpp"
+#include "csolve/app/batch_run.hpp"
+#include "csolve/core/console.hpp"
+#include "csolve/app/export_service.hpp"
+#include "csolve/data/json.hpp"
+#include "csolve/render/plot.hpp"
+#include "csolve/core/progress.hpp"
+#include "csolve/core/service.hpp"
 #include "test_util.hpp"
 
 using namespace csolve;

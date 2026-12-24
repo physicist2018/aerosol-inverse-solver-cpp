@@ -7,8 +7,8 @@
 #include <sstream>
 #include <string>
 
-#include "platform_paths.hpp"
-#include "workspace_json.hpp"
+#include "csolve/app/platform_paths.hpp"
+#include "csolve/app/workspace_json.hpp"
 
 namespace gui {
 

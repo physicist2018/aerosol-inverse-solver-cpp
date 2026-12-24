@@ -9,12 +9,12 @@
 #include <string>
 #include <vector>
 
-#include "common.hpp"
-#include "design.hpp"
-#include "ensemble.hpp"
-#include "spectra.hpp"
-#include "stats.hpp"
-#include "view_models.hpp"
+#include "csolve/core/common.hpp"
+#include "csolve/core/design.hpp"
+#include "csolve/core/ensemble.hpp"
+#include "csolve/core/spectra.hpp"
+#include "csolve/core/stats.hpp"
+#include "csolve/app/view_models.hpp"
 
 namespace webui {
 

@@ -6,9 +6,9 @@
 // drawing. Heavy internal data (design matrices, per-solution spectra) stays on
 // the server; the browser only receives what a chart/table needs.
 
-#include "batch.hpp"
+#include "csolve/core/batch.hpp"
 #include "json_value.hpp"
-#include "service.hpp"
+#include "csolve/core/service.hpp"
 
 namespace webui {
 
