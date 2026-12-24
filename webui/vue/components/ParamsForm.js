@@ -79,6 +79,8 @@ const PARAMS = [
     { k: 'quadOrder', l: 'Порядок квадратуры', t: 'int' },
     { k: 'logSpan', l: 'log span', t: 'number' },
     { k: 'jobs', l: 'Потоки (0=авто)', t: 'int' },
+    { k: 'nMIm', l: 'Точек Im (--nmim, 0=узлы)', t: 'int' },
+    { k: 'mImStep', l: 'Шаг Im log (--mim-step)', t: 'number', hint: 'пусто = авто (--nmim)' },
   ]},
   { title: 'Демо', when: c => !c.batchMode && c.demo, fields: [
     { k: 'hasMReal', l: 'Истинное m.real', t: 'bool' },
