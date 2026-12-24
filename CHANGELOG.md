@@ -76,6 +76,35 @@
   создаются; `plot_internal` и `CSOLVE_PLOT_INTERNAL` из сборки убраны
   (рендерер теперь собирается всегда).
 
+### Рефакторинг (Phase 1–4 по `docs/REFACTORING_CORE_UI.md`)
+- Разделение на слои `core / data / render / app / cli / gui / webui`
+  в виде CMake-таргетов (`csolve_core`, `csolve_data`, `csolve_render`,
+  `csolve_app`, `csolve_cli`, `csolve_gui_lib`, `csolve_webui_lib`).
+  Общий оркестратор (`app/policy.cpp`, `app/run_controller.cpp`,
+  `app/batch_run.cpp`, `app/export_service.cpp`, `app/view_models.cpp`,
+  `app/workspace_json.cpp`, `app/workspace_state.cpp`) используется всеми
+  фронтендами; GUI и webui стали тонкими клиентами над
+  `csolve::app::RunController` и `csolve::app::WorkspaceState`.
+- Рабочее пространство сериализуется в одном JSON-формате (читается также
+  legacy key=value); поток данных для результата один и тот же для CLI,
+  GUI и webui: `Args / MeasurementInput → computeRun → RunResult →
+  csolve::app::view::* → JSON / SVG / .docx / .odt`.
+- Фаза 3: `optional<ReportDoc>` убран из фазы 2, экспорт снимает мьютекс
+  на время записи; батч-режим больше не пишет временные файлы,
+  `csolve::app::view::*` публикует общие строители view-моделей.
+- Фаза 4: физическое разделение заголовков. Публичные shim-ы лежат в
+  `include/csolve/{core,data,render,app}/`; в `cli/`, `gui/`, `webui/`,
+  `tests/`, `app/` все публичные заголовки подключаются с префиксом
+  `csolve/<layer>/`. В CMake каталоги `src/`, `cli/`, `gui/` объявлены
+  как `PRIVATE` — нарушение границ слоёв ловится компилятором.
+  `tools/check_layers.py` (ctest `csolve_layers`) дублирует ту же
+  проверку статически. CLI: тексты `--help` и сообщений об ошибках
+  переведены на русский (`ошибка:`, `Использование:`, `опция --X должна
+  быть от N до M`); байт-в-байт совпадение артефактов сохранено
+  (`tools/capture_artifacts.sh` + `tools/compare_artifacts.sh`).
+- Внешних изменений API нет: форматы JSON, batch-файлов, SVG и .docx/.odt
+  остались прежними.
+
 ## [1.1.19] — 2026-12-13
 
 ### Добавлено

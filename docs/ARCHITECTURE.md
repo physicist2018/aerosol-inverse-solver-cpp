@@ -45,6 +45,32 @@ flowchart TD
 
 ## 3. Слои и модули
 
+Исходники модели лежат в `src/` (приватные) и в `include/csolve/` (публичный
+API слоя). Заголовки в `include/csolve/<layer>/<name>.hpp` — это тонкие shim-ы,
+которые `#include` «настоящий» файл из `src/<name>.hpp`. В UI/CLI/тестах
+всегда используется публичная форма с префиксом `csolve/<layer>/`, а CMake
+для каждого библиотечного таргета объявляет `src` как `PRIVATE` — попытка
+пролезть напрямую ломает компиляцию.
+
+```
+include/csolve/core/   численные методы, типы данных, оркестрация
+                       (args, basis, batch, common, console, depol,
+                       design, ensemble, inverse, kernels, linalg,
+                       measurement, mixture, monotone, parallel, prepare,
+                       profile, progress, run_reporter, service,
+                       smoothing, spectra, spline, stats, types, ...)
+include/csolve/data/   ввод-вывод (batch_io, embedded, json, json_value,
+                       tables, batch_write)
+include/csolve/render/ SVG/документы (batch_report, plot, plot_internal,
+                       report, report_doc)
+include/csolve/app/    оркестрация UI (batch_run, export_service, policy,
+                       process_memory, run_controller, stage_name,
+                       view_models, worker_thread, workspace_json,
+                       workspace_state, ...)
+```
+
+Внутренние заголовки (`src/*.hpp`) доступны только из своих таргетов:
+
 ```
 src/common.*      константы, сетки, интерполяция, формат %.6g
 src/spline.*      кубический сплайн not-a-knot (+ evalHint)
@@ -78,12 +104,25 @@ src/run.*         конвейер CLI и main
 ### Разделение ответственности
 
 - **Ядро (`csolve_core`)** — численные методы и оркестрация, без привязки к
-  UI. Статическая библиотека, линкуется с Eigen и `Threads`.
-- **CLI (`aerosol-inverse-solver-cpp`)** — тонкая обёртка `src/main.cpp` → `runMain` (`src/run.cpp`).
+  UI. Статическая библиотека, линкуется с Eigen и `Threads`. Публикует только
+  `include/csolve/core/` (PUBLIC); `src/` — PRIVATE.
+- **Данные (`csolve_data`)** — парсеры/писатели JSON и batch-файлов.
+  Публикует только `include/csolve/data/`.
+- **Рендер (`csolve_render`)** — безголовый SVG/документ. Публикует только
+  `include/csolve/render/`.
+- **Прикладной слой (`csolve_app`)** — оркестрация, общая для всех UI
+  (CLI, GUI, webui). Публикует `include/csolve/app/` + `app/`; `src/` и
+  `gui/` — PRIVATE.
+- **CLI (`aerosol-inverse-solver-cpp`)** — тонкая обёртка `cli/main.cpp` →
+  `runMain` (`cli/run.cpp`). Использует только публичные заголовки ядра и
+  `csolve::app::*`.
 - **GUI (`aerosol-inverse-solver-cpp-gui`)** — отдельный бинарник (Dear ImGui + ImPlot), вызывает
   тот же `computeRun`/`runBatch` в фоновом потоке (`gui/job.cpp`), поэтому
   UI не блокируется, а отмена/прогресс идут через `CancelToken`/`ProgressFn`.
-- **Тесты** — `tests/`, собираются как `csolve_tests`.
+- **Тесты** — `tests/`, собираются как `csolve_tests`. Для публичных
+  заголовков используют префикс `csolve/<layer>/`; для тестовых
+  хелперов (`tests/test_util.hpp`, `tests/accuracy_util.hpp`) — bare-инклуды
+  через `target_include_directories(... PRIVATE tests)`.
 
 ## 4. Оркестрация: три точки входа
 
@@ -213,6 +252,14 @@ src/run.*         конвейер CLI и main
 - **Параллелизация нового цикла** — обернуть независимый цикл в
   `parallelFor(n, jobs, cancel, body, progress)` при условии, что итерации
   не делят изменяемое состояние.
+- **Новый заголовок модели** — добавить в `src/<layer>/` и сделать тонкий
+  shim в `include/csolve/<layer>/<name>.hpp`. После этого заголовок виден
+  только через `csolve/<layer>/...`; `src/<layer>/` остаётся `PRIVATE` в
+  CMake, так что фронтенд не сможет втянуть его через относительный путь.
+- **Новый UI** — собрать отдельный таргет (как `csolve_cli`/`csolve_gui_lib`/
+  `csolve_webui_lib`), линковать `csolve_app` и подключать только
+  `csolve/<layer>/...`. Локальные заголовки UI (внутри `cli/`, `gui/`,
+  `webui/`) остаются PRIVATE — их нельзя реэкспортировать.
 
 ## 11. Ограничения
 

@@ -622,50 +622,66 @@ ctest --test-dir build --output-on-failure
 ## Структура
 
 ```
-src/common.*      константы, сетки, интерполяция, findInterval
-src/strutil.hpp   общие строковые утилиты (trim, поля, parseDouble)
-src/crc32.hpp     общий CRC-32 (CSB1-контейнер, ZIP-отчёты)
-src/spline.*      кубический сплайн not-a-knot
-src/linalg.*      SVD-МНК, NNLS, нормальные уравнения + LLT/LDLT, ленточный Холецкий
-src/basis.*       Гаусс–Лежандр, B-сплайны, геометрия окон/бинов
-src/tables.*      разбор data.txt, каталоги mre_*_mim_*, кэш
-src/embedded.*    встроенные таблицы, скомпилированные в бинарник
-src/kernels.*     K(r), порядок ядра
-src/design.*      матрицы A для всех (m, окно)
-src/inverse.*     γ, CV/Err, перебор (m, r0, r1)
-src/ensemble.*    усреднение по лучшим решениям
-src/smoothing.*   сглаживающий сплайн
-src/stats.*       моменты и логнормальные моды
-src/depol.*       S11/S22, δ_l, ограничение δ_l, ранжирование
-src/spectra.*     α(λ), β(λ), S(λ), δ_l(λ), средние распределения
-src/mixture.*     смесь sphere+X, смешанные ядра и δ_l
-src/prepare.*     таблицы/покрытие/ядра для прогона
-src/profile.*     итоговый профиль (δ_l, спектры, моменты)
-src/plot.*        публичный API графиков (обёртки над нативным бэкендом)
-src/plot_internal.* нативный SVG-рендерер (header-only Signalsmith plot)
-src/batch.*       пакетный режим, ограничение S(alt), файлы и графики
-src/json.*        минимальный JSON-парсер/писатель
-src/service.*     расчёт и экспорт без CLI (общие для CLI и GUI)
-src/progress.hpp  стадии, прогресс и кооперативная отмена
-src/parallel.hpp  пул воркеров (parallelFor) и число потоков (--jobs/CSOLVE_JOBS)
-src/args.*        командная строка и общая валидация параметров
-src/report.*      консольный отчёт
-src/report_doc.*  отчёты .docx/.odt: ZIP, DOCX/ODT XML, встраивание SVG
-src/run.*         конвейер и main
-tests/            unit + сквозные тесты
-tools/            генераторы встроенных таблиц и статики Web UI; make_icons.py (.icns/.ico/PNG)
-gui/              Dear ImGui приложение: формы, редакторы, ImPlot, batch
-applib/           общая оркестрация GUI и веба (job, настройки, автосохранение)
-webui/            браузерный UI (csolve-web) и WebView-окно (csolve-webview):
-                  cpp-httplib, JSON API, Plotly, webview/webview; Vue-статика
-                  встраивается в бинарник при сборке (webui_assets.*)
-icons/            готовые иконки (macOS/Windows/Linux); исходник WebView —
-                  icons/src/csolve-webview.svg, исходник GUI —
-                  gui/csolve-icon.svg
-cmake/            Info.plist.in и CsolveAppIcons.cmake (бандлы/иконки)
-third_party/      vendored Signalsmith plot (0BSD), Noto Sans (OFL)
-bases/            исходные таблицы (data.txt), встраиваются при сборке
+include/csolve/core/    публичный API ядра (shim-ы к src/*.hpp)
+include/csolve/data/    JSON, таблицы, embedded-блок
+include/csolve/render/  plot, report, batch_report
+include/csolve/app/     RunController, policy, view_models, workspace_state
+
+src/                    реализация (приватная, не видна за пределами
+                        своих CMake-таргетов)
+src/common.*            константы, сетки, интерполяция, findInterval
+src/strutil.hpp         общие строковые утилиты (trim, поля, parseDouble)
+src/crc32.hpp           общий CRC-32 (CSB1-контейнер, ZIP-отчёты)
+src/spline.*            кубический сплайн not-a-knot
+src/linalg.*            SVD-МНК, NNLS, нормальные уравнения + LLT/LDLT, ленточный Холецкий
+src/basis.*             Гаусс–Лежандр, B-сплайны, геометрия окон/бинов
+src/tables.*            разбор data.txt, каталоги mre_*_mim_*, кэш
+src/embedded.*          встроенные таблицы, скомпилированные в бинарник
+src/kernels.*           K(r), порядок ядра
+src/design.*            матрицы A для всех (m, окно)
+src/inverse.*           γ, CV/Err, перебор (m, r0, r1)
+src/ensemble.*          усреднение по лучшим решениям
+src/smoothing.*         сглаживающий сплайн
+src/stats.*             моменты и логнормальные моды
+src/depol.*             S11/S22, δ_l, ограничение δ_l, ранжирование
+src/spectra.*           α(λ), β(λ), S(λ), δ_l(λ), средние распределения
+src/mixture.*           смесь sphere+X, смешанные ядра и δ_l
+src/prepare.*           таблицы/покрытие/ядра для прогона
+src/profile.*           итоговый профиль (δ_l, спектры, моменты)
+src/plot.*              публичный API графиков (обёртки над нативным бэкендом)
+src/plot_internal.*     нативный SVG-рендерер (header-only Signalsmith plot)
+src/batch.*             пакетный режим, ограничение S(alt), файлы и графики
+src/json.*              минимальный JSON-парсер/писатель
+src/service.*           расчёт и экспорт без CLI (общие для CLI и GUI)
+src/progress.hpp        стадии, прогресс и кооперативная отмена
+src/parallel.hpp        пул воркеров (parallelFor) и число потоков (--jobs/CSOLVE_JOBS)
+src/args.*              командная строка и общая валидация параметров
+src/report.*            консольный отчёт
+src/report_doc.*        отчёты .docx/.odt: ZIP, DOCX/ODT XML, встраивание SVG
+
+app/                    общая оркестрация CLI/GUI/webui
+cli/                    адаптер командной строки (parseArgs, runMain, usageText)
+gui/                    Dear ImGui приложение: формы, редакторы, ImPlot, batch
+webui/                  браузерный UI (csolve-web) и WebView-окно (csolve-webview):
+                        cpp-httplib, JSON API, Plotly, webview/webview; Vue-статика
+                        встраивается в бинарник при сборке (webui_assets.*)
+tests/                  unit + сквозные тесты
+tools/                  генераторы встроенных таблиц и статики Web UI; make_icons.py (.icns/.ico/PNG);
+                        tools/check_layers.py — ctest, проверяет границы слоёв
+icons/                  готовые иконки (macOS/Windows/Linux); исходник WebView —
+                        icons/src/csolve-webview.svg, исходник GUI —
+                        gui/csolve-icon.svg
+cmake/                  Info.plist.in и CsolveAppIcons.cmake (бандлы/иконки)
+third_party/            vendored Signalsmith plot (0BSD), Noto Sans (OFL)
+bases/                  исходные таблицы (data.txt), встраиваются при сборке
 ```
+
+Фронтенды (`cli/`, `gui/`, `webui/`, `tests/`) подключают модельные
+заголовки только через префикс `csolve/<layer>/...`. CMake объявляет
+`src/` для всех библиотечных таргетов как `PRIVATE`, поэтому попытка
+достать `spline.hpp` через `#include "spline.hpp"` из UI ломает сборку.
+Статически ту же проверку делает `tools/check_layers.py` (включён в
+ctest как `csolve_layers`).
 
 ## Матрицы на стеке
 

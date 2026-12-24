@@ -21,6 +21,13 @@
 (session/view_model/api_dispatch) общее; HTTPS-часть
 (`csolve_webui_lib`) — только для нативных целей.
 
+После рефакторинга `core/UI` (Phase 4) публичные заголовки модели лежат
+в `include/csolve/{core,data,render,app}/`. WASM-билд собирается из тех
+же таргетов, что и нативный (`csolve_core`, `csolve_data`, `csolve_app`,
+`csolve_webui_core`); фронтенд подключает модель только через
+`#include "csolve/<layer>/..."` (см. `docs/REFACTORING_CORE_UI.md` §4.4,
+`docs/ARCHITECTURE.md` §3).
+
 ### JS-контракт
 
 ```js
