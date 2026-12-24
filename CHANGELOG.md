@@ -104,6 +104,14 @@
   (`tools/capture_artifacts.sh` + `tools/compare_artifacts.sh`).
 - Внешних изменений API нет: форматы JSON, batch-файлов, SVG и .docx/.odt
   остались прежними.
+- Phase 4.3: `csolve::RunResult` больше не хранит полный `Design` —
+  только `csolve::DesignSummary` (геометрия окон, сетки m/r, `cond`/`s0`,
+  `kernelOrder`). Тяжёлая матрица `Design.A` освобождается при выходе
+  из `computeRun`. На демо-прогоне пиковое RSS не изменилось (~36 МБ);
+  на трёх-высотном батче упало с 38 МБ до 36 МБ (освобождённые матрицы
+  каждой высоты плюс накладные std::vector на хранение). Внешний API
+  меняется: `r.design.*` → `r.designSummary.*`. Форматы JSON/SVG/.docx
+  остались прежними (`tools/compare_artifacts.sh` 9+21+21 OK).
 
 ## [1.1.19] — 2026-12-13
 

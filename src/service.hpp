@@ -37,12 +37,13 @@ struct RunRequest {
   std::shared_ptr<TableRepositoryFactory> tables;
 };
 
-// Everything the GUI needs to display and export a single run. The design is
-// kept so that per-solution curves and conditioning maps remain available.
+// Everything the GUI needs to display and export a single run. Only the
+// geometry / ensemble counts of the design are kept around once the heavy
+// matrices are released; see DesignSummary in design.hpp.
 struct RunResult {
   Solutions sols;
   Profile profile;
-  Design design;
+  DesignSummary designSummary;
   std::vector<Channel> channels;
   std::vector<double> g1;
   std::vector<double> nTrue;  // demo truth, empty for measured input

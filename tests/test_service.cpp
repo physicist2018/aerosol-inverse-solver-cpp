@@ -112,8 +112,8 @@ TEST(ComputeRunDemoAndProgress) {
   CHECK(!r.sols.sol.empty());
   CHECK(r.sols.n > 0);
   CHECK(r.profile.nr > 0);
-  CHECK(r.design.nM > 0);
-  CHECK(r.design.nW > 0);
+  CHECK(r.designSummary.nM > 0);
+  CHECK(r.designSummary.nW > 0);
   CHECK(!r.g1.empty());
   CHECK(r.channels.size() == r.g1.size());
   CHECK(!r.nTrue.empty());

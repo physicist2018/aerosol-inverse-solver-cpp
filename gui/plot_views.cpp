@@ -509,7 +509,7 @@ void drawEnsemble(const csolve::RunResult& r, int& selected) {
   int shown = r.profile.nBestCount;
   if (shown <= 0 || shown > s.n) shown = s.n;
   ImGui::Text("Решений (best): %d из %d; окон: %d; m: %d", shown, s.n,
-              r.design.nW, r.design.nM);
+              r.designSummary.nW, r.designSummary.nM);
   if (ImGui::BeginTable("##ensemble", 8,
                         ImGuiTableFlags_Borders | ImGuiTableFlags_RowBg |
                             ImGuiTableFlags_ScrollY |
@@ -558,10 +558,10 @@ void drawEnsemble(const csolve::RunResult& r, int& selected) {
   if (selected >= shown) selected = shown - 1;
   const csolve::Solution& sol = s.sol[static_cast<std::size_t>(selected)];
   if (sol.geomIndex < 0 ||
-      sol.geomIndex >= static_cast<int>(r.design.geom.size())) {
+      sol.geomIndex >= static_cast<int>(r.designSummary.geom.size())) {
     return;
   }
-  const csolve::Geom& g = r.design.geom[static_cast<std::size_t>(sol.geomIndex)];
+  const csolve::Geom& g = r.designSummary.geom[static_cast<std::size_t>(sol.geomIndex)];
   const int n = r.profile.nr;
   std::vector<double> curve(static_cast<std::size_t>(n));
   for (int i = 0; i < n; ++i)
@@ -593,7 +593,7 @@ void drawEnsemble(const csolve::RunResult& r, int& selected) {
 
 void drawDiagnostics(const csolve::RunResult& r, int& selectedM,
                      bool showCond) {
-  const csolve::Design& d = r.design;
+  const csolve::DesignSummary& d = r.designSummary;
   if (d.nM == 0 || d.nW == 0) {
     ImGui::TextUnformatted("Нет данных диагностики");
     return;

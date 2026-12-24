@@ -306,11 +306,11 @@ Json ensembleCurveJson(const csolve::RunResult& r, int index) {
   if (index >= shown) index = shown - 1;
   const csolve::Solution& sol = s.sol[static_cast<std::size_t>(index)];
   if (sol.geomIndex < 0 ||
-      sol.geomIndex >= static_cast<int>(r.design.geom.size())) {
+      sol.geomIndex >= static_cast<int>(r.designSummary.geom.size())) {
     o["error"] = "Нет геометрии решения";
     return o;
   }
-  const csolve::Geom& g = r.design.geom[static_cast<std::size_t>(sol.geomIndex)];
+  const csolve::Geom& g = r.designSummary.geom[static_cast<std::size_t>(sol.geomIndex)];
   const int n = r.profile.nr;
   std::vector<double> curve(static_cast<std::size_t>(n));
   for (int i = 0; i < n; ++i)
@@ -330,7 +330,7 @@ Json ensembleCurveJson(const csolve::RunResult& r, int index) {
 }
 
 Json diagnosticsModelsJson(const csolve::RunResult& r) {
-  const csolve::Design& d = r.design;
+  const csolve::DesignSummary& d = r.designSummary;
   Json a = Json::array();
   for (int i = 0; i < d.nM; ++i) {
     Json m = Json::object();
@@ -343,7 +343,7 @@ Json diagnosticsModelsJson(const csolve::RunResult& r) {
 }
 
 Json diagnosticsJson(const csolve::RunResult& r, int m, bool showCond) {
-  const csolve::Design& d = r.design;
+  const csolve::DesignSummary& d = r.designSummary;
   Json o = Json::object();
   if (d.nM == 0 || d.nW == 0) {
     o["empty"] = true;

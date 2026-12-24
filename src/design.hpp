@@ -46,6 +46,28 @@ struct Design {
   }
 };
 
+// Slim view of a Design that's safe to keep around once the heavy matrices
+// have been freed: the per-window geometry (used by view-models to render
+// solution curves) plus the ensemble / model / conditioning data the
+// diagnostics tab needs (mRe, mIm per model, r0/r1 per window, cond/s0 per
+// (model, window)). The full Design is built and consumed inside computeRun;
+// storing this instead of the whole Design drops `A` (the only field that
+// scales with nM*nW*nch*nu) along with `sfrac`, `degree` and a couple of
+// bool/int scalars from each RunResult without changing the view API
+// (REFACTORING_CORE_UI.md §4.4 P3).
+struct DesignSummary {
+  std::vector<Geom> geom;
+  std::vector<double> mRe;  // [nM]
+  std::vector<double> mIm;  // [nM]
+  std::vector<double> r0;   // [nW]
+  std::vector<double> r1;   // [nW]
+  std::vector<double> s0;   // [nM][nW], spectral norm
+  std::vector<double> cond; // [nM][nW]
+  int nM = 0;
+  int nW = 0;
+  int kernelOrder = kDefaultKernelOrder;
+};
+
 Design designBuild(int nch, const std::vector<KTable>& kts,
                    const std::vector<double>& mRe,
                    const std::vector<double>& mIm,

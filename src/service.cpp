@@ -301,7 +301,23 @@ RunResult computeRun(const RunRequest& req, Console& c,
   }
   r.profile = std::move(prof);
   r.sols = std::move(sols);
-  r.design = std::move(design);
+  // Keep only what view-models actually use: the per-window geometry, the
+  // model / window grids and the conditioning map (mRe, mIm, r0, r1, cond,
+  // s0) plus the ensemble counts and the kernel order. The heavy matrix A
+  // and the per-(m,w) parameter vectors not listed above are released when
+  // `design` goes out of scope at the end of this function.
+  DesignSummary summary;
+  summary.geom = std::move(design.geom);
+  summary.mRe = std::move(design.mRe);
+  summary.mIm = std::move(design.mIm);
+  summary.r0 = std::move(design.r0);
+  summary.r1 = std::move(design.r1);
+  summary.s0 = std::move(design.s0);
+  summary.cond = std::move(design.cond);
+  summary.nM = design.nM;
+  summary.nW = design.nW;
+  summary.kernelOrder = design.kernelOrder;
+  r.designSummary = std::move(summary);
   reportProgress(progress, Stage::Done, 1.0);
   return r;
 }

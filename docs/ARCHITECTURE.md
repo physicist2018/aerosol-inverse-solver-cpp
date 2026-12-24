@@ -146,6 +146,12 @@ src/run.*         конвейер CLI и main
     `Design::block(im, iw)`; предвычислен один раз;
   - `s0` — спектральная норма блока (масштаб `γ`), `cond` — число
     обусловленности; `geom[w]` — квадратура/базис окна.
+- **`DesignSummary`** (`src/design.hpp`) — slim-вид `Design`, который
+  `RunResult` хранит после `computeRun`: `geom`, `mRe`/`mIm` по моделям,
+  `r0`/`r1` по окнам, `s0`/`cond` по `(m, w)`, `nM`/`nW`/`kernelOrder`.
+  Без `A`, `degree`, `sfrac` и без лишних `bool`/`int`. View-модели
+  (`webui/view_model.cpp`, `gui/plot_views.cpp`) и CLI-batch отчёт
+  (`app/batch_run.cpp`) читают `r.designSummary.*`.
 - **`Solution` / `Solutions`** (`src/inverse.hpp`) — одно решение окна
   (`C`, `err`, `gFit`, `γ`, `mRe/mIm`, `r0/r1`, `id`) и их контейнер.
 - **`DepolProj` / `DepolCons`** (`src/depol.hpp`) — предвычисленные проекции
