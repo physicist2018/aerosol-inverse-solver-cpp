@@ -221,3 +221,50 @@ src/run.*         конвейер CLI и main
 - Сжатые `.gz` таблицы не читаются.
 - Windows-сборка не увеличивает стек воркеров (используется дефолтный
   `std::thread`); при необходимости добавляется платформенная ветка.
+
+## 12. Слои после рефакторинга `core/UI`
+
+Разделение слоёв после `docs/REFACTORING_CORE_UI.md` (фазы 1–3):
+
+| CMake target | Исходники | Что в нём живёт |
+|--------------|-----------|-----------------|
+| `csolve_core` | `src/` (чистые вычисления) | Численные алгоритмы, оркестрация (`computeRun`), `MeasurementInput`, `Profile`, `BatchInput`, `RunRequest`/`RunResult`, `CancelToken`, `RunReporter`/`ProgressFn`. Не знает о JSON I/O и тем более о UI. |
+| `csolve_data` | `src/batch_io.*`, `src/parse_*.*`, `src/json_value.*`, `src/measurement_io.*` | Парсеры/писатели JSON, batch-текста, workspace JSON, `MeasurementInput` ↔ JSON. Зависит только от `csolve_core`. |
+| `csolve_render` | `src/batch_report.*`, `src/plot*.`, `src/report*.` | Безголовый рендер отчётов/графиков (SVG/.docx/.odt), `BatchReport`. Зависит только от `csolve_core`/`csolve_data`. |
+| `csolve_app` | `app/*`, `gui/settings.cpp` | Общий прикладной слой: `RunController`/`LogBuffer`, `policy.{hpp,cpp}` (`prepareSingleRequest`, `prepareBatchArgs`, `autoSaveSingle`, `writeBatchReport`), `export_service.{hpp,cpp}`, `view_models.{hpp,cpp}` (общие строители для GUI/CLI/web), `batch_run.{hpp,cpp}` (`runBatch`/`runBatchFrom`), `workspace_json.{hpp,cpp}` и `WorkspaceState`. |
+| `csolve_cli` | `cli/*` | Только CLI-адаптер: `parseArgs`, `usageText`, `runMain`. |
+| `csolve_imgui`/`csolve_implot` | vendor | Чужие статические библиотеки. |
+| `csolve_gui_lib` | `gui/*` (кроме `settings.cpp`) | Dear ImGui + ImPlot визуализация: `App`, `plot_views.cpp`, диалоги, сериализация в `gui::App::loadSettingsFromDisk` и т.п. |
+| `csolve_webui_lib` | `webui/*` (кроме `json_value.hpp`) | `Session` (теперь тонкий клиент: дублирует только `WorkspaceState` + результат), `view_model.cpp` (использует `csolve::app::view::*`), HTTP-роутер. |
+| `csolve-webview` | `webui/webview_*` | Обёртка WebView, вызывает `csolve_webui_lib`. |
+| `csolve_layers` | `tools/check_layers.py` | Проверяет, что слои не пересекают границ (включается в ctest). |
+
+### Поток данных (один на все UI)
+
+```
+Args / MeasurementInput / BatchInput           csolve_core (computeRun / runBatchFrom)
+   ▲                                                   │
+   │                                                   ▼
+   │                                             RunResult / BatchResult
+   │                                                   │
+   ▼                                                   ▼
+WorkspaceState (JSON)  ◀────── workspace_json ─────▶ view_models (csolve::app::view::*)
+   │                                                   │
+   │  RunController (log + status)                     ▼
+   │      │                                       JSON / SVG / .docx / .odt
+   ▼      ▼
+  Session / App / CLI loop
+```
+
+Все UI читают лог и статус из одного места — `csolve::app::RunController` —
+через `takeLogSince(since)` / `status()`. Front-end хранит только сериализуемое
+состояние (`WorkspaceState`); потоковый вывод и консольный лог централизованы.
+
+### Точки расширения после рефакторинга
+
+- Новый UI: реализовать `App` (как `gui::App`) с `csolve::app::RunController`
+  + `WorkspaceState`. Никаких изменений в `csolve_core`/`csolve_data` не нужно.
+- Новый формат входа: добавить парсер в `csolve_data` и адаптер `inputFrom*`
+  в `csolve::app::policy`.
+- Новый формат выхода: добавить рендерер в `csolve_render` и `export*` хелпер в
+  `csolve::app::export_service`.

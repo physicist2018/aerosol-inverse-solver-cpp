@@ -6,7 +6,7 @@
 > общих накопителей. Их можно распараллелить почти без изменения арифметики,
 > сохранив бит-в-бит детерминизм. Сложности — не в математике, а в
 > инфраструктуре: потокобезопасный прогресс/отмена, отсутствие вложенного
-> параллелизма и `TableSource::get`, который мутирует кеш.
+> параллелизма и `TableRepository::get`, который мутирует кеш.
 
 ---
 
@@ -134,7 +134,7 @@ parallelFor(total, jobs, cancel, [&](int t) {
 в `p.a11[k][base..]`, `p.a22[k][base..]` непересекающиеся → тот же `parallelFor`.
 
 **`prepareRun` (`src/prepare.cpp:134-140`)** — осторожно:
-- `TableSource::get` (`src/tables.cpp:431-467`) **мутирует `cache_`** и
+- `TableRepository::get` (`src/tables.cpp:431-467`) **мутирует `cache_`** и
   `warnedDx_`, а `Table` имеет `mutable sClampWarned/specClampWarned`
   (`src/tables.hpp:30-31`) → `loadTableChannels` **не потокобезопасен**.
 - Безопасный путь: сначала последовательно прогреть кеш, затем параллельно
@@ -166,7 +166,7 @@ parallelFor(total, jobs, cancel, [&](int t) {
   - `Mat`/`Vec` — стековые bounded типы (`src/common.hpp:31-34`) → локальные ✔
   - `Eigen::JacobiSVD` — без глобального состояния ✔
   - `evalHint` — const с локальным hint ✔
-  - **Не потокобезопасно:** `Console` (чиним мьютексом), `TableSource::get`
+  - **Не потокобезопасно:** `Console` (чиним мьютексом), `TableRepository::get`
     (не параллелим), mutable-варнинги `Table`.
 
 ---
@@ -210,7 +210,7 @@ parallelFor(total, jobs, cancel, [&](int t) {
 ## 12. Риски
 
 - Аллокатор `malloc` при тысячах мелких векторов в потоках.
-- `TableSource::get` не потокобезопасен — не звать из воркеров.
+- `TableRepository::get` не потокобезопасен — не звать из воркеров.
 - `Console` — мьютекс обязателен.
 - Nested parallelism — строго один уровень.
 - False sharing на атомарном счётчике при очень мелких итерациях → батчинг.
