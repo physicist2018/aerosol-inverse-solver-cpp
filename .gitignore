@@ -4,7 +4,7 @@ cmake-build-*/
 *.o
 *.obj
 *.exe
-csolve
+/csolve
 csolve_tests
 csolve_embed_gen
 csolve-gui

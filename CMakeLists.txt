@@ -168,7 +168,7 @@ add_library(csolve_core
   src/console.cpp
   src/service.cpp
 )
-target_include_directories(csolve_core PUBLIC src)
+target_include_directories(csolve_core PUBLIC src include)
 target_link_libraries(csolve_core PUBLIC Eigen3::Eigen Threads::Threads)
 target_compile_features(csolve_core PUBLIC cxx_std_23)
 target_link_libraries(csolve_core PRIVATE csolve_warnings)
@@ -187,7 +187,7 @@ add_library(csolve_data STATIC
   src/batch_io.cpp
   src/batch_write.cpp
 )
-target_include_directories(csolve_data PUBLIC src)
+target_include_directories(csolve_data PUBLIC src include)
 target_link_libraries(csolve_data PUBLIC csolve_core)
 if(NOT CSOLVE_EMBED_BASES)
   target_compile_definitions(csolve_data PRIVATE CSOLVE_NO_EMBEDDED_TABLES)
@@ -205,7 +205,7 @@ add_library(csolve_render STATIC
   src/report_doc.cpp
   src/batch_report.cpp
 )
-target_include_directories(csolve_render PUBLIC src)
+target_include_directories(csolve_render PUBLIC src include)
 # Vendored, header-only Signalsmith plot (0BSD). SYSTEM keeps its warnings
 # out of the project's -Wall -Wextra -Wpedantic build.
 target_include_directories(csolve_render SYSTEM PRIVATE
@@ -234,7 +234,7 @@ add_library(csolve_app STATIC
 )
 # PUBLIC: app + src (the model headers every UI needs). PRIVATE: gui, only so
 # gui/settings.cpp can see gui/settings.hpp; front-ends must not include gui/.
-target_include_directories(csolve_app PUBLIC app src)
+target_include_directories(csolve_app PUBLIC app src include)
 target_include_directories(csolve_app PRIVATE gui)
 target_link_libraries(csolve_app PUBLIC csolve_core csolve_data csolve_render)
 if(WIN32)

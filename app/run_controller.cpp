@@ -1,12 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-#include "run_controller.hpp"
+#include "csolve/app/run_controller.hpp"
 
 #include <sstream>
 #include <utility>
 
-#include "batch_run.hpp"
-#include "console.hpp"
-#include "report.hpp"
+#include "csolve/app/batch_run.hpp"
+#include "csolve/core/console.hpp"
+#include "csolve/render/report.hpp"
 
 namespace csolve::app {
 
