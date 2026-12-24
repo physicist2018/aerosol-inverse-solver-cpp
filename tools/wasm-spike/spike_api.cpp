@@ -9,10 +9,10 @@
 #include <sstream>
 #include <string>
 
-#include "args.hpp"
-#include "console.hpp"
-#include "parallel.hpp"
-#include "service.hpp"
+#include "csolve/core/args.hpp"
+#include "csolve/core/console.hpp"
+#include "csolve/core/parallel.hpp"
+#include "csolve/core/service.hpp"
 
 namespace {
 
