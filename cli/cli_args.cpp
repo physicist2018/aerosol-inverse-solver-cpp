@@ -11,92 +11,99 @@
 namespace csolve {
 
 std::string usageText() {
-  return R"(aerosol-inverse-solver-cpp - lidar size-distribution inversion (C++/Eigen port)
+  return R"(aerosol-inverse-solver-cpp - восстановление распределения частиц по
+размерам по данным лидарных измерений (порт на C++/Eigen)
 
-Usage: aerosol-inverse-solver-cpp [options]
+Использование: aerosol-inverse-solver-cpp [опции]
 
-Input:
-  --data FILE                  measurements JSON (backscatter/extinction)
-  --tables DIR                 external tables: DIR/mre_*_mim_*/data.txt
-  --type NAME                  builtin set: sphere|spheroid|agglomerate|
+Вход:
+  --data FILE                  измерения JSON (обратное рассеяние / ослабление)
+  --tables DIR                 внешние таблицы: DIR/mre_*_mim_*/data.txt
+  --type NAME                  встроенный набор: sphere|spheroid|agglomerate|
                                agglomerate-cs|sphere+spheroid|
                                sphere+agglomerate
-  --table-ref-lambda-um V      table reference wavelength (default 2*pi)
-  --table-cback auto|dsigma|4pi Cback convention (default auto: per family)
-  --table-extrapolate          allow x outside the table range
+  --table-ref-lambda-um V      опорная длина волны таблиц (по умолчанию 2*pi)
+  --table-cback auto|dsigma|4pi соглашение о C_back (по умолчанию auto:
+                               по семейству)
+  --table-extrapolate          разрешить x за пределами таблицы
 
-Method:
-  --method monotone|spline     inversion method (default spline)
-  --degree N                   B-spline degree (spline, 1..4)
-  --n-basis N                  basis functions per window (spline, default 7)
-  --v-bins N                   monotone bins per window, 0 = auto
-  --reg-order N                smoothness penalty order 0..2 (default 2)
-  --solver svd|chol|qr        linear solver for window systems (default chol);
-                               chol = normal equations + Cholesky, qr = column-
-                               pivoting QR; both fall back to SVD when needed
-  --kernel-order N             solve for dN/dS/dV/d(r^4N) per dln r (1..4)
-  --r0-min/--r0-max V          window start scan (um)
+Метод:
+  --method monotone|spline     метод инверсии (по умолчанию spline)
+  --degree N                   степень B-сплайна (spline, 1..4)
+  --n-basis N                  базисных функций в окне (spline, по умолчанию 7)
+  --v-bins N                   бинов монотонной инверсии в окне, 0 = авто
+  --reg-order N                порядок регуляризатора гладкости 0..2
+                               (по умолчанию 2)
+  --solver svd|chol|qr         решатель СЛАУ для окон (по умолчанию chol);
+                               chol = нормальные уравнения + Холецкий, qr = QR
+                               с выбором столбцов; при вырождении оба падают
+                               обратно на SVD
+  --kernel-order N             решать для dN/dS/dV/d(r^4N) на dln r (1..4)
+  --r0-min/--r0-max V          начало окна сканирования (мкм)
   --nr0 N
-  --r1-min/--r1-max V          window end scan (um)
+  --r1-min/--r1-max V          конец окна сканирования (мкм)
   --nr1 N
-  --min-ratio V                require r1 >= min-ratio * r0 (default 4)
-  --best V                     number (or fraction if <1) of best solutions
-                               (default 50)
+  --min-ratio V                требовать r1 >= min-ratio * r0 (по умолчанию 4)
+  --best V                     количество (или доля при <1) лучших решений
+                               (по умолчанию 50)
 
-Regularization:
-  --gamma-select fixed|cv|err  gamma selection (default fixed)
-  --gamma-rel V                gamma = gamma-rel * ||A|| (default 0.1)
-  --gamma-min/--gamma-max E    log10 gamma scan range
+Регуляризация:
+  --gamma-select fixed|cv|err  выбор gamma (по умолчанию fixed)
+  --gamma-rel V                gamma = gamma-rel * ||A|| (по умолчанию 0.1)
+  --gamma-min/--gamma-max E    диапазон сканирования log10 gamma
   --ngamma N
-  --nonneg / --no-nonneg       non-negative solution
-  --absolute                   absolute (unweighted) residuals
+  --nonneg / --no-nonneg       неотрицательное решение
+  --absolute                   абсолютные (невзвешенные) невязки
 
-Depolarization and spectra:
-  --depol-ratio-cons           use measured delta_l (default on)
+Деполяризация и спектры:
+  --depol-ratio-cons           использовать измеренный delta_l (по умолчанию вкл)
   --no-depol-ratio-cons
-  --depol-ratio-w V            constraint weight (default 0.001)
-  --depol-ratio-mode func|rank constraint in the functional or ranking
-  --spectra / --no-spectra     compute alpha(lambda), beta(lambda), S, delta_l
-  --spectrum-points N          spectrum grid points (default 40)
-  --spectrum-wl-min/--spectrum-wl-max NM  spectrum range
+  --depol-ratio-w V            вес ограничения (по умолчанию 0.001)
+  --depol-ratio-mode func|rank ограничение в функционале или при ранжировании
+  --spectra / --no-spectra     вычислять альфа(лямбда), бета(лямбда), S, delta_l
+  --spectrum-points N          точек сетки спектра (по умолчанию 40)
+  --spectrum-wl-min/--spectrum-wl-max NM  диапазон спектра, нм
 
-Mixture (--type sphere+...):
-  --sphere-frac V              fixed sphere fraction (by concentration)
-  --sfrac-min/--sfrac-max V    scanned sphere fraction range
-  --n-sfrac N                  number of scanned fractions
+Смесь (--type sphere+...):
+  --sphere-frac V              фиксированная доля сфер (по концентрации)
+  --sfrac-min/--sfrac-max V    диапазон сканирования доли сфер
+  --n-sfrac N                  число сканируемых долей
 
 Batch:
-  --batch FILE                 batch TXT profile
-  --batch-out-dir DIR          output directory (default: batch file dir)
-  --batch-thin V               altitude averaging window, m (default 300,
-                               0 = off)
-  --lidar-ratio-cons           smooth S = alpha/beta along altitude
-  --lidar-ratio-w V            weight (default 1)
-  --lidar-ratio-iter N         iterations (default 5)
+  --batch FILE                 batch-профиль TXT
+  --batch-out-dir DIR          каталог результатов (по умолчанию: каталог
+                               batch-файла)
+  --batch-thin V               окно усреднения по высоте, м (по умолчанию 300,
+                               0 = выкл)
+  --lidar-ratio-cons           сглаживать S = alpha/beta по высоте
+  --lidar-ratio-w V            вес (по умолчанию 1)
+  --lidar-ratio-iter N         итераций (по умолчанию 5)
 
-Output:
-  --json FILE                  write JSON result
-  --out FILE                   plot output (default result.<ext>)
-  --out-dir DIR                directory for relative output paths
-  --plot-format pdf|png|svg    plot format (default svg; only svg is rendered,
-                               pdf/png switch to svg with a warning)
-  --plot-font-size V           plot font size (default 12)
-  --plot-best-limit N          max best-solution curves (0 = all)
-  --no-plot                    disable plots
-  --report FILE                write a .docx/.odt report (plots become svg)
-  --nr-out N                   output radius points (default 25)
-  --smooth-lam V               smoothing spline lambda (default 1e-4)
-  --no-smooth                  disable smoothing
-  --r-split V                  fine/coarse mode boundary (default 0.5)
-  --modes auto|fit|stat        log-normal mode estimation
-  --quad-order N               Gauss-Legendre order (default 24)
-  --log-span V                 max ln r sub-interval (default 0.1)
-  --dx-max V                   kernel grid step in x (default 0.1)
+Вывод:
+  --json FILE                  записать результат JSON
+  --out FILE                   файл графика (по умолчанию result.<ext>)
+  --out-dir DIR                каталог для относительных путей вывода
+  --plot-format pdf|png|svg    формат графика (по умолчанию svg; рендерится
+                               только svg, pdf/png переключаются на svg с
+                               предупреждением)
+  --plot-font-size V           размер шрифта графика (по умолчанию 12)
+  --plot-best-limit N          максимум кривых лучших решений (0 = все)
+  --no-plot                    отключить графики
+  --report FILE                записать отчёт .docx/.odt (графики становятся
+                               svg)
+  --nr-out N                   точек радиуса на выходе (по умолчанию 25)
+  --smooth-lam V               lambda сглаживающего сплайна (по умолчанию 1e-4)
+  --no-smooth                  отключить сглаживание
+  --r-split V                  граница мелкого/крупного режима (по умолчанию 0.5)
+  --modes auto|fit|stat        оценка логнормальных мод
+  --quad-order N               порядок Гаусса-Лежандра (по умолчанию 24)
+  --log-span V                 максимальный подынтервал ln r (по умолчанию 0.1)
+  --dx-max V                   шаг сетки ядра по x (по умолчанию 0.1)
 
-Other:
-  --m-real/--m-imag V          demo true refractive index
-  --noise V --seed N           demo measurement noise
-  --jobs N                     worker threads (0 = auto by CPU count)
+Прочее:
+  --m-real/--m-imag V          истинный показатель преломления для демо
+  --noise V --seed N           шум измерений в демо
+  --jobs N                     потоков-воркеров (0 = авто по числу CPU)
   --help, --version
 )";
 }
@@ -106,29 +113,29 @@ namespace {
 [[noreturn]] void bad(const std::string& msg) { throw std::runtime_error(msg); }
 
 int parseInt(const std::string& s, const std::string& name) {
-  if (s.empty()) bad("invalid integer for --" + name);
+  if (s.empty()) bad("неверное целое для --" + name);
   errno = 0;
   char* end = nullptr;
   const long v = std::strtol(s.c_str(), &end, 10);
   if (errno != 0 || end != s.c_str() + s.size())
-    bad("invalid integer '" + s + "' for --" + name);
+    bad("неверное целое '" + s + "' для --" + name);
   return static_cast<int>(v);
 }
 
 double parseDoubleFlag(const std::string& s, const std::string& name) {
-  if (s.empty()) bad("invalid number for --" + name);
+  if (s.empty()) bad("неверное число для --" + name);
   errno = 0;
   char* end = nullptr;
   const double v = std::strtod(s.c_str(), &end);
   if (end != s.c_str() + s.size())
-    bad("invalid number '" + s + "' for --" + name);
+    bad("неверное число '" + s + "' для --" + name);
   return v;
 }
 
 bool parseBoolFlag(const std::string& s, const std::string& name) {
   if (s == "true" || s == "1") return true;
   if (s == "false" || s == "0") return false;
-  bad("invalid boolean '" + s + "' for --" + name);
+  bad("неверное булево '" + s + "' для --" + name);
 }
 
 }  // namespace
@@ -141,14 +148,14 @@ Args parseArgs(const std::vector<std::string>& argv) {
   std::vector<std::string> retired;
 
   auto hasValue = [&](const std::string& name, const std::string& val, bool has) {
-    if (!has) bad("option --" + name + " requires a value");
+    if (!has) bad("опция --" + name + " требует значение");
     return val;
   };
 
   for (std::size_t i = 0; i < argv.size(); ++i) {
     std::string tok = argv[i];
     if (tok == "-h") tok = "--help";
-    if (tok.rfind("--", 0) != 0) bad("unexpected argument: " + tok);
+    if (tok.rfind("--", 0) != 0) bad("неожиданный аргумент: " + tok);
 
     std::string name = tok.substr(2);
     std::string val;
@@ -160,7 +167,7 @@ Args parseArgs(const std::vector<std::string>& argv) {
     }
     auto takeValue = [&]() -> std::string {
       if (!has) {
-        if (i + 1 >= argv.size()) bad("option --" + name + " requires a value");
+        if (i + 1 >= argv.size()) bad("опция --" + name + " требует значение");
         val = argv[++i];
       }
       return hasValue(name, val, true);
@@ -169,13 +176,12 @@ Args parseArgs(const std::vector<std::string>& argv) {
       return has ? parseBoolFlag(val, name) : true;
     };
     auto once = [&]() {
-      if (seen.count(name)) bad("option --" + name + " may be given only once");
+      if (seen.count(name)) bad("опция --" + name + " может быть задана только один раз");
       seen.insert(name);
     };
     auto onceSingle = [&]() {
-      if (single.count(name)) bad("option --" + name + " may be given only once");
+      if (single.count(name)) bad("опция --" + name + " может быть задана только один раз");
       single.insert(name);
-      seen.insert(name);
     };
 
     if (name == "help") {
@@ -211,7 +217,7 @@ Args parseArgs(const std::vector<std::string>& argv) {
       else if (v == "dsigma")
         a.tableCback = CbackConv::DSigma;
       else
-        bad("option --table-cback must be auto, dsigma or 4pi");
+        bad("опция --table-cback должна быть auto, dsigma или 4pi");
     } else if (name == "method") {
       once();
       const std::string v = takeValue();
@@ -220,12 +226,12 @@ Args parseArgs(const std::vector<std::string>& argv) {
       else if (v == "spline")
         a.method = Method::Spline;
       else
-        bad("option --method must be monotone or spline");
+        bad("опция --method должна быть monotone или spline");
     } else if (name == "degree") {
       onceSingle();
       a.degree = parseInt(takeValue(), name);
       if (a.degree < 1 || a.degree > 4)
-        bad("option --degree must be between 1 and 4");
+        bad("опция --degree должна быть от 1 до 4");
     } else if (name == "n-basis") {
       once();
       a.nBasis = parseInt(takeValue(), name);
@@ -233,12 +239,12 @@ Args parseArgs(const std::vector<std::string>& argv) {
       onceSingle();
       a.vBins = parseInt(takeValue(), name);
       if (a.vBins < 0 || a.vBins > vBinsMax)
-        bad("option --v-bins must be between 0 and " + std::to_string(vBinsMax));
+        bad("опция --v-bins должна быть от 0 до " + std::to_string(vBinsMax));
     } else if (name == "reg-order") {
       onceSingle();
       a.regOrder = parseInt(takeValue(), name);
       if (a.regOrder < 0 || a.regOrder > 2)
-        bad("option --reg-order must be between 0 and 2");
+        bad("опция --reg-order должна быть от 0 до 2");
     } else if (name == "solver") {
       once();
       const std::string v = takeValue();
@@ -249,12 +255,12 @@ Args parseArgs(const std::vector<std::string>& argv) {
       else if (v == "qr" || v == "colpiv" || v == "colpivqr")
         a.solver = SolveBackend::ColPivQR;
       else
-        bad("option --solver must be svd, chol or qr");
+        bad("опция --solver должна быть svd, chol или qr");
     } else if (name == "kernel-order") {
       onceSingle();
       a.kernelOrder = parseInt(takeValue(), name);
       if (a.kernelOrder < 1 || a.kernelOrder > 4)
-        bad("option --kernel-order must be between 1 and 4");
+        bad("опция --kernel-order должна быть от 1 до 4");
     } else if (name == "r0-min") {
       once();
       a.r0Min = parseDoubleFlag(takeValue(), name);
@@ -289,7 +295,7 @@ Args parseArgs(const std::vector<std::string>& argv) {
       else if (v == "err")
         a.gammaSelect = GammaSelect::Err;
       else
-        bad("option --gamma-select must be fixed, cv or err");
+        bad("опция --gamma-select должна быть fixed, cv или err");
     } else if (name == "gamma-rel") {
       once();
       a.gammaRel = parseDoubleFlag(takeValue(), name);
@@ -330,7 +336,7 @@ Args parseArgs(const std::vector<std::string>& argv) {
       else if (v == "stat")
         a.modes = ModesKind::Stat;
       else
-        bad("option --modes must be auto, fit or stat");
+        bad("опция --modes должна быть auto, fit или stat");
     } else if (name == "absolute") {
       once();
       a.absolute = takeBool();
@@ -388,7 +394,7 @@ Args parseArgs(const std::vector<std::string>& argv) {
       once();
       const std::string v = takeValue();
       if (v != "pdf" && v != "png" && v != "svg")
-        bad("option --plot-format must be pdf, png or svg");
+        bad("опция --plot-format должна быть pdf, png или svg");
       a.plotFormat = v;
     } else if (name == "plotting") {
       once();
@@ -418,7 +424,7 @@ Args parseArgs(const std::vector<std::string>& argv) {
       onceSingle();
       a.spectrumPoints = parseInt(takeValue(), name);
       if (a.spectrumPoints < 2 || a.spectrumPoints > 512)
-        bad("option --spectrum-points must be between 2 and 512");
+        bad("опция --spectrum-points должна быть от 2 до 512");
     } else if (name == "spectrum-wl-min") {
       once();
       a.spectrumWlMin = parseDoubleFlag(takeValue(), name);
@@ -443,7 +449,7 @@ Args parseArgs(const std::vector<std::string>& argv) {
       else if (v == "rank")
         a.depolRatioMode = DepolMode::Rank;
       else
-        bad("option --depol-ratio-mode must be func or rank");
+        bad("опция --depol-ratio-mode должна быть func или rank");
     } else if (name == "batch") {
       once();
       a.batch = takeValue();
@@ -476,16 +482,16 @@ Args parseArgs(const std::vector<std::string>& argv) {
       onceSingle();
       a.nSfrac = parseInt(takeValue(), name);
       if (a.nSfrac < 1 || a.nSfrac > 1001)
-        bad("option --n-sfrac must be between 1 and 1001");
+        bad("опция --n-sfrac должна быть от 1 до 1001");
     } else {
-      bad("unknown option --" + name);
+      bad("неизвестная опция --" + name);
     }
   }
 
   if (a.help || a.version) return a;
 
   if (seen.count("tables") && seen.count("type"))
-    bad("options --tables and --type are mutually exclusive");
+    bad("опции --tables и --type взаимоисключающие");
   const bool mixtureOpts = a.sphereFracSet || seen.count("sfrac-min") ||
                           seen.count("sfrac-max") || seen.count("n-sfrac");
   for (const std::string& warning : retired)

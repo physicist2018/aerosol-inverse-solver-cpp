@@ -1,10 +1,13 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (C) 2026 Шмирко Константин Александрович <kshmirko@dvo.ru>
+//
+// CLI driver for the shared csolve_app layer. Every policy decision (SVG
+// switching, batch output directory, validate/normalize) flows through
+// csolve::app::prepareSingleRequest / prepareBatchArgs so the desktop and
+// browser front-ends stay in lock-step with the CLI (plan §4.3 P3-7).
 #include "run.hpp"
 
-#include <cctype>
 #include <cstdlib>
-#include <filesystem>
 #include <iostream>
 #include <sstream>
 #include <stdexcept>
@@ -17,10 +20,10 @@
 #include "console.hpp"
 #include "export_service.hpp"
 #include "json.hpp"
+#include "policy.hpp"
 #include "report.hpp"
 #include "report_doc.hpp"
 #include "service.hpp"
-#include "strutil.hpp"
 
 #ifndef CSOLVE_VERSION
 #define CSOLVE_VERSION "1.0.0"
@@ -30,26 +33,47 @@ namespace csolve {
 
 namespace {
 
-void run(const Args& a, Console& c, double tAll) {
-  if (!a.batch.empty()) {
-    app::runBatch(a, c);
-    c.phase("total", tAll);
-    return;
-  }
+void runSingle(const Args& a, Console& c, double tAll) {
+  // prepareSingleRequest validates and normalises the argument set, mirroring
+  // what the GUI/web parameters form does. Demo mode keeps the empty input
+  // path; otherwise the caller has already parsed a.data via loadJsonInput.
+  Args norm = a;
+  std::vector<std::string> warnings;
+  const bool demo = a.data.empty();
+  csolve::MeasurementInput input;
+  if (!demo) input = loadJsonInput(a.data);
+  csolve::app::prepareSingleRequest(norm, input, demo, warnings);
+  for (const std::string& w : warnings) c.warnf("{}\n", w);
 
   RunRequest req;
-  req.args = a;
-  req.demo = a.data.empty();
+  req.args = norm;
+  req.demo = demo;
+  req.input = input;
   req.tables = defaultTableRepositoryFactory();
-  if (!req.demo) req.input = loadJsonInput(a.data);
 
   const RunResult r = computeRun(req, c, nullptr, {}, consoleRunReporter());
 
-  if (!a.json.empty()) app::exportJson(r, a, c);
-  const std::vector<ReportFigure> figures = app::exportPlots(r, a, c);
+  if (!norm.json.empty()) app::exportJson(r, norm, c);
+  const std::vector<ReportFigure> figures = app::exportPlots(r, norm, c);
   c.phase("total", tAll);
-  if (!a.report.empty())
-    app::exportReport(r, a, c, figures, c.capturedOut(), c.capturedWarnings());
+  if (!norm.report.empty())
+    app::exportReport(r, norm, c, figures, c.capturedOut(), c.capturedWarnings());
+}
+
+void runBatch(const Args& a, Console& c, double tAll) {
+  // prepareBatchArgs drives the same SVG policy the desktop and web UIs use,
+  // so the CLI no longer needs its own switch warnings. The helper also
+  // resets `batchOutDir` from `outDir` (which is the right thing for the
+  // GUI forms that only track `outDir`), but in the CLI `--batch-out-dir`
+  // maps straight to `Args::batchOutDir`, so we restore it after the call.
+  Args norm = a;
+  const std::vector<std::string> warnings =
+      csolve::app::prepareBatchArgs(norm, /*batchReport=*/false);
+  for (const std::string& w : warnings) c.warnf("{}\n", w);
+  norm.batchOutDir = a.batchOutDir;
+
+  csolve::app::runBatch(norm, c);
+  c.phase("total", tAll);
 }
 
 }  // namespace
@@ -70,43 +94,15 @@ int runMain(const std::vector<std::string>& argv) {
     const bool capture = !a.report.empty();
     Console c(std::cout, std::cerr, timing, capture ? &capOut : nullptr,
               capture ? &capErr : nullptr);
-    // The native backend renders SVG only; any other plot format switches to
-    // svg (including the default output extension).
-    if (!a.noPlot && a.plotFormat != "svg") {
-      c.warnf("[warning] the plot format switched from {} to svg\n",
-              a.plotFormat.c_str());
-      a.plotFormat = "svg";
-      if (!a.out.empty()) {
-        std::filesystem::path outPath(a.out);
-        if (strutil::lower(outPath.extension().string()) != ".svg") {
-          outPath.replace_extension(".svg");
-          c.warnf("[warning] plot output renamed to {}\n",
-                  outPath.string().c_str());
-          a.out = outPath.string();
-        }
-      }
-    }
-    if (!a.report.empty() && !a.noPlot) {
-      if (a.plotFormat != "svg") {
-        c.warnf("[warning] --report: plot format switched from {} to svg\n",
-                a.plotFormat.c_str());
-        a.plotFormat = "svg";
-      }
-      if (!a.out.empty()) {
-        std::filesystem::path outPath(a.out);
-        if (strutil::lower(outPath.extension().string()) != ".svg") {
-          outPath.replace_extension(".svg");
-          c.warnf("[warning] --report: plot output renamed to {}\n",
-                  outPath.string().c_str());
-          a.out = outPath.string();
-        }
-      }
-    }
     const double tAll = nowSec();
-    run(a, c, tAll);
+    if (!a.batch.empty()) {
+      runBatch(a, c, tAll);
+    } else {
+      runSingle(a, c, tAll);
+    }
     return 0;
   } catch (const std::exception& e) {
-    std::cerr << "error: " << e.what() << "\n";
+    std::cerr << "ошибка: " << e.what() << "\n";
     return 1;
   }
 }
