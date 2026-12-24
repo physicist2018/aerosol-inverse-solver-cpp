@@ -100,9 +100,52 @@ RunSetup prepareRun(const Args& a, Console& c, const std::vector<Channel>& baseC
   if (avail.empty())
     throw std::runtime_error("table directory " + st.src->label() +
                              " contains no mre_*/data.txt subdirectories");
-  for (const auto& v : avail) {
-    st.mRe.push_back(v.first);
-    st.mIm.push_back(v.second);
+
+  // Build the (mRe, mIm) scan grid. By default (nMIm == 0 and no mImStep)
+  // we use the discrete table nodes -- this preserves byte-exact baseline
+  // behaviour. With nMIm > 0 (or mImStep set) we sweep Im over a log-spaced
+  // grid between the global imMin/imMax and synthesise tables via bilinear
+  // interpolation for any (mRe, mIm) that is not on the table grid. In both
+  // cases mRe.size() and mIm.size() are equal (Cartesian product for the
+  // refined case).
+  bool refine = a.nMIm > 0 || std::isfinite(a.mImStep);
+  int nMIm = a.nMIm;
+  if (refine && nMIm <= 0 && std::isfinite(a.mImStep)) {
+    double imMin = std::numeric_limits<double>::infinity();
+    double imMax = -std::numeric_limits<double>::infinity();
+    for (const auto& v : avail) {
+      if (v.second < imMin) imMin = v.second;
+      if (v.second > imMax) imMax = v.second;
+    }
+    if (imMax > 0.0 && imMin > 0.0 && a.mImStep > 1.0) {
+      const double span = std::log(imMax / imMin);
+      nMIm = static_cast<int>(std::floor(span / std::log(a.mImStep))) + 1;
+    } else {
+      nMIm = 1;
+    }
+  }
+  const std::vector<double> imGrid = refinedImGrid(avail, nMIm);
+  if (refine) {
+    std::vector<double> reList;
+    reList.reserve(avail.size());
+    for (const auto& v : avail) reList.push_back(v.first);
+    std::sort(reList.begin(), reList.end());
+    reList.erase(std::unique(reList.begin(), reList.end()), reList.end());
+    st.mRe.reserve(reList.size() * imGrid.size());
+    st.mIm.reserve(reList.size() * imGrid.size());
+    for (double re : reList) {
+      for (double im : imGrid) {
+        st.mRe.push_back(re);
+        st.mIm.push_back(im);
+      }
+    }
+  } else {
+    st.mRe.reserve(avail.size());
+    st.mIm.reserve(avail.size());
+    for (const auto& v : avail) {
+      st.mRe.push_back(v.first);
+      st.mIm.push_back(v.second);
+    }
   }
 
   if (demo) {
@@ -112,8 +155,9 @@ RunSetup prepareRun(const Args& a, Console& c, const std::vector<Channel>& baseC
   }
   c.printf("refractive index m (initial/true) = {:g} {:+g}j\n", st.trueRe,
            st.trueIm);
-  c.printf("refractive index grid (scan): {} value(s)\n",
-           static_cast<int>(st.mRe.size()));
+  c.printf("refractive index grid (scan): {} value(s){}\n",
+           static_cast<int>(st.mRe.size()),
+           refine ? " (refined Im, bilinear interpolation)" : "");
   c.printf("tabular kernel mode, {}\n", st.src->describe().c_str());
 
   const double cbackScale = resolveCbackScale(a);
@@ -122,33 +166,41 @@ RunSetup prepareRun(const Args& a, Console& c, const std::vector<Channel>& baseC
                               : (a.tableCback == CbackConv::Pi4 ? "4pi"
                                                                 : "dsigma");
   c.printf("Cback convention: {}, Beta scale {:g}\n", cbackName, cbackScale);
+  auto load = [&](double re, double im) -> Channels {
+    return refine ? loadTableChannelsSynthetic(*st.src, re, im, baseCh,
+                                               a.tableExtrapolate,
+                                               a.tableRefWl, cbackScale)
+                  : loadTableChannels(*st.src, re, im, baseCh,
+                                      a.tableExtrapolate, a.tableRefWl,
+                                      cbackScale);
+  };
   double capmin = std::numeric_limits<double>::infinity();
   for (std::size_t i = 0; i < st.mRe.size(); ++i) {
-    const Channels chs = loadTableChannels(*st.src, st.mRe[i], st.mIm[i],
-                                           baseCh, a.tableExtrapolate,
-                                           a.tableRefWl, cbackScale);
+    const Channels chs = load(st.mRe[i], st.mIm[i]);
     capmin = std::min(capmin, chs.cap);
   }
   st.r1MaxEff = std::min(a.r1Max, capmin);
-  if (st.r1MaxEff < a.r1Min)
+  if (st.r1MaxEff < a.r0Min)
     throw std::runtime_error(
         "table coverage in x limits r1_max = " + formatG6(st.r1MaxEff) +
-        " um < r1_min = " + formatG6(a.r1Min) +
-        " - decrease --r1-min, choose another --type, or extend the tables");
+        " um < r1_min = " + formatG6(a.r0Min) +
+        " - decrease --r0-min, choose another --type, or extend the tables");
   c.printf("  effective r1_max = {:g} um (requested: {:g})\n", st.r1MaxEff,
            a.r1Max);
 
   st.kts.reserve(st.mRe.size());
   for (std::size_t i = 0; i < st.mRe.size(); ++i) {
-    const Channels chs = loadTableChannels(*st.src, st.mRe[i], st.mIm[i],
-                                           baseCh, a.tableExtrapolate,
-                                           a.tableRefWl, cbackScale);
+    const Channels chs = load(st.mRe[i], st.mIm[i]);
     st.kts.push_back(ktableBuild(chs, a.r0Min, st.r1MaxEff, a.dxMax));
   }
   c.printf("  table: {} points in r per m\n", st.kts.front().size());
 
-  st.ds = depolSetBuild(*st.src, st.mRe, st.mIm, depWls, a.tableRefWl, a.r0Min,
-                        st.r1MaxEff, a.dxMax, a.tableExtrapolate, c);
+  st.ds = refine ? depolSetBuildSynthetic(*st.src, st.mRe, st.mIm, depWls,
+                                        a.tableRefWl, a.r0Min, st.r1MaxEff,
+                                        a.dxMax, a.tableExtrapolate, c)
+                 : depolSetBuild(*st.src, st.mRe, st.mIm, depWls, a.tableRefWl,
+                                 a.r0Min, st.r1MaxEff, a.dxMax,
+                                 a.tableExtrapolate, c);
   depolSetReport(st.ds, st.src->label(),
                  static_cast<int>(st.mRe.size()), c);
   return st;

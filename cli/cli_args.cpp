@@ -102,6 +102,10 @@ Batch:
 
 Прочее:
   --m-real/--m-imag V          истинный показатель преломления для демо
+  --nmim N                     точек в лог-сетке Im для сканирования
+                               (0 = только табличные узлы, по умолчанию)
+  --mim-step V                 лог-шаг Im для сканирования
+                               (взаимоисключающе с --nmim)
   --noise V --seed N           шум измерений в демо
   --jobs N                     потоков-воркеров (0 = авто по числу CPU)
   --help, --version
@@ -363,6 +367,12 @@ Args parseArgs(const std::vector<std::string>& argv) {
       once();
       a.hasMImag = true;
       a.mImag = parseDoubleFlag(takeValue(), name);
+    } else if (name == "nmim") {
+      once();
+      a.nMIm = parseInt(takeValue(), name);
+    } else if (name == "mim-step") {
+      once();
+      a.mImStep = parseDoubleFlag(takeValue(), name);
     } else if (name == "noise") {
       once();
       a.noise = parseDoubleFlag(takeValue(), name);

@@ -873,3 +873,127 @@ TEST(VolumeFractionMatchesNumberFraction) {
   CHECK(std::isnan(volumeFraction(
       std::numeric_limits<double>::quiet_NaN())));
 }
+
+TEST(RefinedImGridLogsSpaced) {
+  // Empty input -> single point at 0.5*(0+0) = 0.
+  const std::vector<std::pair<double, double>> empty;
+  const std::vector<double> g0 = refinedImGrid(empty, 0);
+  CHECK(g0.empty());
+  const std::vector<double> g1 = refinedImGrid(empty, 1);
+  CHECK(g1.size() == 1);
+  CHECK_CLOSE("single point", g1[0], 0.0, 1e-15);
+
+  // Log-spaced grid between imMin and imMax.
+  const std::vector<std::pair<double, double>> avail = {
+      {1.45, 0.00589}, {1.45, 0.01581}, {1.45, 0.06947}};
+  const std::vector<double> g = refinedImGrid(avail, 5);
+  CHECK(g.size() == 5);
+  // Endpoints must match exactly.
+  CHECK_CLOSE("imMin endpoint", g.front(), 0.00589, 1e-15);
+  CHECK_CLOSE("imMax endpoint", g.back(), 0.06947, 1e-9);
+  // Inner points must be log-spaced: ratio between consecutive points is
+  // constant (allowing only the very last interval to absorb FP error).
+  for (std::size_t i = 1; i + 1 < g.size(); ++i) {
+    const double r1 = g[i] / g[i - 1];
+    const double r2 = g[i + 1] / g[i];
+    CHECK_CLOSE("log-spaced ratio", r1, r2, 1e-9);
+  }
+  // All points lie within the avail range.
+  for (double v : g) CHECK(v >= 0.00589 - 1e-12 && v <= 0.06947 + 1e-9);
+}
+
+TEST(LoadTableChannelsSyntheticExactNode) {
+  // When the requested (re, im) coincides with a table node,
+  // loadTableChannelsSynthetic must return the same Channels as
+  // loadTableChannels (exact table lookup, no interpolation).
+  if (embedded::tables().empty()) SKIP("no embedded data");
+  auto src = defaultTableRepositoryFactory()->embedded("sphere");
+  const std::vector<Channel> base = {
+      {ChKind::Beta, 0.355, nullptr, 0.355, 1.0},
+      {ChKind::Alpha, 0.532, nullptr, 0.532, 1.0}};
+  const Channels exact = loadTableChannels(*src, 1.45, 0.00589, base, false,
+                                           0.532, 1.0 / (4.0 * kPi));
+  const Channels synth = loadTableChannelsSynthetic(*src, 1.45, 0.00589, base,
+                                                    false, 0.532,
+                                                    1.0 / (4.0 * kPi));
+  CHECK(exact.ch.size() == synth.ch.size());
+  for (std::size_t i = 0; i < exact.ch.size(); ++i) {
+    CHECK(exact.ch[i].tab == synth.ch[i].tab);
+    CHECK_CLOSE("cap", exact.cap, synth.cap, 1e-15);
+    CHECK_CLOSE("capLo", exact.capLo, synth.capLo, 1e-15);
+  }
+}
+
+TEST(InterpolateTableMSyntheticOffNode) {
+  // Bilinear interpolation at a non-node point: S11 evaluated on the
+  // synthetic table at the midpoint of two adjacent Im nodes must lie
+  // between the two endpoint values (log-space blend -> linear blend of
+  // raw S11). This pins the qualitative invariant without depending on
+  // exact table content.
+  if (embedded::tables().empty()) SKIP("no embedded data");
+  auto src = defaultTableRepositoryFactory()->embedded("sphere");
+  const std::vector<std::pair<double, double>> avail = src->collectAvailable();
+  double imLo = 0.0, imHi = 0.0;
+  for (const auto& v : avail) {
+    if (v.first == 1.45) {
+      if (imLo == 0.0 || v.second < imLo) imLo = v.second;
+      if (v.second > imHi) imHi = v.second;
+    }
+  }
+  if (!(imHi > imLo)) SKIP("sphere grid missing 1.45 row");
+  // Find two adjacent Im nodes with imHi > imLo both > 0 (so log-bilinear
+  // makes sense).
+  std::vector<double> ims;
+  for (const auto& v : avail)
+    if (v.first == 1.45 && v.second > imLo && v.second < imHi) ims.push_back(v.second);
+  std::sort(ims.begin(), ims.end());
+  if (ims.size() < 1) SKIP("no inner Im node for 1.45");
+  const double imMid = 0.5 * (ims[0] + ims[1]);
+  std::unique_ptr<Table> tLo = interpolateTableM(*src, 1.45, ims[0], false);
+  std::unique_ptr<Table> tMid = interpolateTableM(*src, 1.45, imMid, false);
+  std::unique_ptr<Table> tHi = interpolateTableM(*src, 1.45, ims[1], false);
+  CHECK(tLo && tMid && tHi);
+  CHECK(tMid->hasS11 && tMid->hasS22);
+  CHECK(tLo->hasS11 && tHi->hasS11);
+  // Spline-evaluated S11 at the same x must lie between the two endpoints
+  // for the midpoint (bilinear blend with equal weights).
+  if (!tLo->x.empty() && tMid->x.size() == tLo->x.size()) {
+    const double x = tLo->x[tLo->x.size() / 2];
+    const double a = std::exp(tLo->spS11.eval(std::log(x)));
+    const double b = std::exp(tMid->spS11.eval(std::log(x)));
+    const double c = std::exp(tHi->spS11.eval(std::log(x)));
+    const double lo = std::min(a, c), hi = std::max(a, c);
+    CHECK(b >= lo - 1e-9 * std::abs(lo) - 1e-12);
+    CHECK(b <= hi + 1e-9 * std::abs(hi) + 1e-12);
+  }
+}
+
+TEST(ValidateArgsNMIm) {
+  auto mustThrow = [](const Args& a) {
+    bool threw = false;
+    try {
+      (void)validateArgs(const_cast<Args&>(a), false, false);
+    } catch (const std::exception&) {
+      threw = true;
+    }
+    CHECK("expected validateArgs to throw" && threw);
+  };
+  Args a;
+  a.nMIm = 0;  // default -- always valid.
+  CHECK(validateArgs(a, false, false).empty());
+  a.nMIm = 13;
+  CHECK(validateArgs(a, false, false).empty());
+  a.nMIm = -1;
+  mustThrow(a);
+  a.nMIm = 0;
+  a.mImStep = std::numeric_limits<double>::quiet_NaN();
+  CHECK(validateArgs(a, false, false).empty());
+  a.mImStep = 2.0;
+  CHECK(validateArgs(a, false, false).empty());
+  a.nMIm = 13;
+  a.mImStep = 2.0;
+  mustThrow(a);  // mutually exclusive
+  a.nMIm = 0;
+  a.mImStep = -1.0;
+  mustThrow(a);
+}

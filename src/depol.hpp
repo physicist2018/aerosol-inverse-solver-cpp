@@ -35,6 +35,14 @@ DepolSet depolSetBuild(TableRepository& src, const std::vector<double>& mre,
                        const std::vector<double>& wl, double refWl,
                        double rMin, double rMax, double dxMax, bool extrapolate,
                        Console& c);
+// Same as `depolSetBuild`, but for (mRe, mIm) points outside the discrete
+// table grid it falls back to bilinear interpolation over the surrounding
+// cell. The caller owns the returned synthetic tables (via shared_ptr).
+DepolSet depolSetBuildSynthetic(TableRepository& src, const std::vector<double>& mre,
+                                const std::vector<double>& mim,
+                                const std::vector<double>& wl, double refWl,
+                                double rMin, double rMax, double dxMax,
+                                bool extrapolate, Console& c);
 
 std::optional<KTable> depolKtableBuild(const Table& tab, double wl, double refWl,
                                        const std::vector<double>& r,

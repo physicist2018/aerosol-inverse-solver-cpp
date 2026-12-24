@@ -130,4 +130,21 @@ Channels loadTableChannels(TableRepository& src, double mre, double mim,
                            const std::vector<Channel>& base, bool extrapolate,
                            double refWl, double cbackScale);
 
+// Same as `loadTableChannels`, but for points outside the discrete table
+// grid it falls back to bilinear interpolation over the surrounding
+// (mRe, mIm) cell. Used by the refined-Im scan path. The returned Table is
+// cached internally via `src`'s own cache for the four corner tables; the
+// synthetic table itself is rebuilt each call (cheap; kernels build their
+// own splines).
+Channels loadTableChannelsSynthetic(TableRepository& src, double mre, double mim,
+                                    const std::vector<Channel>& base,
+                                    bool extrapolate, double refWl,
+                                    double cbackScale);
+
+// Build a log-spaced Im grid of `nMIm` points between the min and max Im
+// over all (mRe, mIm) pairs in `avail`. nMIm <= 1 returns a single point
+// at the geometric mean of imMin/imMax. Used by the refined-Im scan.
+std::vector<double> refinedImGrid(
+    const std::vector<std::pair<double, double>>& avail, int nMIm);
+
 }  // namespace csolve

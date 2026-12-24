@@ -107,6 +107,59 @@ DepolSet depolSetBuild(TableRepository& src, const std::vector<double>& mre,
   return ds;
 }
 
+DepolSet depolSetBuildSynthetic(TableRepository& src, const std::vector<double>& mre,
+                                const std::vector<double>& mim,
+                                const std::vector<double>& wl, double refWl,
+                                double rMin, double rMax, double dxMax,
+                                bool extrapolate, Console& c) {
+  DepolSet ds;
+  ds.wl = depolWavelengths(wl);
+  ds.kt.resize(mre.size());
+  for (auto& v : ds.kt) v.resize(ds.wl.size());
+  if (!(rMax > rMin) || mre.empty()) return ds;
+
+  double lamMin = ds.wl[0];
+  for (double w : ds.wl) lamMin = std::min(lamMin, w);
+  const std::vector<double> r = rGridFor(rMin, rMax, dxMax, lamMin);
+
+  for (std::size_t i = 0; i < mre.size(); ++i) {
+    // 1) Try the exact table node first (cheap path; preserves caching of
+    //    TableRepository::cache_ for the embedded table lookup).
+    // 2) Fall back to a synthetic table via bilinear interpolation over the
+    //    surrounding (mRe, mIm) cell; that table is local to this scope, but
+    //    `depolKtableBuild` only reads its splines and copies them into the
+    //    new KTable, so we don't need to keep the synthetic Table alive.
+    const Table* tabPtr = nullptr;
+    std::unique_ptr<Table> synth;
+    try {
+      const Table& tab = src.get(mre[i], mim[i], extrapolate);
+      if (tab.hasS11 && tab.hasS22) tabPtr = &tab;
+    } catch (const std::exception&) {
+      synth = interpolateTableM(src, mre[i], mim[i], extrapolate);
+      if (synth && synth->hasS11 && synth->hasS22) tabPtr = synth.get();
+    }
+    if (!tabPtr) {
+      c.warnf(
+          "[warning] m = {:.4f}+{:.5f}j: no S11/S22 (exact or interpolated); "
+          "delta_l skipped for this m\n",
+          mre[i], mim[i]);
+      continue;
+    }
+    for (std::size_t iw = 0; iw < ds.wl.size(); ++iw) {
+      try {
+        ds.kt[i][iw] = depolKtableBuild(*tabPtr, ds.wl[iw], refWl, r, c);
+      } catch (const std::exception& e) {
+        c.warnf(
+            "[warning] {}: delta_l kernel at {:.6g} nm is not built: {}; "
+            "wavelength skipped\n",
+            tabPtr->path.c_str(), ds.wl[iw] * 1e3, e.what());
+      }
+    }
+    ++ds.nOK;
+  }
+  return ds;
+}
+
 int depolWlIndex(const std::vector<double>& wl, double target) {
   for (std::size_t i = 0; i < wl.size(); ++i)
     if (wl[i] > 0 && std::abs(wl[i] - target) <= 1e-6 * target)

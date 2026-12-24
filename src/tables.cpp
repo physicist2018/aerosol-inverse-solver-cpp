@@ -384,4 +384,69 @@ Channels loadTableChannels(TableRepository& src, double mre, double mim,
                           cbackScale);
 }
 
+namespace {
+
+// log-space linspace of n points from lo to hi (inclusive). n <= 1 yields a
+// single point at sqrt(lo*hi) (the geometric midpoint).
+std::vector<double> logLinspace(double lo, double hi, int n) {
+  if (n <= 0) return {};
+  if (n == 1) return {(lo > 0.0 && hi > 0.0) ? std::sqrt(lo * hi) : 0.5 * (lo + hi)};
+  if (!(hi > lo) || !(lo > 0.0)) {
+    // Fallback to linear linspace when log-space is not well-defined.
+    std::vector<double> out(static_cast<std::size_t>(n));
+    for (int i = 0; i < n; ++i)
+      out[static_cast<std::size_t>(i)] =
+          lo + (hi - lo) * static_cast<double>(i) / static_cast<double>(n - 1);
+    return out;
+  }
+  const double lLo = std::log(lo);
+  const double lHi = std::log(hi);
+  std::vector<double> out(static_cast<std::size_t>(n));
+  for (int i = 0; i < n; ++i) {
+    const double t = static_cast<double>(i) / static_cast<double>(n - 1);
+    out[static_cast<std::size_t>(i)] = std::exp(lLo + t * (lHi - lLo));
+  }
+  return out;
+}
+
+}  // namespace
+
+std::vector<double> refinedImGrid(
+    const std::vector<std::pair<double, double>>& avail, int nMIm) {
+  if (nMIm <= 0) return {};
+  if (avail.empty()) return logLinspace(0.0, 0.0, nMIm);
+  double imMin = std::numeric_limits<double>::infinity();
+  double imMax = -std::numeric_limits<double>::infinity();
+  for (const auto& v : avail) {
+    if (v.second < imMin) imMin = v.second;
+    if (v.second > imMax) imMax = v.second;
+  }
+  // For the pure-absorbing endpoint (Im = 0) keep imMin at 0 so the grid
+  // covers both absorbing and non-absorbing regimes; logLinspace handles
+  // imMin == 0 by falling back to linear below.
+  return logLinspace(imMin, imMax, nMIm);
+}
+
+Channels loadTableChannelsSynthetic(TableRepository& src, double mre, double mim,
+                                    const std::vector<Channel>& base,
+                                    bool extrapolate, double refWl,
+                                    double cbackScale) {
+  // Fast path: exact table node.
+  try {
+    return channelsForTable(src.get(mre, mim, extrapolate), base, refWl,
+                            cbackScale);
+  } catch (const std::exception&) {
+    // Fall through to interpolation. We swallow the exception deliberately;
+  }
+  std::unique_ptr<Table> tab = interpolateTableM(src, mre, mim, extrapolate,
+                                                /*fallback=*/nullptr);
+  if (!tab) {
+    throw std::runtime_error(
+        "no tabular kernel at m = " + formatG6(mre) + "+" + formatG6(mim) +
+        "j: outside (Re, Im) grid and surrounding cell is not a full product "
+        "of available tables; refine --nmim or extend the tables");
+  }
+  return channelsForTable(*tab, base, refWl, cbackScale);
+}
+
 }  // namespace csolve

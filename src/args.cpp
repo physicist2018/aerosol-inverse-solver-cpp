@@ -38,6 +38,11 @@ std::vector<std::string> validateArgs(Args& a, bool tablesExplicit,
   if (a.nrOut < 2) bad("option --nr-out must be >= 2");
   if (a.quadOrder < 1) bad("option --quad-order must be >= 1");
   if (a.ngamma < 1) bad("option --ngamma must be >= 1");
+  if (a.nMIm < 0) bad("option --nmim must be >= 0 (0 = table nodes only)");
+  if (a.nMIm > 0 && std::isfinite(a.mImStep))
+    bad("options --nmim and --mim-step are mutually exclusive");
+  if (std::isfinite(a.mImStep) && !(a.mImStep > 0))
+    bad("option --mim-step must be > 0 when set");
   if (!(a.r0Min > 0)) bad("option --r0-min must be > 0");
   if (!(a.dxMax > 0)) bad("option --dx-max must be > 0");
   if (!(a.logSpan > 0)) bad("option --log-span must be > 0");

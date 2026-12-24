@@ -63,6 +63,14 @@ struct Args {
   bool hasMReal = false, hasMImag = false;
   double mReal = 0.0, mImag = 0.0;
 
+  // Refined Im grid for the inverse scan. nMIm == 0 means "use only the
+  // discrete table Im nodes" (default; byte-exact baseline). nMIm > 0 builds
+  // a log-spaced Im grid of size nMIm between imMinAll and imMaxAll and uses
+  // bilinear interpolation over the (mRe, mIm) tables for non-node points.
+  // mImStep is an alternative explicit log-step; mutually exclusive with nMIm.
+  int nMIm = 0;
+  double mImStep = std::numeric_limits<double>::quiet_NaN();
+
   double noise = 0.0;
   int seed = 1;
 
