@@ -27,6 +27,12 @@ struct MixtureData {
   // Sphere tables interpolated in (mre, mim) at fixed x for each anchor.
   std::vector<std::unique_ptr<Table>> sphInterp;
   std::vector<const Table*> aSphTab, aNonTab;
+  // Owning handles for synthetic non-phase tables (one per anchor). Non-null
+  // only when the anchor (re, im) is a refined-Im point that fell through
+  // the exact-node lookup to bilinear interpolation; in that case
+  // `aNonTab[i]` aliases `nonSynthTab[i]->...`. Keep alive for as long as
+  // any of `aNonTab`, `ktsNon`, `depNon` reference the synthetic table.
+  std::vector<std::unique_ptr<Table>> nonSynthTab;
   std::vector<KTable> ktsSph, ktsNon;
   // Per-anchor depolarization kernels (S11/S22) used as the blend bases for
   // `ds.kt` views; kept here so the borrowed pointers stay valid.

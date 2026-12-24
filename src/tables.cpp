@@ -427,14 +427,18 @@ std::vector<double> refinedImGrid(
   return logLinspace(imMin, imMax, nMIm);
 }
 
-Channels loadTableChannelsSynthetic(TableRepository& src, double mre, double mim,
-                                    const std::vector<Channel>& base,
-                                    bool extrapolate, double refWl,
-                                    double cbackScale) {
-  // Fast path: exact table node.
+std::pair<Channels, std::unique_ptr<Table>>
+loadTableChannelsSynthetic(TableRepository& src, double mre, double mim,
+                           const std::vector<Channel>& base,
+                           bool extrapolate, double refWl,
+                           double cbackScale) {
+  // Fast path: exact table node — `tab` lives in the repository cache, so the
+  // returned Channels' `ch[i].tab` raw pointers stay valid as long as the
+  // caller holds the cache (the repository itself).
   try {
-    return channelsForTable(src.get(mre, mim, extrapolate), base, refWl,
-                            cbackScale);
+    Channels chs = channelsForTable(src.get(mre, mim, extrapolate), base,
+                                    refWl, cbackScale);
+    return {std::move(chs), nullptr};
   } catch (const std::exception&) {
     // Fall through to interpolation. We swallow the exception deliberately;
   }
@@ -446,7 +450,11 @@ Channels loadTableChannelsSynthetic(TableRepository& src, double mre, double mim
         "j: outside (Re, Im) grid and surrounding cell is not a full product "
         "of available tables; refine --nmim or extend the tables");
   }
-  return channelsForTable(*tab, base, refWl, cbackScale);
+  // `tab` is owned by the returned unique_ptr; `channelsForTable` stores
+  // `&*tab` into `chs.ch[i].tab`, so the caller MUST retain the unique_ptr
+  // for as long as it keeps the Channels alive.
+  Channels chs = channelsForTable(*tab, base, refWl, cbackScale);
+  return {std::move(chs), std::move(tab)};
 }
 
 }  // namespace csolve

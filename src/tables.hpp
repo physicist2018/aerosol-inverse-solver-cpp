@@ -132,14 +132,20 @@ Channels loadTableChannels(TableRepository& src, double mre, double mim,
 
 // Same as `loadTableChannels`, but for points outside the discrete table
 // grid it falls back to bilinear interpolation over the surrounding
-// (mRe, mIm) cell. Used by the refined-Im scan path. The returned Table is
-// cached internally via `src`'s own cache for the four corner tables; the
-// synthetic table itself is rebuilt each call (cheap; kernels build their
-// own splines).
-Channels loadTableChannelsSynthetic(TableRepository& src, double mre, double mim,
-                                    const std::vector<Channel>& base,
-                                    bool extrapolate, double refWl,
-                                    double cbackScale);
+// (mRe, mIm) cell. Used by the refined-Im scan path. The four corner
+// tables are cached internally via `src`'s own cache; the synthetic table
+// itself is rebuilt each call (cheap; kernels build their own splines).
+//
+// Returns (channels, owned). `owned` is non-null only when the synthetic
+// path was taken — callers that keep `channels` alive past the call must
+// also retain `owned` for the synthetic `Channel::tab` to remain valid.
+// When the exact-node path was taken, `channels.ch[i].tab` points into the
+// repository cache and `owned` is null.
+std::pair<Channels, std::unique_ptr<Table>>
+loadTableChannelsSynthetic(TableRepository& src, double mre, double mim,
+                           const std::vector<Channel>& base,
+                           bool extrapolate, double refWl,
+                           double cbackScale);
 
 // Build a log-spaced Im grid of `nMIm` points between the min and max Im
 // over all (mRe, mIm) pairs in `avail`. nMIm <= 1 returns a single point

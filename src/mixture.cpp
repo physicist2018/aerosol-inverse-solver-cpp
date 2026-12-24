@@ -174,9 +174,49 @@ std::shared_ptr<MixtureData> buildMixtureKernels(
     sRe.push_back(v.first);
     sIm.push_back(v.second);
   }
-  for (const auto& v : aAvail) {
-    md->aRe.push_back(v.first);
-    md->aIm.push_back(v.second);
+
+  // Anchor grid for the non-phase: by default (nMIm == 0 && !mImStep) we
+  // use the discrete table nodes -- this preserves byte-exact baseline.
+  // With nMIm > 0 (or mImStep set) we refine Im over a log-spaced grid
+  // between imMinAll..imMaxAll of the non-phase and synthesise non-phase
+  // kernels via bilinear interpolation for off-node points. The sphere
+  // table already supports bilinear interpolation via
+  // interpolateSphereTable, so it follows automatically.
+  int aNMIm = a.nMIm;
+  if (aNMIm <= 0 && std::isfinite(a.mImStep)) {
+    double imMin = std::numeric_limits<double>::infinity();
+    double imMax = -std::numeric_limits<double>::infinity();
+    for (const auto& v : aAvail) {
+      if (v.second < imMin) imMin = v.second;
+      if (v.second > imMax) imMax = v.second;
+    }
+    if (imMax > 0.0 && imMin > 0.0 && a.mImStep > 1.0) {
+      const double span = std::log(imMax / imMin);
+      aNMIm = static_cast<int>(std::floor(span / std::log(a.mImStep))) + 1;
+    } else {
+      aNMIm = 1;
+    }
+  }
+  if (aNMIm > 0) {
+    std::vector<double> reList;
+    reList.reserve(aAvail.size());
+    for (const auto& v : aAvail) reList.push_back(v.first);
+    std::sort(reList.begin(), reList.end());
+    reList.erase(std::unique(reList.begin(), reList.end()), reList.end());
+    const std::vector<double> imGrid = refinedImGrid(aAvail, aNMIm);
+    md->aRe.reserve(reList.size() * imGrid.size());
+    md->aIm.reserve(reList.size() * imGrid.size());
+    for (double re : reList) {
+      for (double im : imGrid) {
+        md->aRe.push_back(re);
+        md->aIm.push_back(im);
+      }
+    }
+  } else {
+    for (const auto& v : aAvail) {
+      md->aRe.push_back(v.first);
+      md->aIm.push_back(v.second);
+    }
   }
   const int na = static_cast<int>(md->aRe.size());
   const std::vector<double> sReList = uniqueSorted(sRe);
@@ -187,6 +227,7 @@ std::shared_ptr<MixtureData> buildMixtureKernels(
   md->sphInterp.resize(static_cast<std::size_t>(na));
   md->aSphTab.resize(static_cast<std::size_t>(na));
   md->aNonTab.resize(static_cast<std::size_t>(na));
+  md->nonSynthTab.resize(static_cast<std::size_t>(na));
   md->ktsSph.resize(static_cast<std::size_t>(na));
   md->ktsNon.resize(static_cast<std::size_t>(na));
 
@@ -215,9 +256,13 @@ std::shared_ptr<MixtureData> buildMixtureKernels(
     const Table* sphTab = md->sphInterp[ui].get();
     md->aSphTab[ui] = sphTab;
 
-    Channels chsN = loadTableChannels(
+    auto [chsN, nonOwned] = loadTableChannelsSynthetic(
         *md->nonSrc, md->aRe[ui], md->aIm[ui], baseCh, a.tableExtrapolate,
         a.tableRefWl, md->cbackNon);
+    // `nonOwned` is non-null on the synthetic (bilinear) path; keep it alive
+    // in `md->nonSynthTab` so `chsN.ch[0].tab` (aliased by `aNonTab[ui]`)
+    // stays valid until `depolSetBuildMixed` reads it.
+    md->nonSynthTab[ui] = std::move(nonOwned);
     Channels chsS =
         channelsForTable(*sphTab, baseCh, a.tableRefWl, md->cbackSph);
     md->aNonTab[ui] = chsN.ch[0].tab;

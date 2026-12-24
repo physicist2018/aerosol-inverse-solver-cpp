@@ -913,9 +913,10 @@ TEST(LoadTableChannelsSyntheticExactNode) {
       {ChKind::Alpha, 0.532, nullptr, 0.532, 1.0}};
   const Channels exact = loadTableChannels(*src, 1.45, 0.00589, base, false,
                                            0.532, 1.0 / (4.0 * kPi));
-  const Channels synth = loadTableChannelsSynthetic(*src, 1.45, 0.00589, base,
-                                                    false, 0.532,
-                                                    1.0 / (4.0 * kPi));
+  auto [synth, owned] = loadTableChannelsSynthetic(*src, 1.45, 0.00589, base,
+                                                  false, 0.532,
+                                                  1.0 / (4.0 * kPi));
+  CHECK(owned.get() == nullptr);
   CHECK(exact.ch.size() == synth.ch.size());
   for (std::size_t i = 0; i < exact.ch.size(); ++i) {
     CHECK(exact.ch[i].tab == synth.ch[i].tab);

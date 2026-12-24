@@ -166,13 +166,17 @@ RunSetup prepareRun(const Args& a, Console& c, const std::vector<Channel>& baseC
                               : (a.tableCback == CbackConv::Pi4 ? "4pi"
                                                                 : "dsigma");
   c.printf("Cback convention: {}, Beta scale {:g}\n", cbackName, cbackScale);
+  // For `refine` we discard the returned `unique_ptr<Table>` owner on purpose:
+  // the synthetic table only needs to live for the synchronous
+  // `ktableBuild(chs, ...)` call below, so the dangling risk is moot.
   auto load = [&](double re, double im) -> Channels {
-    return refine ? loadTableChannelsSynthetic(*st.src, re, im, baseCh,
-                                               a.tableExtrapolate,
-                                               a.tableRefWl, cbackScale)
-                  : loadTableChannels(*st.src, re, im, baseCh,
-                                      a.tableExtrapolate, a.tableRefWl,
-                                      cbackScale);
+    if (!refine)
+      return loadTableChannels(*st.src, re, im, baseCh, a.tableExtrapolate,
+                               a.tableRefWl, cbackScale);
+    auto [chs, owned] = loadTableChannelsSynthetic(
+        *st.src, re, im, baseCh, a.tableExtrapolate, a.tableRefWl, cbackScale);
+    (void)owned;
+    return chs;
   };
   double capmin = std::numeric_limits<double>::infinity();
   for (std::size_t i = 0; i < st.mRe.size(); ++i) {
