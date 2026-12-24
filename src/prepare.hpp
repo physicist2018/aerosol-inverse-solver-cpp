@@ -19,6 +19,13 @@ namespace csolve {
 struct RunSetup {
   std::shared_ptr<TableRepository> src;
   std::vector<double> mRe, mIm;
+  // Owning handles for synthetic Tables built on the refined-Im scan path
+  // (one per off-grid point). `kts[i]` references the synthetic Table via
+  // the KTable's spline copy (KTable::sp is self-contained), but any
+  // consumer that reads `ch.tab` directly must still see the synthetic
+  // Table alive -- so we hold the unique_ptrs here for the lifetime of
+  // the RunSetup.
+  std::vector<std::unique_ptr<Table>> synthTabOwner;
   // Non-mixture kernels; for mixtures the kernels live in `mix` and are
   // reached through kernels() - no duplicate of the na*nSf blend set.
   std::vector<KTable> kts;

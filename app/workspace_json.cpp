@@ -319,12 +319,21 @@ void applyArgs(const Json& p, csolve::Args& a) {
   num("mReal", a.mReal);
   num("mImag", a.mImag);
   integer("nMIm", a.nMIm);
-  // mImStep: only overwrite the default (NaN) when the JSON carries a
-  // finite number; a JSON null or non-number keeps whatever Args holds
-  // (so older workspaces that pre-date --nmim/--mim-step still round-trip).
-  if (const Json* v = p.find("mImStep"); v && v->isNumber() &&
-      std::isfinite(v->asNumber())) {
-    a.mImStep = v->asNumber();
+  // mImStep semantics on apply:
+  //   key missing  -> leave Args alone (older workspaces pre-dating
+  //                   --nmim/--mim-step still round-trip).
+  //   key present, finite number -> set to that value.
+  //   key present, anything else (null / non-number / non-finite) ->
+  //                   clear to NaN, so an explicit GUI 'blank field'
+  //                   resets the value rather than silently leaving
+  //                   the previous setting (which would surface as a
+  //                   spurious 'mutually exclusive' with --nmim).
+  if (const Json* v = p.find("mImStep")) {
+    if (v->isNumber() && std::isfinite(v->asNumber())) {
+      a.mImStep = v->asNumber();
+    } else {
+      a.mImStep = std::numeric_limits<double>::quiet_NaN();
+    }
   }
   num("noise", a.noise);
   integer("seed", a.seed);

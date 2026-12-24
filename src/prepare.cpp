@@ -166,16 +166,18 @@ RunSetup prepareRun(const Args& a, Console& c, const std::vector<Channel>& baseC
                               : (a.tableCback == CbackConv::Pi4 ? "4pi"
                                                                 : "dsigma");
   c.printf("Cback convention: {}, Beta scale {:g}\n", cbackName, cbackScale);
-  // For `refine` we discard the returned `unique_ptr<Table>` owner on purpose:
-  // the synthetic table only needs to live for the synchronous
-  // `ktableBuild(chs, ...)` call below, so the dangling risk is moot.
+  // Helper: load (re, im). For the refined-Im scan we must hold the synthetic
+  // Table alive for as long as `chs` (or any consumer reading `ch.tab`) is
+  // in scope -- the synthetic pointer in `chs.ch[i].tab` is the only thing
+  // tying the Channels to the underlying data. We accumulate owners in
+  // `st.synthTab` for the lifetime of the RunSetup.
   auto load = [&](double re, double im) -> Channels {
     if (!refine)
       return loadTableChannels(*st.src, re, im, baseCh, a.tableExtrapolate,
                                a.tableRefWl, cbackScale);
     auto [chs, owned] = loadTableChannelsSynthetic(
         *st.src, re, im, baseCh, a.tableExtrapolate, a.tableRefWl, cbackScale);
-    (void)owned;
+    st.synthTabOwner.push_back(std::move(owned));
     return chs;
   };
   double capmin = std::numeric_limits<double>::infinity();
@@ -195,6 +197,7 @@ RunSetup prepareRun(const Args& a, Console& c, const std::vector<Channel>& baseC
   st.kts.reserve(st.mRe.size());
   for (std::size_t i = 0; i < st.mRe.size(); ++i) {
     const Channels chs = load(st.mRe[i], st.mIm[i]);
+    if (chs.ch.empty()) continue;
     st.kts.push_back(ktableBuild(chs, a.r0Min, st.r1MaxEff, a.dxMax));
   }
   c.printf("  table: {} points in r per m\n", st.kts.front().size());

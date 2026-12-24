@@ -345,3 +345,33 @@ TEST(WorkspaceJsonMeasurementBatchRoundTrip) {
   CHECK_CLOSE("b dep0", bat2.dep[0], 18.3, 0.0);
   CHECK(bat2.nAlt == 2 && bat2.nch == 2 && bat2.ndep == 1);
 }
+
+TEST(WorkspaceJsonPatchClearsMImStep) {
+  // WebUI patches arrive as small JSON objects; an explicit JSON null for
+  // mImStep must clear the field (rather than silently retaining the
+  // previous value, which would surface as a spurious 'mutually exclusive'
+  // failure with --nmim). A missing key, on the other hand, must NOT
+  // touch the existing value -- otherwise workspaces predating
+  // --nmim/--mim-step would lose state on partial reloads.
+  csolve::Args a;
+  a.nMIm = 0;
+  a.mImStep = std::numeric_limits<double>::quiet_NaN();
+  a.r0Min = 0.05;  // anchor some other field
+  csolve::app::applyArgs(Json::parse("{\"r0Min\":0.07}"), a);
+  CHECK(std::isnan(a.mImStep));      // missing key -> no change
+  CHECK_CLOSE("r0Min untouched", a.r0Min, 0.07, 0.0);
+
+  csolve::app::applyArgs(Json::parse("{\"mImStep\":2.0}"), a);
+  CHECK_CLOSE("mImStep set", a.mImStep, 2.0, 0.0);
+
+  // Explicit null clears mImStep back to NaN; nMIm must NOT be carried in
+  // because it is absent from the patch.
+  csolve::app::applyArgs(Json::parse("{\"mImStep\":null}"), a);
+  CHECK(std::isnan(a.mImStep));
+  CHECK(a.nMIm == 0);  // missing key -> no change
+
+  // Non-finite numeric tokens (Infinity / NaN via JSON) also clear, so
+  // a misbehaving client cannot wedge the server.
+  csolve::app::applyArgs(Json::parse("{\"mImStep\":1e9999}"), a);
+  CHECK(std::isnan(a.mImStep));
+}
