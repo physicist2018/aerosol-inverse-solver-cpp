@@ -157,9 +157,9 @@ S11/S22, и для синтетической точки они тоже дол�
 
 ## 5. План реализации по фазам
 
-### Фаза A. Перевод `prepareRun` на синтетические ядра (1 коммит)
+### Фаза A1. Plain tabular — `prepareRun` на синтетических ядрах (1 коммит)
 
-**Файл:** `src/prepare.cpp`, `src/tables.cpp`, `src/tables.hpp`.
+**Файлы:** `src/tables.cpp`, `src/tables.hpp`, `src/prepare.cpp`.
 
 * Добавить в `tables.hpp/cpp`:
   ```cpp
@@ -171,6 +171,15 @@ S11/S22, и для синтетической точки они тоже дол�
       const std::vector<Channel>& base, bool extrapolate,
       double refWl, double cbackScale);
   ```
+* Общий хелпер (внутренний в `tables.cpp`):
+  ```cpp
+  // Возвращает лог-сетку по Im от imMin..imMax размера nMIm,
+  // обрезанную под доступные табличные узлы. Используется и в
+  // plain tabular пути, и в mixture-пути.
+  std::vector<double> refinedImGrid(
+      const std::vector<std::pair<double,double>>& avail,
+      int nMIm);
+  ```
 * В `prepareRun` (plain tabular branch):
   - для `nMIm == 0` оставить `loadTableChannels` (без изменений);
   - для `nMIm > 0` собирать новые `(re, im)` из `reList × imGrid`,
@@ -179,17 +188,29 @@ S11/S22, и для синтетической точки они тоже дол�
   (не падать, чтобы пользователь сам мог выбрать рабочий диапазон).
 * Сохранить `kts` build через тот же `ktableBuild(chs, …)`.
 
-**Тесты:**
-* Юнит-тест на `interpolateTableM` (если ещё нет — добавить):
-  подтвердить, что для табличного узла результат совпадает с
-  нативной таблицей (бит-в-бит), а для промежуточного —
-  интерполирован в ожидаемом диапазоне.
-* Юнит-тест на `loadTableChannelsSynthetic`: точная точка = тот же
-  набор каналов, что у `loadTableChannels`; промежуточная точка
-  возвращает непустые `cext/cback/s11/s22`.
-* Integration: запуск демо-расчёта с `--nmim 0` (baseline) vs
-  `--nmim 41` — оба возвращают валидный `RunResult`, второй — с
-  более точным `Im*` (визуальная проверка через `dist_im.txt`).
+### Фаза A2. Mixture — сгущение якорной сетки `aIm` non-фазы (1 коммит)
+
+**Файлы:** `src/mixture.cpp`, `src/depol.cpp`.
+
+В mixture сетка скана по Im — это **якорная сетка non-фазы** `aIm`
+(`agglomerate` или `spheroid`). Если пользователь хочет точнее
+поймать `Im*`, нужно сгустить именно её. Sphere-фаза уже
+интерполируется на `aRe/aIm` (через `interpolateSphereTable`) и
+подхватит сгущение автоматически.
+
+* В `buildMixtureKernels`:
+  - для `nMIm == 0` оставить `md->aIm = aAvail` (как сейчас);
+  - для `nMIm > 0` построить сгущённую сетку тем же
+    `refinedImGrid(aAvail, nMIm)`, перебирать
+    `aRe × refinedIm` и заполнять `aIm` соответственно.
+  - `loadTableChannels` для non-фазы (строки 218–220) заменить на
+    `loadTableChannelsSynthetic` — non-фаза должна работать на
+    синтетических точках.
+* В `depolSetBuildMixed` (или где delta_l строится для mixture):
+  добавить fallback `get → interpolateTableM` для синтетических
+  точек, чтобы S11/S22 для delta_l тоже интерполировались.
+
+### Фаза B. Добавить `Args.nMIm`, CLI-флаг, валидацию (1 коммит)
 
 ### Фаза B. Добавить `Args.nMIm`, CLI-флаг, валидацию (1 коммит)
 
