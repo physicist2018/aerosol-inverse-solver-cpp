@@ -7,6 +7,7 @@
 // one solver job (single or batch). The UI polls it and moves results out.
 
 #include <atomic>
+#include <cstddef>
 #include <deque>
 #include <memory>
 #include <mutex>
@@ -27,15 +28,38 @@
 
 namespace csolve::app {
 
+// Maximum number of log lines the controller keeps for /api/log consumers.
+inline constexpr std::size_t kLogCapacity = 5000;
+
 struct LogLine {
   std::string text;
   bool warning = false;
+  // Monotonically-increasing sequence number assigned at append time; survives
+  // eviction so /api/log?since=N can skip ahead without races (plan §3.5).
+  std::size_t seq = 0;
 };
 
+// Owned by RunController. Console streams push lines here, external callers
+// can append warnings/console text produced outside the worker too. Threadsafe.
 struct LogBuffer {
-  std::mutex mu;
+  mutable std::mutex mu;
   std::deque<LogLine> lines;
+  std::size_t base = 0;     // seq of lines.front() (0 when empty)
+  std::size_t total = 0;    // total lines ever appended
   std::string pending;
+
+  void append(std::string text, bool warning);
+  void appendText(const std::string& text, bool warning);
+  // Returns entries with seq >= since and pops them out of the deque.
+  std::vector<LogLine> takeSince(std::size_t since);
+  // Same as takeSince but leaves entries in place (for /api/log snapshots).
+  std::vector<LogLine> peekSince(std::size_t since) const;
+  // Returns the joined text of lines currently kept (no eviction).
+  std::string joined(bool warningsOnly) const;
+  // Monotonic total of appended lines (used as a seq watermark). Returns the
+  // most recent total seen (the mutex is taken internally by callers).
+  std::size_t totalLines() const;
+  void clear();
 };
 
 // std::streambuf that turns console output into lines in a shared queue. Both
@@ -59,7 +83,8 @@ enum class RunKind { Single, Batch };
 
 // Runs one solver job on a worker thread. The UI must create it on the main
 // thread and poll it from the frame loop; results are moved out after the
-// worker finishes.
+// worker finishes. Also owns the user-facing status string so the web/UI
+// snapshots read it from one place (plan §3.5).
 class RunController {
  public:
   RunController();
@@ -81,8 +106,19 @@ class RunController {
   void joinIfDone();
   void join();
 
-  std::vector<LogLine> takeLog();
+  // ---- log + status ------------------------------------------------------
+  std::vector<LogLine> takeLog();            // legacy: drains everything
+  std::vector<LogLine> takeLogSince(std::size_t since);
+  std::vector<LogLine> peekLogSince(std::size_t since) const;
+  std::size_t logTotal() const;
   void clearLog();
+  std::string consoleLogText(bool warnings) const;
+  // External callers (e.g. Session) inject lines outside the worker stream.
+  void appendLog(std::string text, bool warning);
+  void appendLogText(const std::string& text, bool warning);
+
+  void setStatus(std::string s);
+  std::string status() const;
 
   csolve::Progress progress() const;
   std::string error() const;
@@ -107,6 +143,9 @@ class RunController {
 
   mutable std::mutex progressMu_;
   csolve::Progress progress_{};
+
+  mutable std::mutex statusMu_;
+  std::string status_;
 
   mutable std::mutex resultMu_;
   std::optional<csolve::RunResult> result_;

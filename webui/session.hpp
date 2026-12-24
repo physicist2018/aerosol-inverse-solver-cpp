@@ -8,7 +8,6 @@
 
 #include <atomic>
 #include <cstddef>
-#include <deque>
 #include <mutex>
 #include <optional>
 #include <string>
@@ -92,8 +91,6 @@ class Session {
 
  private:
   void pollLoop();
-  void appendLogLocked(std::string text, bool warning);
-  void appendTextLocked(const std::string& text, bool warning);
   void loadState();
   void saveState();
   // Lock-free variants of the heavy work triggered by pollLoop(): auto-save
@@ -102,7 +99,6 @@ class Session {
   // lock only to publish the resulting figures / status / log entries.
   void finishSingleAfter(const csolve::RunResult& r);
   void finishBatchAfter(const csolve::BatchResult& b);
-  std::string consoleLogTextLocked(bool warnings) const;
 
   mutable std::mutex mu_;
   // The shared workspace model (plan §3.5/§3.7): options, inputs, run flags,
@@ -119,9 +115,6 @@ class Session {
   std::optional<csolve::BatchResult> batchResult_;
   std::vector<csolve::ReportFigure> lastSingleFigures_;
 
-  std::deque<csolve::app::LogLine> log_;
-  std::size_t logBase_ = 0;   // sequence number of log_.front()
-  std::size_t logTotal_ = 0;  // total lines ever appended
   std::thread poller_;
   std::atomic<bool> stop_{false};
 };

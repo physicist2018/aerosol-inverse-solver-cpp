@@ -10,13 +10,109 @@
 
 namespace csolve::app {
 
+void LogBuffer::append(std::string text, bool warning) {
+  std::lock_guard<std::mutex> lk(mu);
+  if (text.empty()) return;
+  LogLine line;
+  line.text = std::move(text);
+  line.warning = warning;
+  line.seq = total++;
+  lines.push_back(std::move(line));
+  while (lines.size() > kLogCapacity) {
+    lines.pop_front();
+    ++base;
+  }
+}
+
+void LogBuffer::appendText(const std::string& text, bool warning) {
+  std::lock_guard<std::mutex> lk(mu);
+  std::size_t start = 0;
+  while (start < text.size()) {
+    const std::size_t nl = text.find('\n', start);
+    std::string line = text.substr(
+        start, nl == std::string::npos ? std::string::npos : nl - start);
+    if (!line.empty()) {
+      LogLine l;
+      l.text = std::move(line);
+      l.warning = warning;
+      l.seq = total++;
+      lines.push_back(std::move(l));
+      while (lines.size() > kLogCapacity) {
+        lines.pop_front();
+        ++base;
+      }
+    }
+    if (nl == std::string::npos) break;
+    start = nl + 1;
+  }
+}
+
+std::vector<LogLine> LogBuffer::takeSince(std::size_t since) {
+  std::vector<LogLine> out;
+  std::lock_guard<std::mutex> lk(mu);
+  while (!lines.empty() && lines.front().seq < since) lines.pop_front();
+  if (lines.empty()) {
+    base = total;
+    return out;
+  }
+  base = lines.front().seq;
+  out.reserve(lines.size());
+  while (!lines.empty()) {
+    out.push_back(std::move(lines.front()));
+    lines.pop_front();
+  }
+  return out;
+}
+
+std::vector<LogLine> LogBuffer::peekSince(std::size_t since) const {
+  std::vector<LogLine> out;
+  std::lock_guard<std::mutex> lk(mu);
+  for (const auto& l : lines) {
+    if (l.seq >= since) out.push_back(l);
+  }
+  return out;
+}
+
+std::string LogBuffer::joined(bool warningsOnly) const {
+  std::lock_guard<std::mutex> lk(mu);
+  std::string out;
+  for (const auto& l : lines) {
+    if (l.warning != warningsOnly) continue;
+    out += l.text;
+    out += '\n';
+  }
+  return out;
+}
+
+std::size_t LogBuffer::totalLines() const {
+  std::lock_guard<std::mutex> lk(mu);
+  return total;
+}
+
+void LogBuffer::clear() {
+  std::lock_guard<std::mutex> lk(mu);
+  lines.clear();
+  base = total;
+  pending.clear();
+}
+
 void LogStream::append(const char* s, std::size_t n) {
   std::lock_guard<std::mutex> lk(buf_->mu);
   for (std::size_t i = 0; i < n; ++i) {
     const char c = s[i];
     if (c == '\n') {
-      buf_->lines.push_back(LogLine{buf_->pending, warning_});
-      buf_->pending.clear();
+      if (!buf_->pending.empty()) {
+        LogLine line;
+        line.text = std::move(buf_->pending);
+        line.warning = warning_;
+        line.seq = buf_->total++;
+        buf_->lines.push_back(std::move(line));
+        while (buf_->lines.size() > kLogCapacity) {
+          buf_->lines.pop_front();
+          ++buf_->base;
+        }
+        buf_->pending.clear();
+      }
     } else if (c != '\r') {
       buf_->pending.push_back(c);
     }
@@ -176,20 +272,41 @@ void RunController::join() {
 }
 
 std::vector<LogLine> RunController::takeLog() {
-  std::vector<LogLine> out;
-  std::lock_guard<std::mutex> lk(log_->mu);
-  out.reserve(log_->lines.size());
-  while (!log_->lines.empty()) {
-    out.push_back(std::move(log_->lines.front()));
-    log_->lines.pop_front();
-  }
-  return out;
+  return log_->takeSince(0);
 }
 
-void RunController::clearLog() {
-  std::lock_guard<std::mutex> lk(log_->mu);
-  log_->lines.clear();
-  log_->pending.clear();
+std::vector<LogLine> RunController::takeLogSince(std::size_t since) {
+  return log_->takeSince(since);
+}
+
+std::vector<LogLine> RunController::peekLogSince(std::size_t since) const {
+  return log_->peekSince(since);
+}
+
+std::size_t RunController::logTotal() const { return log_->totalLines(); }
+
+void RunController::clearLog() { log_->clear(); }
+
+std::string RunController::consoleLogText(bool warnings) const {
+  return log_->joined(warnings);
+}
+
+void RunController::appendLog(std::string text, bool warning) {
+  log_->append(std::move(text), warning);
+}
+
+void RunController::appendLogText(const std::string& text, bool warning) {
+  log_->appendText(text, warning);
+}
+
+void RunController::setStatus(std::string s) {
+  std::lock_guard<std::mutex> lk(statusMu_);
+  status_ = std::move(s);
+}
+
+std::string RunController::status() const {
+  std::lock_guard<std::mutex> lk(statusMu_);
+  return status_;
 }
 
 csolve::Progress RunController::progress() const {
