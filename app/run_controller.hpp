@@ -100,6 +100,9 @@ class RunController {
   void startSingle(const csolve::Args& args,
                    const csolve::MeasurementInput& input, bool demo);
   void startBatch(const csolve::Args& args);
+  // Same as startBatch but the caller already parsed the BatchInput. Skips
+  // the temp-file dance (plan P3-5).
+  void startBatchFrom(const csolve::Args& args, csolve::BatchInput input);
 
   void cancel();
   // Join the worker if it has finished; cheap to call every frame.

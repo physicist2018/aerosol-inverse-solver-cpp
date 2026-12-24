@@ -258,6 +258,60 @@ void RunController::startBatch(const csolve::Args& args) {
   }
 }
 
+void RunController::startBatchFrom(const csolve::Args& args,
+                                   csolve::BatchInput input) {
+  if (running_.load(std::memory_order_acquire)) return;
+  joinIfDone();
+  clearResults();
+  clearLog();
+  cancelToken_.cancelled.store(false, std::memory_order_relaxed);
+  {
+    std::lock_guard<std::mutex> lk(progressMu_);
+    progress_ = csolve::Progress{};
+  }
+  kind_ = RunKind::Batch;
+  finished_.store(false, std::memory_order_release);
+  running_.store(true, std::memory_order_release);
+
+  try {
+    worker_.start([this, args, input = std::move(input)]() mutable {
+    try {
+      std::ostringstream capOut, capErr;
+      csolve::Console con(out_, err_, false, &capOut, &capErr);
+      csolve::BatchResult br;
+      runBatchFrom(
+          args, std::move(input), con, &br, &cancelToken_,
+          csolve::monotonicProgress([this](const csolve::Progress& p) {
+            std::lock_guard<std::mutex> lk(progressMu_);
+            progress_ = p;
+          }));
+      {
+        std::lock_guard<std::mutex> lk(resultMu_);
+        batch_ = std::move(br);
+      }
+    } catch (const csolve::RunCancelled&) {
+      err_ << "[отменено]\n";
+    } catch (const std::exception& e) {
+      {
+        std::lock_guard<std::mutex> lk(resultMu_);
+        error_ = e.what();
+      }
+      err_ << "error: " << e.what() << "\n";
+    }
+    finished_.store(true, std::memory_order_release);
+    running_.store(false, std::memory_order_release);
+    });
+  } catch (const std::exception& e) {
+    {
+      std::lock_guard<std::mutex> lk(resultMu_);
+      error_ = e.what();
+    }
+    err_ << "error: " << e.what() << "\n";
+    finished_.store(true, std::memory_order_release);
+    running_.store(false, std::memory_order_release);
+  }
+}
+
 void RunController::cancel() { cancelToken_.cancel(); }
 
 void RunController::joinIfDone() {

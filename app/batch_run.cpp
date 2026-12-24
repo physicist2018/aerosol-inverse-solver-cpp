@@ -230,10 +230,16 @@ void emitProfile(const Args& a, const std::string& outDir, double h,
 void runBatch(const Args& a, Console& c, BatchResult* out,
               const CancelToken* cancel, const ProgressFn& progress) {
   throwIfCancelled(cancel);
+  BatchInput b = parseBatchTxt(a.batch);
+  runBatchFrom(a, std::move(b), c, out, cancel, progress);
+}
+
+void runBatchFrom(const Args& a, BatchInput b, Console& c, BatchResult* out,
+                  const CancelToken* cancel, const ProgressFn& progress) {
+  throwIfCancelled(cancel);
   reportProgress(progress, Stage::Prepare, 0.0);
   const int jobs = resolveJobs(a.jobs);
   resetCholFallbackCount();
-  BatchInput b = parseBatchTxt(a.batch);
   c.printf("batch processing: {}\n", a.batch.c_str());
   if (a.batchThin > 0) b = thinBatchAltitudes(b, a.batchThin, c);
   if (out != nullptr) {

@@ -18,4 +18,11 @@ void runBatch(const Args& a, Console& c, BatchResult* out = nullptr,
               const CancelToken* cancel = nullptr,
               const ProgressFn& progress = {});
 
+// Same orchestration but the caller already parsed the BatchInput. Skips the
+// write-then-parse tmp file dance the desktop/web UIs used to do (plan P3-5).
+void runBatchFrom(const Args& a, csolve::BatchInput input, Console& c,
+                  BatchResult* out = nullptr,
+                  const CancelToken* cancel = nullptr,
+                  const ProgressFn& progress = {});
+
 }  // namespace csolve::app

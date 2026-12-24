@@ -77,14 +77,19 @@ void App::startBatch() {
     setError("Не выбран batch-профиль");
     return;
   }
+  // When the batch is in memory skip the temp-file round-trip and hand the
+  // parsed input to the controller directly (plan P3-5).
+  csolve::BatchInput inMemory;
+  bool useInMemory = false;
   if (haveText) {
-    std::string text = (batchRaw_ || !batchLoaded_)
-                           ? batchText_
-                           : csolve::batchText(batchInput_);
+    const std::string text = (batchRaw_ || !batchLoaded_)
+                                 ? batchText_
+                                 : csolve::batchText(batchInput_);
     try {
-      const fs::path tmp = fs::temp_directory_path() / "csolve_gui_batch.txt";
-      writeTextFile(pathToUtf8(tmp), text);
-      a.batch = pathToUtf8(tmp);
+      inMemory = csolve::parseBatchText(
+          text, batchPath_.empty() ? std::string("редактор batch") : batchPath_);
+      useInMemory = true;
+      a.batch = batchPath_.empty() ? std::string("редактор batch") : batchPath_;
     } catch (const std::exception& e) {
       setError(e.what());
       return;
@@ -110,7 +115,11 @@ void App::startBatch() {
   jobDrained_ = false;
   status_ = "Batch запущен";
   resetMemoryPeak();
-  job_.startBatch(args_);
+  if (useInMemory) {
+    job_.startBatchFrom(args_, std::move(inMemory));
+  } else {
+    job_.startBatch(args_);
+  }
 }
 
 void App::loadJsonFile(const std::string& path) {

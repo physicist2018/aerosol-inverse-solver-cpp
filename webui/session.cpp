@@ -414,16 +414,21 @@ void Session::startRun(bool batch, std::string& err) {
     err = "Не выбран batch-профиль";
     return;
   }
+  // When we have the batch in memory (loaded from file or pasted into the
+  // text editor) skip the temp-file round-trip and hand the parsed input
+  // straight to the controller (plan P3-5).
+  csolve::BatchInput inMemory;
+  bool useInMemory = false;
   if (haveText) {
     const std::string text = (ws_.batchRaw || !ws_.batchLoaded)
                                  ? batchText_
                                  : csolve::batchText(ws_.batch);
     try {
-      std::error_code ec;
-      const fs::path tmp =
-          fs::temp_directory_path(ec) / "csolve_web_batch.txt";
-      writeFile(tmp, text);
-      a.batch = toUtf8(tmp);
+      inMemory = csolve::parseBatchText(text, ws_.batchPath.empty()
+                                                  ? std::string("веб-редактор")
+                                                  : ws_.batchPath);
+      useInMemory = true;
+      a.batch = ws_.batchPath.empty() ? std::string("веб-редактор") : ws_.batchPath;
     } catch (const std::exception& e) {
       err = e.what();
       return;
@@ -443,7 +448,11 @@ void Session::startRun(bool batch, std::string& err) {
   result_.reset();
   batchResult_.reset();
   lastSingleFigures_.clear();
-  job_.startBatch(ws_.args);
+  if (useInMemory) {
+    job_.startBatchFrom(ws_.args, std::move(inMemory));
+  } else {
+    job_.startBatch(ws_.args);
+  }
 }
 
 void Session::cancel() { job_.cancel(); }
