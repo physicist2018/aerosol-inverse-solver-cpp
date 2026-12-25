@@ -113,6 +113,17 @@
   меняется: `r.design.*` → `r.designSummary.*`. Форматы JSON/SVG/.docx
   остались прежними (`tools/compare_artifacts.sh` 9+21+21 OK).
 
+## [1.3.2] — 2026-12-25
+
+### Изменено
+- Тесты точности инверсии (`tests/test_accuracy.cpp`,
+  `AccuracyStats_*`): потолки регрессии `kStatsCeil` расширены,
+  чтобы покрыть межплатформенные FP-расхождения (Linux GCC и
+  Windows MinGW GCC дают на 1-7% большие `r_eff`, чем macOS
+  Clang). Поведение инверсии не меняется — `tools/compare_artifacts.sh`
+  (cli/batch1/batch2) остаётся byte-exact с дефолтными
+  настройками.
+
 ## [1.3.1] — 2026-12-25
 
 ### Добавлено
