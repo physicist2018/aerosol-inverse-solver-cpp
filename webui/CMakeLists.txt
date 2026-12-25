@@ -126,6 +126,8 @@ if(CSOLVE_BUILD_WASM)
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "${CMAKE_CURRENT_SOURCE_DIR}/wasm/favicon.ico" "${_wasm_www}/favicon.ico"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
+            "${CMAKE_CURRENT_SOURCE_DIR}/wasm/diag.js" "${_wasm_www}/diag.js"
+    COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "$<TARGET_FILE:csolve-wasm>" "${_wasm_www}/csolve-wasm.js"
     COMMAND ${CMAKE_COMMAND} -E copy_if_different
             "$<TARGET_FILE_DIR:csolve-wasm>/csolve-wasm.wasm" "${_wasm_www}/csolve-wasm.wasm"
