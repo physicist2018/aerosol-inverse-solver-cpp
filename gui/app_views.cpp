@@ -243,6 +243,47 @@ void App::drawParameters() {
   if (ImGui::IsItemHovered())
     ImGui::SetTooltip(
         "Число рабочих потоков; 0 — по числу ядер, 1 — последовательно");
+
+  ImGui::SeparatorText("Сетка показателя преломления");
+  ImGui::InputInt("Точек Im (--nmim, 0=узлы)", &args_.nMIm);
+  if (args_.nMIm < 0) args_.nMIm = 0;
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip(
+        "Число точек Im в лог-сетке для сканирования m.\n"
+        "0 = использовать только узловые значения из таблиц (по умолчанию).\n"
+        "Положительное значение включает билинейную интерполяцию ядер по\n"
+        "четырём соседним узлам (mRe, mIm) для off-grid точек.");
+  // mImStep: NaN sentinel is not directly editable through ImGui::InputDouble,
+  // so we use a checkbox-toggle on "set" + a numeric input when set, matching
+  // the sphereFracSet / sphereFrac pattern.
+  static bool mImStepSet = false;
+  static double mImStepCached = 1.5;
+  if (!std::isfinite(args_.mImStep) && mImStepSet) mImStepSet = false;
+  if (std::isfinite(args_.mImStep)) {
+    mImStepSet = true;
+    mImStepCached = args_.mImStep;
+  }
+  if (ImGui::Checkbox("Шаг Im log (--mim-step)", &mImStepSet)) {
+    if (mImStepSet)
+      args_.mImStep = mImStepCached;
+    else
+      args_.mImStep = std::numeric_limits<double>::quiet_NaN();
+  }
+  if (ImGui::IsItemHovered())
+    ImGui::SetTooltip(
+        "Лог-шаг Im для сканирования.\n"
+        "Взаимоисключающе с --nmim: если задано оба, --nmim игнорируется.\n"
+        "Число точек N вычисляется из диапазона imMin..imMax таблицы.\n"
+        "Снимите флажок, чтобы вернуться к --nmim (или к узловым значениям).");
+  if (mImStepSet) {
+    ImGui::SameLine();
+    ImGui::PushItemWidth(100);
+    if (ImGui::InputDouble("##mImStep", &mImStepCached, 0.0, 0.0, "%.6g"))
+      args_.mImStep = mImStepCached;
+    ImGui::PopItemWidth();
+    if (!(args_.mImStep > 0))
+      args_.mImStep = mImStepCached;
+  }
   if (demo_) {
     ImGui::Checkbox("Истинное m.real", &args_.hasMReal);
     if (args_.hasMReal)
