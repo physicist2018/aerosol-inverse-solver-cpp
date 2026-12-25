@@ -113,6 +113,37 @@
   меняется: `r.design.*` → `r.designSummary.*`. Форматы JSON/SVG/.docx
   остались прежними (`tools/compare_artifacts.sh` 9+21+21 OK).
 
+## [1.3.3] — 2026-12-25
+
+### Исправлено
+- Web UI / WASM-страница: устранён ложный «502 (Bad Gateway)» в
+  Яндекс Браузере и других Chromium-форках, который появлялся в
+  Network-логе при открытии `https://.../index.html` или
+  `/favicon.ico`. Причина — `coi-serviceworker.js` оборачивал
+  любую сетевую ошибку `fetch()` в
+  `new Response(String(err), { status: 502 })`, маскируя реальную
+  причину под 502 от Fastly; параллельно немедленный
+  `location.reload()` после `navigator.serviceWorker.ready` гонялся
+  с in-flight запросами к `app.js`, `vue.esm-browser.prod.js` и
+  `plotly.min.js` через `clients.claim()`. Теперь:
+  * ошибки сети проксируются как есть (`net::ERR_*` видны в
+    консоли);
+  * перед reload стоит settle-delay 250 мс;
+  * добавлен `webui/wasm/favicon.ico` (1×1 transparent) +
+    `<link rel="icon" href="data:,">` в `webui/wasm/index.html`,
+    чтобы браузер не дёргал `/favicon.ico` от корня.
+  Никаких изменений ядра.
+
+### Добавлено
+- `webui/wasm/diag.js` — диагностический модуль для траблшутинга
+  в DevTools Console: `await import('/diag.js'); diag.install();`
+  после `Ctrl+Shift+R`; затем
+  `JSON.stringify(diag.dump(), null, 2)` собирает console errors,
+  page errors, unhandled rejections, fetch() с URL/status/error,
+  Worker() constructions, состояние service-worker registration,
+  `crossOriginIsolated` и `__CSOLVE_WASM`. Использовался для
+  верификации этого фикса.
+
 ## [1.3.2] — 2026-12-25
 
 ### Изменено
