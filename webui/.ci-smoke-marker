@@ -1,0 +1,5 @@
+// Empty marker used solely to satisfy the WASM Pages workflow paths-filter
+// after the v1.3.2 hotfix (see docs/HOTFIX_v1.3.2_ACCURACY_CEILINGS.md).
+// Triggers a fresh Pages build + Playwright smoke to verify the deployed
+// browser bundle still loads end-to-end after the GUI parity merge.
+// Safe to remove once WASM Pages is re-run successfully via workflow_dispatch.
