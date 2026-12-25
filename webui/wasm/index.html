@@ -4,22 +4,27 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>aerosol-inverse-solver-cpp — web (WASM)</title>
+  <link rel="icon" href="data:,">
   <link rel="stylesheet" href="style.css">
   <script src="plotly.min.js"
           onerror="var s=document.createElement('script');s.src='https://cdn.plot.ly/plotly-2.35.2.min.js';document.head.appendChild(s);"></script>
   <script>
     // Static hosts (GitHub Pages) cannot send COOP/COEP headers; the service
     // worker adds them so SharedArrayBuffer (pthreads) becomes available.
-    // Reload once after the worker takes control.
+    // Reload once after the worker takes control — but only after a short
+    // settle delay so the in-flight requests for app.js / vue / plotly can
+    // finish; otherwise the worker (clients.claim()) races with them in
+    // Chromium forks such as Yandex Browser and aborts them with a
+    // misleading "502 Bad Gateway".
     if (location.protocol !== 'file:' && 'serviceWorker' in navigator &&
-        !window.crossOriginIsolated) {
-      if (!sessionStorage.getItem('csolve-coi-reload')) {
-        sessionStorage.setItem('csolve-coi-reload', '1');
-        navigator.serviceWorker.register('coi-serviceworker.js')
-          .then(() => navigator.serviceWorker.ready)
-          .then(() => location.reload())
-          .catch(() => {});
-      }
+        !window.crossOriginIsolated &&
+        !sessionStorage.getItem('csolve-coi-reload')) {
+      sessionStorage.setItem('csolve-coi-reload', '1');
+      navigator.serviceWorker.register('coi-serviceworker.js')
+        .then(() => navigator.serviceWorker.ready)
+        .then(() => new Promise((r) => setTimeout(r, 250)))
+        .then(() => { if (!window.crossOriginIsolated) location.reload(); })
+        .catch(() => {});
     }
   </script>
 </head>

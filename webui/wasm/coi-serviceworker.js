@@ -23,8 +23,12 @@ self.addEventListener('fetch', (event) => {
           headers,
         });
       })
-      .catch((err) => {
-        return new Response(String(err), { status: 502 });
-      }),
   );
+  // Network errors propagate to the browser as-is (net::ERR_*). Previously
+  // we returned `new Response(String(err), { status: 502 })`, but Chromium
+  // forks (Yandex Browser, Chrome, Edge) then log "502 Bad Gateway" for
+  // every transient CDN failure or in-flight request the worker happened to
+  // intercept via clients.claim() — masking the real cause and confusing
+  // users. Letting the browser handle the error shows the genuine reason
+  // (net::ERR_FAILED, net::ERR_ABORTED, etc.) and recovers on the next load.
 });
