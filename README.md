@@ -133,8 +133,7 @@ $$
 возмущение $c$. Решение — расширенная система Тыжова / Тихонова:
 
 $$
-\begin{pmatrix} W A \\ \gamma D \end{pmatrix} c \;=\;
-\begin{pmatrix} W g \\ 0 \end{pmatrix}.
+\binom{W A}{\gamma D}\, c \;=\; \binom{W g}{0}.
 $$
 
 - $W = \mathrm{diag}(1/\sigma_j)$ — весовая матрица из относительной
