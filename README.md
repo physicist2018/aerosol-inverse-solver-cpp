@@ -1,3 +1,7 @@
+---
+mainfont: "Times New Roman"
+monofont: "FiraCode Nerd Font Mono"
+---
 # Aerosol Inverse Solver
 
 Восстановление микрофизических параметров аэрозоля по оптическим измерениям
@@ -133,7 +137,7 @@ $$
 \begin{pmatrix} W g \\ 0 \end{pmatrix}.
 $$
 
-- $W = \operatorname{diag}(1/\sigma_j)$ — весовая матрица из относительной
+- $W = \mathrm{diag}(1/\sigma_j)$ — весовая матрица из относительной
   погрешности измерений;
 - $\gamma \ge 0$ — параметр регуляризации (гладкости);
 - $D$ — оператор гладкости порядка `regOrder` ($0, 1$ или $2$).
@@ -237,7 +241,7 @@ $$
   $$
 
   с кэшированием $G$, решаемые через LLT $\to$ LDLT. При
-  $\operatorname{cond}(\mathrm{aug}) \gtrsim 10^{5}$ или $\gamma = 0$
+  $\mathrm{cond}(\mathrm{aug}) \gtrsim 10^{5}$ или $\gamma = 0$
   автоматический откат на SVD; число откатов печатается в логе:
 
   ```
