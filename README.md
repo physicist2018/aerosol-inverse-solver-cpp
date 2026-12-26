@@ -93,7 +93,7 @@ $\delta_l$), $K_j(x)$ — ядро прямой задачи, $\varphi(r)$ — �
 распределения. В проекте доступны четыре порядка ядра (`--kernel-order 1..4`):
 
 $$
-K^{(k)}(r) \;=\; K(x(r)) \cdot x(r)^{k}, \qquad k \in \{1,2,3,4\}.
+K^{(k)}(r) \,=\, K(x(r)) \cdot x(r)^{k}, \qquad k \in \{1,2,3,4\}.
 $$
 
 | `--kernel-order` | Множитель $x^k$ | Физический смысл |
@@ -108,8 +108,8 @@ $$
 пересчитывается в стандартное представление
 
 $$
-\frac{\mathrm{d}V}{\mathrm{d}\ln r} \;=\; r \cdot \frac{\mathrm{d}V}{\mathrm{d}r}
-\;=\; r \cdot \varphi(r).
+\frac{\mathrm{d}V}{\mathrm{d}\ln r} \,=\, r \cdot \frac{\mathrm{d}V}{\mathrm{d}r}
+\,=\, r \cdot \varphi(r).
 $$
 
 ### 2.2. Обратная задача
@@ -119,7 +119,7 @@ $$
 приращения):
 
 $$
-g_j \;=\; A_j\, c \;+\; \varepsilon_j,
+g_j \,=\, A_j\, c \,+\, \varepsilon_j,
 \qquad j = 1,\dots,n_{\mathrm{ch}}.
 $$
 
@@ -133,7 +133,7 @@ $$
 возмущение $c$. Решение — расширенная система Тыжова / Тихонова:
 
 $$
-\binom{W A}{\gamma D}\, c \;=\; \binom{W g}{0}.
+\binom{W A}{\gamma D}\, c \,=\, \binom{W g}{0}.
 $$
 
 - $W = \mathrm{diag}(1/\sigma_j)$ — весовая матрица из относительной
@@ -144,7 +144,7 @@ $$
 Дополнительное ограничение неотрицательности
 
 $$
-c_i \;\ge\; 0, \qquad i = 1,\dots,n_{\mathrm{basis}},
+c_i \,\ge\, 0, \qquad i = 1,\dots,n_{\mathrm{basis}},
 $$
 
 реализуется через NNLS (метод активного множества Lawson–Hanson) и даёт
@@ -176,9 +176,9 @@ $(m, r_0, r_1, \mathrm{degree})$ дают разные $c$. Чтобы полу�
    неопределённости:
 
 $$
-\bar{c} \;=\; \frac{1}{N}\sum_{i=1}^{N} c^{(i)},
+\bar{c} \,=\, \frac{1}{N}\sum_{i=1}^{N} c^{(i)},
 \qquad
-\sigma_c^2 \;=\; \frac{1}{N-1}\sum_{i=1}^{N}\bigl(c^{(i)}-\bar{c}\bigr)^2.
+\sigma_c^2 \,=\, \frac{1}{N-1}\sum_{i=1}^{N}\bigl(c^{(i)}-\bar{c}\bigr)^2.
 $$
 
 ---
@@ -235,8 +235,8 @@ $$
   уравнения
 
   $$
-  M(\gamma) \;=\; A^{\mathsf T} W^{2} A \;+\; \gamma^{2} D^{\mathsf T} D,
-  \qquad G \;=\; A^{\mathsf T} W^{2} A,
+  M(\gamma) \,=\, A^{\mathsf T} W^{2} A \,+\, \gamma^{2} D^{\mathsf T} D,
+  \qquad G \,=\, A^{\mathsf T} W^{2} A,
   $$
 
   с кэшированием $G$, решаемые через LLT $\to$ LDLT. При
@@ -255,7 +255,7 @@ $$
 рассеяния $S_{11}$, $S_{22}$ таблиц mkbase:
 
 $$
-\delta_l \;=\; \frac{S_{11} - S_{22}}{S_{11} + S_{22}} \cdot 100\,\%.
+\delta_l \,=\, \frac{S_{11} - S_{22}}{S_{11} + S_{22}} \cdot 100\,\%.
 $$
 
 Используется двумя способами:
@@ -271,7 +271,7 @@ $$
 выпуклая комбинация:
 
 $$
-K_{\mathrm{mix}}(r) \;=\; s \cdot K_{\mathrm{sphere}}(r) \;+\;
+K_{\mathrm{mix}}(r) \,=\, s \cdot K_{\mathrm{sphere}}(r) \,+\,
 (1 - s) \cdot K_{\mathrm{non\text{-}sphere}}(r),
 \qquad s \in [0, 1].
 $$
